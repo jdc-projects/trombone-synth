@@ -1,6 +1,6 @@
 # Runbooks
 
-Manual steps only; automate everything else. Each has context, execution and, where useful,
+Manual steps only; automate everything else. Each has context, execution and, where appropriate,
 validation, and is safe to repeat.
 
 - [Local development](local-development.md)

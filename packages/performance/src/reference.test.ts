@@ -83,13 +83,23 @@ describe('referenceTone', () => {
     ]);
   });
 
-  it('keeps points in time order for very short and touching notes', () => {
+  it('fits the release before a note that follows straight on', () => {
+    const tone = referenceTone(melody([note(0, 1, 60), note(1, 2, 62)]));
+
+    expect(tone.gain.slice(3, 6)).toEqual([
+      { time: 0.97, value: 0.4 },
+      { time: 1, value: 0 },
+      { time: 1, value: 0 },
+    ]);
+  });
+
+  it('keeps points in time order for very short and close notes', () => {
     const tone = referenceTone(melody([note(2, 2.004, 60), note(2.01, 3, 62)]));
 
     expect(tone.gain.slice(1, 6)).toEqual([
       { time: 2, value: 0 },
       { time: 2.002, value: 0.4 },
-      { time: 2.004, value: 0.4 },
+      { time: 2.002, value: 0.4 },
       { time: 2.01, value: 0 },
       { time: 2.01, value: 0 },
     ]);

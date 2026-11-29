@@ -15,10 +15,10 @@ A single page:
 
 ## Browser sources
 
-| Source           | Implementation                                                                                             |
-| ---------------- | ---------------------------------------------------------------------------------------------------------- |
-| Pitch reference  | Web Audio sine, frequency `440 × 2^((note − 69) / 12)` Hz, following pitch bend; silent in rests           |
-| Sampled trombone | A General MIDI soundfont trombone through a soundfont player library such as `smplr`, following pitch bend |
+| Source           | Implementation                                                                                                               |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Pitch reference  | Web Audio sine, frequency `440 × 2^((note − 69) / 12)` Hz, following pitch bend; steps between legato notes; silent in rests |
+| Sampled trombone | A General MIDI soundfont trombone through a soundfont player library such as `smplr`, following pitch bend                   |
 
 Both use the same MIDI parsing and one-note-at-a-time rules as the model sources
 ([conversion](performance-conversion.md)), and both can be downloaded as audio

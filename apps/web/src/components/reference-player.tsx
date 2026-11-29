@@ -30,7 +30,11 @@ export function ReferencePlayer({ melody }: Readonly<{ melody: Melody }>) {
 function ToneControls({ melody, tone }: Readonly<{ melody: Melody; tone: Tone }>) {
   const context = useRef<AudioContext | null>(null);
   const playing = useRef<OscillatorNode | null>(null);
-  const [state, setState] = useState<'idle' | 'playing' | 'rendering'>('idle');
+  // Each press of Play or Stop supersedes any start still waiting for the audio device.
+  const press = useRef(0);
+  const [isPlaying, setPlaying] = useState(false);
+  const [isRendering, setRendering] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   // Silence the sound when the player goes away.
   useEffect(
@@ -42,50 +46,63 @@ function ToneControls({ melody, tone }: Readonly<{ melody: Melody; tone: Tone }>
   );
 
   const stop = () => {
-    playing.current?.stop();
+    press.current += 1;
+    const oscillator = playing.current;
     playing.current = null;
-    setState('idle');
+    oscillator?.stop();
+    setPlaying(false);
   };
 
   const play = async () => {
     // Created on the first press, as browsers only allow sound after a user gesture.
     const audio = context.current ?? new AudioContext();
     context.current = audio;
+    stop();
+    const thisPress = press.current;
+    setPlaying(true);
     await audio.resume();
+    if (press.current !== thisPress) return;
     const oscillator = scheduleTone(audio, tone);
     oscillator.onended = () => {
       if (playing.current === oscillator) stop();
     };
     playing.current = oscillator;
-    setState('playing');
   };
 
   const download = () => {
-    setState('rendering');
-    void downloadWav(tone, `${melody.id}-pitch-reference.wav`).finally(() => {
-      setState('idle');
-    });
+    if (isRendering) return;
+    setRendering(true);
+    setFailed(false);
+    downloadWav(tone, `${melody.id}-pitch-reference.wav`)
+      .catch(() => {
+        setFailed(true);
+      })
+      .finally(() => {
+        setRendering(false);
+      });
   };
 
-  const busy = state === 'rendering';
+  // Buttons stay focusable while busy, so keyboard users keep their place.
   return (
     <div>
-      {state === 'playing' ? (
+      {isPlaying ? (
         <button type="button" onClick={stop}>
           Stop
         </button>
       ) : (
-        <button type="button" onClick={() => void play()} disabled={busy}>
+        <button type="button" onClick={() => void play()}>
           Play
         </button>
       )}
-      <button type="button" onClick={download} disabled={busy}>
+      <button type="button" onClick={download} aria-disabled={isRendering}>
         Download
       </button>
       <p role="status">
-        {state === 'playing' && `Playing ${melody.title}`}
-        {busy && 'Preparing download…'}
+        {isPlaying && `Playing ${melody.title}`}
+        {isPlaying && isRendering && ' · '}
+        {isRendering && 'Preparing download…'}
       </p>
+      {failed && <p role="alert">The download could not be prepared. Try again.</p>}
     </div>
   );
 }

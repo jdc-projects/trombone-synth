@@ -17,7 +17,8 @@ flowchart LR
 
 1. **Parse.** Take the first channel that has notes, ignoring the percussion channel.
 2. **One note at a time.** Notes starting together: keep the highest. Overlapping notes: the later
-   note takes over, and the overlap is legato with a short slide between the two pitches.
+   note takes over and the earlier one does not resume; the change is legato, with a short slide
+   between the two pitches shaped in step 5. An overlapping repeat of the same pitch is re-tongued.
 3. **Pitch bend.** Use the bend range the file declares (RPN 0); without a declaration use the
    MIDI default of ±2 semitones. The project's own example files declare ±12, because a trombone
    slide spans up to six semitones.

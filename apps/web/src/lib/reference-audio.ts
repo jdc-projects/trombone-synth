@@ -33,6 +33,12 @@ export async function downloadWav(tone: Tone, name: string): Promise<void> {
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
+  link.hidden = true;
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  // Some browsers start reading the file after the click returns.
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 60_000);
 }

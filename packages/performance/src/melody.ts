@@ -27,7 +27,16 @@ const PERCUSSION_CHANNEL = 9;
 const DEFAULT_BEND_RANGE = 2;
 const DEFAULT_MICROSECONDS_PER_BEAT = 500_000;
 const BEND_CENTRE = 8192;
-const CC = { rpnMsb: 101, rpnLsb: 100, dataMsb: 6, dataLsb: 38 } as const;
+const CC = {
+  dataMsb: 6,
+  dataLsb: 38,
+  nrpnLsb: 98,
+  nrpnMsb: 99,
+  rpnLsb: 100,
+  rpnMsb: 101,
+  resetAll: 121,
+} as const;
+const NULL_PARAMETER = 127;
 
 type Timed = MidiEvent & { tick: number };
 
@@ -78,27 +87,44 @@ function melodyChannel(events: Timed[]): number {
   return first.channel;
 }
 
-/** Bend range follows RPN 0 (pitch bend sensitivity): semitones, plus cents in the LSB. */
+/**
+ * Bend range follows RPN 0 (pitch bend sensitivity): semitones in the data MSB, cents in the LSB,
+ * in either order. Selecting an NRPN, or resetting all controllers, deselects it.
+ */
 function bendRangeTracker() {
-  let msb = 127;
-  let lsb = 127;
-  let range = DEFAULT_BEND_RANGE;
+  let msb = NULL_PARAMETER;
+  let lsb = NULL_PARAMETER;
+  let semitones = DEFAULT_BEND_RANGE;
+  let cents = 0;
+  const deselect = () => {
+    msb = NULL_PARAMETER;
+    lsb = NULL_PARAMETER;
+  };
+  const selection = new Map<number, (value: number) => void>([
+    [CC.rpnMsb, (value) => (msb = value)],
+    [CC.rpnLsb, (value) => (lsb = value)],
+    [CC.nrpnMsb, deselect],
+    [CC.nrpnLsb, deselect],
+    [CC.resetAll, deselect],
+  ]);
+  const data = new Map<number, (value: number) => void>([
+    [CC.dataMsb, (value) => (semitones = value)],
+    [CC.dataLsb, (value) => (cents = value)],
+  ]);
   return {
     get range() {
-      return range;
+      return semitones + cents / 100;
     },
     controller(type: number, value: number) {
-      if (type === CC.rpnMsb) msb = value;
-      else if (type === CC.rpnLsb) lsb = value;
-      else if (msb !== 0 || lsb !== 0) return;
-      else if (type === CC.dataMsb) range = value;
-      else if (type === CC.dataLsb) range = Math.trunc(range) + value / 100;
+      const bendRangeSelected = msb === 0 && lsb === 0;
+      const handle = selection.get(type) ?? (bendRangeSelected ? data.get(type) : undefined);
+      handle?.(value);
     },
   };
 }
 
 /** Pair note-ons with note-offs; a note never released ends with the file. */
-function pairNotes(events: Timed[], seconds: (tick: number) => number): Note[] {
+function pairNotes(events: Timed[], seconds: (tick: number) => number, lastTick: number): Note[] {
   const sounding = new Map<number, { tick: number; velocity: number }[]>();
   const notes: Note[] = [];
   const close = (pitch: number, start: { tick: number; velocity: number }, tick: number) => {
@@ -116,14 +142,14 @@ function pairNotes(events: Timed[], seconds: (tick: number) => number): Note[] {
       if (start) close(event.noteNumber, start, event.tick);
     }
   }
-  const lastTick = events.reduce((latest, event) => Math.max(latest, event.tick), 0);
   for (const [pitch, stack] of sounding) for (const start of stack) close(pitch, start, lastTick);
   return notes;
 }
 
 /**
  * One note at a time: of notes starting together the highest is kept, and an overlapping note
- * takes over from the earlier one, which then counts as legato.
+ * takes over from the earlier one, which does not resume. The change is legato unless the pitch
+ * repeats, which a player re-tongues.
  */
 export function oneAtATime(notes: Note[]): Note[] {
   const ordered = [...notes].sort((a, b) => a.start - b.start || b.pitch - a.pitch);
@@ -133,7 +159,7 @@ export function oneAtATime(notes: Note[]): Note[] {
     if (previous && note.start === previous.start) continue;
     if (previous && note.start < previous.end) {
       previous.end = note.start;
-      kept.push({ ...note, legato: true });
+      kept.push({ ...note, legato: note.pitch !== previous.pitch });
     } else kept.push({ ...note });
   }
   return kept;
@@ -153,6 +179,7 @@ export function parseMelody(bytes: Uint8Array): Melody {
   const events = timeline(data);
   const seconds = clock(events, ticksPerBeat);
   const channel = melodyChannel(events);
+  const lastTick = events.reduce((latest, event) => Math.max(latest, event.tick), 0);
   const own = events.filter((event) => 'channel' in event && event.channel === channel);
 
   const range = bendRangeTracker();
@@ -165,7 +192,7 @@ export function parseMelody(bytes: Uint8Array): Melody {
     }
   }
 
-  const notes = oneAtATime(pairNotes(own, seconds));
+  const notes = oneAtATime(pairNotes(own, seconds, lastTick));
   return { notes, bends, duration: Math.max(0, ...notes.map((note) => note.end)) };
 }
 

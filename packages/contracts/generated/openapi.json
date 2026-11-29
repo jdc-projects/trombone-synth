@@ -101,7 +101,8 @@
             "required": true,
             "in": "path",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,64}$"
             }
           }
         ],
@@ -118,7 +119,40 @@
             }
           },
           "404": {
-            "description": "No melody with this id"
+            "description": "No melody with this id",
+            "content": {
+              "audio/midi": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "message": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["statusCode", "message"],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
         "tags": ["Melodies"]

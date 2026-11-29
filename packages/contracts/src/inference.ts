@@ -4,8 +4,9 @@ import { voiceIdSchema } from './voices.ts';
 
 /** Control-curve frames per second. */
 export const FRAME_RATE_HZ = 250;
-const MAX_SECONDS = 60;
-const MAX_FRAMES = FRAME_RATE_HZ * MAX_SECONDS;
+/** The longest melody, in seconds, that is ever rendered. */
+export const MAX_MELODY_SECONDS = 60;
+export const MAX_FRAMES = FRAME_RATE_HZ * MAX_MELODY_SECONDS;
 
 const curve = z.array(z.number()).min(1).max(MAX_FRAMES);
 

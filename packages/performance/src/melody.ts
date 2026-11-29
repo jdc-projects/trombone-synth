@@ -15,9 +15,18 @@ export interface Bend {
   semitones: number;
 }
 
+/** A controller value from 0 to 127, from a time onwards. */
+export interface Level {
+  time: number;
+  value: number;
+}
+
 export interface Melody {
   notes: Note[];
   bends: Bend[];
+  /** Channel volume (CC 7) and expression (CC 11) changes, empty when the file sets none. */
+  volume: Level[];
+  expression: Level[];
   duration: number;
 }
 
@@ -30,6 +39,8 @@ const BEND_CENTRE = 8192;
 const CC = {
   dataMsb: 6,
   dataLsb: 38,
+  volume: 7,
+  expression: 11,
   nrpnLsb: 98,
   nrpnMsb: 99,
   rpnLsb: 100,
@@ -37,6 +48,7 @@ const CC = {
   resetAll: 121,
 } as const;
 const NULL_PARAMETER = 127;
+const FULL = 127;
 
 type Timed = MidiEvent & { tick: number };
 
@@ -184,8 +196,18 @@ export function parseMelody(bytes: Uint8Array): Melody {
 
   const range = bendRangeTracker();
   const bends: Bend[] = [];
+  const volume: Level[] = [];
+  const expression: Level[] = [];
   for (const event of own) {
-    if (event.type === 'controller') range.controller(event.controllerType, event.value);
+    if (event.type === 'controller') {
+      const { controllerType: type, value } = event;
+      const time = seconds(event.tick);
+      range.controller(type, value);
+      if (type === CC.volume) volume.push({ time, value });
+      if (type === CC.expression) expression.push({ time, value });
+      // Resetting all controllers restores full expression but leaves volume alone.
+      if (type === CC.resetAll && expression.length > 0) expression.push({ time, value: FULL });
+    }
     if (event.type === 'pitchBend') {
       const semitones = (event.value / BEND_CENTRE) * range.range;
       bends.push({ time: seconds(event.tick), semitones });
@@ -193,10 +215,16 @@ export function parseMelody(bytes: Uint8Array): Melody {
   }
 
   const notes = oneAtATime(pairNotes(own, seconds, lastTick));
-  return { notes, bends, duration: Math.max(0, ...notes.map((note) => note.end)) };
+  const duration = Math.max(0, ...notes.map((note) => note.end));
+  return { notes, bends, volume, expression, duration };
 }
 
 /** The bend in force at a time, in semitones. */
 export function bendAt(bends: Bend[], time: number): number {
   return bends.findLast((bend) => bend.time <= time)?.semitones ?? 0;
+}
+
+/** A controller's value at a time, as a fraction of full; full when the file never sets it. */
+export function levelAt(levels: Level[], time: number): number {
+  return (levels.findLast((level) => level.time <= time)?.value ?? FULL) / FULL;
 }

@@ -1,20 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, screen } from '@testing-library/react';
-import type { Melody } from '@trombone-synth/contracts';
 import { midiFile, note } from '@trombone-synth/performance/writing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { Choice } from '../lib/choice';
 import { Player } from './player';
 import { renderWithQueries } from './test-query';
 
-const melody: Melody = {
-  id: 'scale',
-  title: 'Scale',
-  group: 'generated',
-  source: 'Test',
-  licence: 'Test',
-  durationSeconds: 1,
-};
+const choice: Choice = { key: 'library:scale', name: 'scale', title: 'Scale', melody: 'scale' };
 
 describe('Player', () => {
   afterEach(() => {
@@ -27,7 +20,7 @@ describe('Player', () => {
     const fetch = vi.fn(() => Promise.resolve(new Response(midi)));
     vi.stubGlobal('fetch', fetch);
 
-    renderWithQueries(<Player melody={melody} source="pitch-reference" />);
+    renderWithQueries(<Player choice={choice} source="pitch-reference" />);
 
     expect(screen.getByRole('status').textContent).toBe('Preparing Scale…');
     expect(await screen.findByRole('button', { name: 'Play' })).toBeDefined();
@@ -41,7 +34,7 @@ describe('Player', () => {
   ])('says so when %s', async (_, respond) => {
     vi.stubGlobal('fetch', () => Promise.resolve(respond()));
 
-    renderWithQueries(<Player melody={melody} source="pitch-reference" />);
+    renderWithQueries(<Player choice={choice} source="pitch-reference" />);
 
     expect((await screen.findByRole('alert')).textContent).toBe('Could not read this melody.');
   });
@@ -55,7 +48,7 @@ describe('Player', () => {
       Promise.resolve(url.endsWith('.sf3') ? respond() : new Response(midi)),
     );
 
-    renderWithQueries(<Player melody={melody} source="sampled-trombone" />);
+    renderWithQueries(<Player choice={choice} source="sampled-trombone" />);
 
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Could not load the sampled trombone.',

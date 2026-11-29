@@ -17,9 +17,12 @@ pipes; the OpenAPI document is generated from the same schemas.
 | `GET /api/v1/renders/{id}/audio`               | Rendered audio (FLAC)                                      |
 | `GET /metrics`                                 | Prometheus scrape; not routed by the edge                  |
 
-`POST /api/v1/renders` answers `202` with the job id, the [curves](performance-conversion.md) sent
-to the model and the number of notes moved. Status is one of `queued`, `starting`, `running`,
-`completed`, `failed`.
+`POST /api/v1/renders` takes JSON: a `voice` and either a library `melody` id or an uploaded file
+as `midiBase64` ([why](../../decisions/0016-midi-upload.md)). It answers `202` with the job id,
+the [curves](performance-conversion.md) sent to the model and the numbers of notes moved and
+clamped. A malformed request answers `400`, an unknown melody `404`, and a file that is not a
+readable melody or is too long `422`, saying why. Status is one of `queued`, `starting`,
+`running`, `completed`, `failed`.
 
 ## Limits and protection
 

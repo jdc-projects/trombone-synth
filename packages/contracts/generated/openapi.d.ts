@@ -47,6 +47,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/renders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['RendersController_create_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/voices': {
     parameters: {
       query?: never;
@@ -153,6 +169,89 @@ export interface operations {
         };
         content: {
           'audio/midi': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+    };
+  };
+  RendersController_create_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json':
+          | {
+              /** @enum {string} */
+              voice: 'professional' | 'open' | 'cup' | 'harmon';
+              melody: string;
+            }
+          | {
+              /** @enum {string} */
+              voice: 'professional' | 'open' | 'cup' | 'harmon';
+              /** Format: base64 */
+              midiBase64: string;
+            };
+      };
+    };
+    responses: {
+      /** @description The curves for the model */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            curves: {
+              /** @enum {number} */
+              frameRate: 250;
+              f0Hz: number[];
+              loudnessDb: number[];
+            };
+            notesMoved: number;
+            notesClamped: number;
+          };
+        };
+      };
+      /** @description Malformed request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description No melody with this id */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description Not a readable melody, or longer than 60 s */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
             statusCode: number;
             message: string | string[];
             error?: string;

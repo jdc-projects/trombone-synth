@@ -18,7 +18,7 @@ config:
     conditions:
       - expression: vusers.failed == 0
 scenarios:
-  - name: Open the app and pick a melody
+  - name: Open the app, pick a melody and see its curves
     flow:
       - get:
           url: /
@@ -37,3 +37,11 @@ scenarios:
           url: /api/v1/melodies/slide-showcase/midi
           expect:
             - statusCode: 200
+      - post:
+          url: /api/v1/renders
+          json:
+            voice: professional
+            melody: slide-showcase
+          expect:
+            - statusCode: 200
+            - contentType: json

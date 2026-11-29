@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { renderSchema } from '@trombone-synth/contracts';
 import { fundamentalHz, midiToHz } from '@trombone-synth/performance';
+import { midiFile, note } from '@trombone-synth/performance/writing';
 
 import { frequencyAt, readWav } from '../shared/audio.ts';
 import { expectAccessible } from '../shared/a11y.ts';
@@ -57,4 +59,40 @@ test('plays the slide showcase on the sampled trombone, slides intact', async ({
   expect(pitch(0.2) / midiToHz(46)).toBeCloseTo(1, 1);
   expect(pitch(1.3) / midiToHz(49)).toBeCloseTo(1, 1);
   expect(pitch(2.2) / midiToHz(52)).toBeCloseTo(1, 1);
+});
+
+test('shows the curves for a library melody, slides intact, without leaving the range', async ({
+  page,
+}) => {
+  const render = page.waitForResponse('**/api/v1/renders');
+  await page.goto('/');
+  await page.getByRole('radio', { name: /Slide showcase/ }).check();
+  await page.getByRole('radio', { name: 'Professional model' }).check();
+
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(
+    'Every note is within this voice’s range.',
+  );
+  await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
+  await expectAccessible(page);
+  const { curves } = renderSchema.parse(await (await render).json());
+  const at = (time: number) => curves.f0Hz[Math.round(time * curves.frameRate)] ?? 0;
+  expect(at(0.2) / midiToHz(46)).toBeCloseTo(1, 2);
+  expect(at(1.33) / midiToHz(49)).toBeCloseTo(1, 1);
+  expect(at(2.2) / midiToHz(52)).toBeCloseTo(1, 2);
+});
+
+test('moves an uploaded melody into range and says so', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel(/Or use your own MIDI file/).setInputFiles({
+    name: 'high.mid',
+    mimeType: 'audio/midi',
+    buffer: Buffer.from(midiFile([[...note(0, 480, 96), ...note(480, 480, 60)]])),
+  });
+  await page.getByRole('radio', { name: 'My model' }).check();
+
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(
+    '1 note moved by octaves to fit this voice’s range.',
+  );
+  await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
+  await expectAccessible(page);
 });

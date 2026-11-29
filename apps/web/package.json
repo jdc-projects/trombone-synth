@@ -23,6 +23,8 @@
     "next": "^16",
     "react": "^19",
     "react-dom": "^19",
+    "react-is": "^19",
+    "recharts": "^3",
     "spessasynth_core": "^4"
   },
   "devDependencies": {

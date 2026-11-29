@@ -5,7 +5,7 @@
  *
  * With `-- <command>`, the command runs once the stack is up and the stack stops afterwards.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -13,7 +13,7 @@ import { parseArgs } from 'node:util';
 
 import routes from '../../infra/routing/routes.json' with { type: 'json' };
 import { proxyConfig } from './proxy-config.ts';
-import { repoRoot, run } from './repo.ts';
+import { repoRoot } from './repo.ts';
 
 const separator = process.argv.indexOf('--');
 const own = process.argv.slice(2, separator === -1 ? undefined : separator);
@@ -37,22 +37,40 @@ await writeFile(
 // Docker Desktop and Podman resolve host.docker.internal themselves; Linux engines need telling.
 const overrides = process.platform === 'linux' ? ['-f', 'infra/compose.linux.yaml'] : [];
 const compose = ['compose', '-f', 'infra/compose.yaml', ...overrides];
-run('docker', [...compose, 'up', '--detach', '--wait']);
+const docker = (args: string[]) =>
+  spawnSync('docker', [...compose, ...args], { cwd: repoRoot, stdio: 'inherit' }).status;
+if (docker(['up', '--detach', '--wait']) !== 0) {
+  docker(['down']);
+  process.exit(1);
+}
 
 const filter = `--filter=@trombone-synth/${values.only ?? '*'}`;
 const apps = spawn('npx', ['turbo', 'run', mode, filter], {
   cwd: repoRoot,
   stdio: 'inherit',
+  // Servers must accept connections from the proxy container. Kubernetes sets HOSTNAME to the pod
+  // name, which Next.js would otherwise bind to.
+  env: { ...process.env, HOSTNAME: '0.0.0.0' },
   // Its own process group, so every child server can be stopped together.
   detached: true,
 });
+
+function stopGroup(pid: number | undefined): void {
+  if (pid === undefined) return;
+  try {
+    process.kill(-pid, 'SIGTERM');
+  } catch (error) {
+    // The group may already have finished.
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+  }
+}
 
 let stopping = false;
 function stop(code: number): void {
   if (stopping) return;
   stopping = true;
-  if (apps.pid !== undefined && apps.exitCode === null) process.kill(-apps.pid, 'SIGTERM');
-  run('docker', [...compose, 'down']);
+  stopGroup(apps.pid);
+  docker(['down']);
   process.exit(code);
 }
 process.on('SIGINT', () => {

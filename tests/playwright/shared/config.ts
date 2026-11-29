@@ -16,6 +16,7 @@ export function suite(testDir: string, stackArgs: string, readyPath: string) {
       command: `node ../../scripts/src/stack.ts start ${stackArgs}`,
       url: `${baseURL}${readyPath}`,
       reuseExistingServer: false,
+      stdout: process.env['CI'] ? 'pipe' : 'ignore',
       gracefulShutdown: { signal: 'SIGTERM', timeout: 30_000 },
     },
   });

@@ -10,6 +10,9 @@ import {
   type At,
 } from '@trombone-synth/performance/writing';
 
+import { tuneMidi } from './score.ts';
+import { PUBLIC_DOMAIN_TUNES, TEST_TUNES } from './tunes.ts';
+
 const BPM = 90;
 const TROMBONE_PROGRAM = 57; // General MIDI 58, zero-based
 const BEND_RANGE = 12; // a trombone slide spans six semitones; leave room either side
@@ -74,4 +77,7 @@ export const MELODIES: Record<string, () => Uint8Array> = {
       'F major arpeggio',
       detached([...F_MAJOR_ARPEGGIO, ...F_MAJOR_ARPEGGIO.toReversed().slice(1)], 0.5),
     ),
+  ...Object.fromEntries(
+    [...PUBLIC_DOMAIN_TUNES, ...TEST_TUNES].map((tune) => [tune.id, () => tuneMidi(tune)]),
+  ),
 };

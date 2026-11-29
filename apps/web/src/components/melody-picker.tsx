@@ -6,7 +6,7 @@ import { melodyListSchema, type Melody, type MelodyGroup } from '@trombone-synth
 const GROUPS: Record<MelodyGroup, string> = {
   generated: 'Exercises',
   'public-domain': 'Tunes',
-  test: 'Test tunes (with real recordings)',
+  test: 'Test tunes',
 };
 
 async function fetchMelodies({ signal }: { signal: AbortSignal }): Promise<Melody[]> {
@@ -42,18 +42,24 @@ export function MelodyPicker({
         <div key={group} role="group" aria-labelledby={`melodies-${group}`}>
           <h3 id={`melodies-${group}`}>{label}</h3>
           {members.map((melody) => (
-            <label key={melody.id}>
-              <input
-                type="radio"
-                name="melody"
-                value={melody.id}
-                checked={selected?.id === melody.id}
-                onChange={() => {
-                  onSelect(melody);
-                }}
-              />
-              {melody.title} ({formatDuration(melody.durationSeconds)})
-            </label>
+            <div key={melody.id}>
+              <label>
+                <input
+                  type="radio"
+                  name="melody"
+                  value={melody.id}
+                  checked={selected?.id === melody.id}
+                  aria-describedby={`melody-${melody.id}-source`}
+                  onChange={() => {
+                    onSelect(melody);
+                  }}
+                />
+                {melody.title} ({formatDuration(melody.durationSeconds)})
+              </label>
+              <small id={`melody-${melody.id}-source`}>
+                {melody.source}. Licence: {melody.licence}.
+              </small>
+            </div>
           ))}
         </div>
       ))}

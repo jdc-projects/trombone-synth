@@ -17,6 +17,7 @@
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "tsc --noEmit",
     "generate:library": "node --conditions=trombone-source scripts/generate.ts",
+    "engrave": "node --conditions=trombone-source scripts/engrave.ts",
     "test:unit": "vitest run"
   },
   "dependencies": {

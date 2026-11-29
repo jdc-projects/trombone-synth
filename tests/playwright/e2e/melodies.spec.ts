@@ -22,3 +22,19 @@ test('plays a library melody through the proxy, slides intact', async ({ page })
   expect(frequencyAt(audio, 1.33)).toBeCloseTo(midiToHz(49), -1);
   expect(frequencyAt(audio, 2.2)).toBeCloseTo(midiToHz(52), -1);
 });
+
+test('offers the test tunes with their source, slides in the part intact', async ({ page }) => {
+  await page.goto('/');
+  const tune = page.getByRole('radio', { name: /Low Tide/ });
+  await expect(page.getByRole('group', { name: 'Test tunes' })).toContainText('Clockwork');
+  await expect(tune).toHaveAccessibleDescription(/Written for this project.*GPL-3.0-only/);
+  await tune.check();
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download' }).click();
+  const audio = await readWav(await download);
+
+  // Bar 4 at 72 bpm: C3 for a beat from 10 s, sliding to F3 on the beat at 11.67 s.
+  expect(frequencyAt(audio, 10.4)).toBeCloseTo(midiToHz(48), -1);
+  expect(frequencyAt(audio, 12.2)).toBeCloseTo(midiToHz(53), -1);
+});

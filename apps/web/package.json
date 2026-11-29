@@ -11,7 +11,8 @@
     "start": "node .next/standalone/apps/web/server.js",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test:unit": "vitest run"
+    "test:unit": "vitest run",
+    "extract:trombone": "node scripts/extract-trombone.ts"
   },
   "dependencies": {
     "@sentry/browser": "^11",
@@ -21,7 +22,8 @@
     "@trombone-synth/performance": "*",
     "next": "^16",
     "react": "^19",
-    "react-dom": "^19"
+    "react-dom": "^19",
+    "spessasynth_core": "^4"
   },
   "devDependencies": {
     "@testing-library/react": "^16",

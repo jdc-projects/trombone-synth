@@ -1,6 +1,6 @@
-import { encodeWav, type Tone } from '@trombone-synth/performance';
+import type { Tone } from '@trombone-synth/performance';
 
-const SAMPLE_RATE = 48_000;
+import { SAMPLE_RATE } from './sampled-audio';
 
 /** Wire a sine and its envelope to the context's output, starting `at` seconds from now. */
 export function scheduleTone(context: BaseAudioContext, tone: Tone, at = context.currentTime) {
@@ -16,27 +16,10 @@ export function scheduleTone(context: BaseAudioContext, tone: Tone, at = context
   return oscillator;
 }
 
-/** Render the tone offline, faster than real time, as a WAV file. */
-async function renderWav(tone: Tone): Promise<Blob> {
+/** Render the tone offline, faster than real time. */
+export async function renderTone(tone: Tone): Promise<Float32Array> {
   const length = Math.max(1, Math.ceil(tone.duration * SAMPLE_RATE));
   const context = new OfflineAudioContext({ numberOfChannels: 1, length, sampleRate: SAMPLE_RATE });
   scheduleTone(context, tone, 0);
-  const rendered = await context.startRendering();
-  return new Blob([encodeWav(rendered.getChannelData(0), SAMPLE_RATE)], { type: 'audio/wav' });
-}
-
-/** Render the tone and hand it to the browser as a file to save. */
-export async function downloadWav(tone: Tone, name: string): Promise<void> {
-  const url = URL.createObjectURL(await renderWav(tone));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.hidden = true;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // Some browsers start reading the file after the click returns.
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 60_000);
+  return (await context.startRendering()).getChannelData(0);
 }

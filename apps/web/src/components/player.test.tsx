@@ -4,7 +4,7 @@ import type { Melody } from '@trombone-synth/contracts';
 import { midiFile, note } from '@trombone-synth/performance/writing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ReferencePlayer } from './reference-player';
+import { Player } from './player';
 import { renderWithQueries } from './test-query';
 
 const melody: Melody = {
@@ -16,7 +16,7 @@ const melody: Melody = {
   durationSeconds: 1,
 };
 
-describe('ReferencePlayer', () => {
+describe('Player', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
@@ -27,7 +27,7 @@ describe('ReferencePlayer', () => {
     const fetch = vi.fn(() => Promise.resolve(new Response(midi)));
     vi.stubGlobal('fetch', fetch);
 
-    renderWithQueries(<ReferencePlayer melody={melody} />);
+    renderWithQueries(<Player melody={melody} source="pitch-reference" />);
 
     expect(screen.getByRole('status').textContent).toBe('Preparing Scale…');
     expect(await screen.findByRole('button', { name: 'Play' })).toBeDefined();
@@ -41,8 +41,23 @@ describe('ReferencePlayer', () => {
   ])('says so when %s', async (_, respond) => {
     vi.stubGlobal('fetch', () => Promise.resolve(respond()));
 
-    renderWithQueries(<ReferencePlayer melody={melody} />);
+    renderWithQueries(<Player melody={melody} source="pitch-reference" />);
 
     expect((await screen.findByRole('alert')).textContent).toBe('Could not read this melody.');
+  });
+
+  it('says so when the sampled trombone cannot be loaded', async () => {
+    const midi = new Uint8Array(midiFile([note(0, 480, 60)]));
+    vi.stubGlobal('fetch', (url: string) =>
+      Promise.resolve(
+        url.endsWith('.sf2') ? new Response(null, { status: 404 }) : new Response(midi),
+      ),
+    );
+
+    renderWithQueries(<Player melody={melody} source="sampled-trombone" />);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Could not load the sampled trombone.',
+    );
   });
 });

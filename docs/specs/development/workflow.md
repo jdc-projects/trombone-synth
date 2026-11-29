@@ -33,3 +33,5 @@ GitHub Actions on `self-hosted` runners: Kubernetes pods from an `actions-runner
 Docker-in-Docker sidecar that shares the pod's network. Containers reach servers on the runner via
 `host-gateway`. Use caching throughout (npm, Turborepo), declaring every task input so a cache hit
 is never stale.
+Pull Docker Hub images through `mirror.gcr.io`: the runners share one address and otherwise hit the
+anonymous pull limit.

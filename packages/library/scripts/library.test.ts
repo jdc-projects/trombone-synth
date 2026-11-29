@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { CATALOG, readMelodyFile } from '../src/index.ts';
 import { MELODIES } from './melodies.ts';
 import { partFile } from './parts.ts';
-import { clickTrack, fingerprint, tunePart } from './score.ts';
+import { clickTrack, fingerprint, parseMusic, tunePart } from './score.ts';
 import { PUBLIC_DOMAIN_TUNES, TEST_TUNES } from './tunes.ts';
 
 // Tenor trombone, E2 to B♭4: the author confirms what they can play before recording.
@@ -95,6 +95,27 @@ describe.each(TEST_TUNES)('test tune $id', (tune) => {
     const keywords = /<pdf:Keywords>(.*?)<\/pdf:Keywords>/.exec(pdf)?.[1];
 
     expect(keywords).toBe(`source ${fingerprint(tune)}`);
+  });
+
+  it('plays one note at a time, overlapping only where the part slurs', async () => {
+    const file = await readMelodyFile(tune.id);
+    const written = parseMidi(file)
+      .tracks.flatMap((track) => {
+        let tick = 0;
+        return track.map((event) => ({ ...event, tick: (tick += event.deltaTime) }));
+      })
+      .filter((event) => event.type === 'noteOn' || event.type === 'noteOff');
+    let sounding = 0;
+    let most = 0;
+    for (const event of written) {
+      sounding += event.type === 'noteOn' ? 1 : -1;
+      most = Math.max(most, sounding);
+    }
+    const slurred = parseMusic(tune.music, tune.beatsPerBar).filter((event) => event.slurred);
+    const { notes } = await read();
+
+    expect(most).toBeLessThanOrEqual(2);
+    expect(notes.filter(({ legato }) => legato)).toHaveLength(slurred.length);
   });
 
   it('ends within its click track', async () => {

@@ -49,6 +49,7 @@ describe('parseMusic', () => {
     ['an articulation with no note', '-. c d e f'],
     ['an articulation on a rest', 'c d e r->'],
     ['something else', 'c d e \\fermata f'],
+    ['a breath inside a slur', 'c( d \\breathe e) f'],
   ])('rejects %s', (_, music) => {
     expect(() => parseMusic(music, 4)).toThrow(ScoreError);
   });
@@ -87,8 +88,17 @@ describe('tuneMidi', () => {
     expect(bends.at(-1)).toEqual({ time: 1.9, semitones: 0 });
   });
 
-  it('rejects a slide with nowhere to go', () => {
-    expect(() => tuneMidi(tune('c d e f\\glissando'))).toThrow(ScoreError);
+  it('centres the bend before a slurred note after a slide', () => {
+    const { bends } = melody('c2\\glissando f2( | g1)');
+
+    expect(bends.at(-1)).toEqual({ time: 2, semitones: 0 });
+  });
+
+  it.each([
+    ['nowhere', 'c d e f\\glissando'],
+    ['a rest', 'c2\\glissando r2 | f1'],
+  ])('rejects a slide into %s', (_, music) => {
+    expect(() => tuneMidi(tune(music))).toThrow(ScoreError);
   });
 });
 

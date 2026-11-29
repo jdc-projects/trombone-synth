@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bendAt, MidiError, oneAtATime, parseMelody, type Note } from './melody.ts';
+import { bendAt, levelAt, MidiError, oneAtATime, parseMelody, type Note } from './melody.ts';
 import {
   bend,
   bendRange,
@@ -207,6 +207,38 @@ describe('parseMelody', () => {
     expect(bends.map(({ semitones }) => semitones)).toEqual([6]);
   });
 
+  it('reads channel volume and expression from the melody channel', () => {
+    const { volume, expression } = parse([
+      ...note(0, 4 * BEAT, 60),
+      cc(0, 7, 100),
+      cc(BEAT, 11, 90),
+      cc(BEAT, 7, 30, 2),
+      cc(BEAT, 10, 64),
+    ]);
+
+    expect(volume).toEqual([{ time: 0, value: 100 }]);
+    expect(expression).toEqual([{ time: 0.5, value: 90 }]);
+  });
+
+  it('restores full expression, not volume, when all controllers are reset', () => {
+    const { volume, expression } = parse([
+      ...note(0, 4 * BEAT, 60),
+      cc(0, 7, 100),
+      cc(0, 11, 90),
+      cc(BEAT, 121, 0),
+    ]);
+
+    expect(volume).toEqual([{ time: 0, value: 100 }]);
+    expect(expression).toEqual([
+      { time: 0, value: 90 },
+      { time: 0.5, value: 127 },
+    ]);
+  });
+
+  it('records no expression for a reset when none was set', () => {
+    expect(parse([...note(0, BEAT, 60), cc(0, 121, 0)]).expression).toEqual([]);
+  });
+
   it('reduces chords and overlaps to one line', () => {
     const { notes } = parse([
       ...note(0, 2 * BEAT, 60),
@@ -288,5 +320,24 @@ describe('bendAt', () => {
     [3, -1],
   ])('at %ds is %d semitones', (time, semitones) => {
     expect(bendAt(bends, time)).toBe(semitones);
+  });
+});
+
+describe('levelAt', () => {
+  const levels = [
+    { time: 1, value: 127 },
+    { time: 2, value: 0 },
+  ];
+
+  it.each([
+    [0.5, 1],
+    [1, 1],
+    [2, 0],
+  ])('at %ds is %d of full', (time, fraction) => {
+    expect(levelAt(levels, time)).toBe(fraction);
+  });
+
+  it('is full when never set', () => {
+    expect(levelAt([], 0)).toBe(1);
   });
 });

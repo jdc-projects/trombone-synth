@@ -18,6 +18,8 @@ const soundBank = async () => {
 const slide: Melody = {
   notes: [{ start: 0, end: 3, pitch: 48, velocity: 100, legato: false }],
   bends: Array.from({ length: 51 }, (_, step) => ({ time: 1 + step / 50, semitones: step / 10 })),
+  volume: [],
+  expression: [],
   duration: 3,
 };
 
@@ -45,6 +47,8 @@ describe('renderSampled', () => {
         { start: 1.5, end: 2, pitch: 46, velocity: 40, legato: false },
       ],
       bends: [],
+      volume: [],
+      expression: [],
       duration: 2,
     };
     const samples = await renderSampled(melody, await soundBank());

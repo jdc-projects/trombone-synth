@@ -1,0 +1,56 @@
+'use client';
+
+import { MAX_MELODY_SECONDS, MAX_UPLOAD_BYTES } from '@trombone-synth/contracts';
+import { MidiError, parseMelody } from '@trombone-synth/performance';
+import { useState, type ChangeEvent } from 'react';
+
+import type { Choice } from '../lib/choice';
+
+/** Why a file cannot be used, or nothing when it can. */
+function problemWith(file: File, midi: Uint8Array): string | undefined {
+  if (file.size > MAX_UPLOAD_BYTES) return 'This file is larger than 256 KiB.';
+  try {
+    const { notes, duration } = parseMelody(midi);
+    if (notes.length === 0) return 'This file has no melody notes.';
+    if (duration > MAX_MELODY_SECONDS) return 'This melody lasts longer than 60 s.';
+  } catch (error) {
+    if (!(error instanceof MidiError)) throw error;
+    return error.message;
+  }
+  return undefined;
+}
+
+/** Choose a MIDI file to play instead of a library melody. Nothing is uploaded until it plays. */
+export function Upload({ onSelect }: Readonly<{ onSelect: (choice: Choice) => void }>) {
+  const [problem, setProblem] = useState<string>();
+
+  const choose = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
+    const midi = new Uint8Array(await file.arrayBuffer());
+    const found = problemWith(file, midi);
+    setProblem(found);
+    if (found) return;
+    const name = file.name.replace(/\.midi?$/i, '').replace(/[^\w-]+/g, '-') || 'upload';
+    onSelect({ key: `upload:${crypto.randomUUID()}`, name, title: file.name, midi });
+  };
+
+  return (
+    <div>
+      <label>
+        Or use your own MIDI file (at most 256 KiB and 60 s, one note at a time){' '}
+        <input
+          type="file"
+          accept=".mid,.midi,audio/midi"
+          aria-describedby={problem ? 'upload-problem' : undefined}
+          onChange={(event) => void choose(event)}
+        />
+      </label>
+      {problem && (
+        <p id="upload-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}

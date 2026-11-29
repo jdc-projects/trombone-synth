@@ -22,3 +22,5 @@ Format: **State** (`open`, `decided` or `superseded`), **Context**, **Decision**
 | [0012](0012-pitch-tracker.md)                | Pitch tracker                                            | open    |
 | [0013](0013-midi-library.md)                 | `midi-file` for reading and writing MIDI                 | decided |
 | [0014](0014-sampled-trombone.md)             | `spessasynth_core` with the FluidR3 trombone             | decided |
+| [0015](0015-curves-chart.md)                 | Recharts for the curves chart                            | decided |
+| [0016](0016-midi-upload.md)                  | MIDI uploads as base64 in JSON                           | decided |

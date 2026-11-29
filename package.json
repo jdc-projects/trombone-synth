@@ -72,6 +72,9 @@
   "overrides": {
     "openapi-typescript": {
       "typescript": "$typescript"
+    },
+    "recharts": {
+      "react-is": "^19"
     }
   },
   "allowScripts": {

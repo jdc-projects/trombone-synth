@@ -1,9 +1,9 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import type { Melody } from '@trombone-synth/contracts';
 import { useEffect, useRef, useState } from 'react';
 
+import type { Choice } from '../lib/choice';
 import {
   downloadWav,
   prepareSound,
@@ -13,10 +13,10 @@ import {
 } from '../lib/sounds';
 
 /** Play or download a melody through one source. */
-export function Player({ melody, source }: Readonly<{ melody: Melody; source: SourceId }>) {
+export function Player({ choice, source }: Readonly<{ choice: Choice; source: SourceId }>) {
   const { data: sound, error } = useQuery({
-    queryKey: ['sound', source, melody.id],
-    queryFn: ({ signal }) => prepareSound(melody.id, source, signal),
+    queryKey: ['sound', source, choice.key],
+    queryFn: ({ signal }) => prepareSound(choice, source, signal),
     retry: 1,
     staleTime: Infinity,
   });
@@ -25,15 +25,15 @@ export function Player({ melody, source }: Readonly<{ melody: Melody; source: So
     return <p role="alert">Could not load the sampled trombone.</p>;
   }
   if (error) return <p role="alert">Could not read this melody.</p>;
-  if (!sound) return <p role="status">Preparing {melody.title}…</p>;
-  return <Controls melody={melody} source={source} sound={sound} />;
+  if (!sound) return <p role="status">Preparing {choice.title}…</p>;
+  return <Controls choice={choice} source={source} sound={sound} />;
 }
 
 function Controls({
-  melody,
+  choice,
   source,
   sound,
-}: Readonly<{ melody: Melody; source: SourceId; sound: Sound }>) {
+}: Readonly<{ choice: Choice; source: SourceId; sound: Sound }>) {
   const context = useRef<AudioContext | null>(null);
   const playing = useRef<AudioScheduledSourceNode | null>(null);
   // Each press of Play or Stop supersedes any start still waiting for the audio device.
@@ -82,7 +82,7 @@ function Controls({
     sound
       .render()
       .then((samples) => {
-        downloadWav(samples, `${melody.id}-${source}.wav`);
+        downloadWav(samples, `${choice.name}-${source}.wav`);
       })
       .catch(() => {
         setFailed(true);
@@ -108,7 +108,7 @@ function Controls({
         Download
       </button>
       <p role="status">
-        {isPlaying && `Playing ${melody.title}`}
+        {isPlaying && `Playing ${choice.title}`}
         {isPlaying && isRendering && ' · '}
         {isRendering && 'Preparing download…'}
       </p>

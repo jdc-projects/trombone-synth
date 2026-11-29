@@ -1,0 +1,22 @@
+meta {
+  name: Render refused upload
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/v1/renders
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "voice": "open",
+    "midiBase64": "bm90IG1pZGk="
+  }
+}
+
+assert {
+  res.status: eq 422
+}

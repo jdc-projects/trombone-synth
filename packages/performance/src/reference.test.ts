@@ -15,6 +15,8 @@ const note = (start: number, end: number, pitch: number, extra: Partial<Note> = 
 const melody = (notes: Note[], bends: Melody['bends'] = []): Melody => ({
   notes,
   bends,
+  volume: [],
+  expression: [],
   duration: notes.at(-1)?.end ?? 0,
 });
 

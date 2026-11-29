@@ -17,3 +17,26 @@ fieldset label {
 button + button {
   margin-left: 0.5rem;
 }
+
+/* Chart text follows the page's colours, so it stays readable in light and dark. */
+.recharts-text {
+  fill: currentColor;
+}
+
+.pitch-curve path {
+  stroke: light-dark(#1f5fa8, #8cb8ff);
+}
+
+.loudness-curve path {
+  stroke: light-dark(#a8461f, #ffab85);
+}
+
+figure {
+  margin: 1rem 0;
+}
+
+td,
+th[scope='row'] {
+  font-variant-numeric: tabular-nums;
+  padding-right: 1rem;
+}

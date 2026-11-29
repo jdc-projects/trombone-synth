@@ -7,11 +7,14 @@ same-origin `/api/v1` paths, so one build works in every environment.
 
 A single page:
 
-1. **Melody**: library list (default) or MIDI upload.
+1. **Melody**: library list (default) or a MIDI file of the user's own. The file is checked in the
+   browser against the [upload limits](api.md#limits-and-protection) and played by the browser
+   sources from there; it reaches the API only when a model source needs its curves.
 2. **Source**: pitch reference, sampled trombone, professional model, or my model with a voice
    choice. See [product](../product/overview.md#using-the-app).
 3. **Result**: play, download, notes-moved notice, curves chart, and for test tunes the real
-   recording.
+   recording. The chart ([Recharts](../../decisions/0015-curves-chart.md)) draws pitch and loudness
+   over time; a table of the values every 0.1 s is its text alternative.
 
 ## Browser sources
 

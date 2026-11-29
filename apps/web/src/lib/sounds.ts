@@ -1,7 +1,8 @@
-import { encodeWav, parseMelody, referenceTone, type Melody } from '@trombone-synth/performance';
+import { encodeWav, parseMelody, referenceTone } from '@trombone-synth/performance';
 
 import { SoundBankLoader, type BasicSoundBank } from 'spessasynth_core';
 
+import { midiOf, type Choice } from './choice';
 import { renderTone, scheduleTone } from './reference-audio';
 import { renderSampled, SAMPLE_RATE } from './sampled-audio';
 
@@ -30,12 +31,6 @@ export class SoundBankError extends Error {}
 
 const SOUND_BANK = '/soundfonts/trombone.sf3';
 
-async function fetchMelody(id: string, signal: AbortSignal): Promise<Melody> {
-  const response = await fetch(`/api/v1/melodies/${encodeURIComponent(id)}/midi`, { signal });
-  if (!response.ok) throw new Error(`MIDI request failed: ${String(response.status)}`);
-  return parseMelody(new Uint8Array(await response.arrayBuffer()));
-}
-
 /** The sound bank, read and checked; any failure is reported as the sound bank's. */
 async function loadSoundBank(signal: AbortSignal): Promise<BasicSoundBank> {
   try {
@@ -63,17 +58,18 @@ function playSamples(context: AudioContext, samples: Float32Array): AudioSchedul
   return source;
 }
 
-/** Fetch a library melody and prepare it through a source. */
+/** Read the chosen melody and prepare it through a source. */
 export async function prepareSound(
-  id: string,
+  choice: Choice,
   source: SourceId,
   signal: AbortSignal,
 ): Promise<Sound> {
+  const readMelody = async () => parseMelody(await midiOf(choice, signal));
   if (source === 'pitch-reference') {
-    const tone = referenceTone(await fetchMelody(id, signal));
+    const tone = referenceTone(await readMelody());
     return { start: (context) => scheduleTone(context, tone), render: () => renderTone(tone) };
   }
-  const [melody, soundBank] = await Promise.all([fetchMelody(id, signal), loadSoundBank(signal)]);
+  const [melody, soundBank] = await Promise.all([readMelody(), loadSoundBank(signal)]);
   const samples = await renderSampled(melody, soundBank, nextFrame(signal));
   return {
     start: (context) => playSamples(context, samples),

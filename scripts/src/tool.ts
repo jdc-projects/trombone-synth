@@ -14,13 +14,20 @@ import { repoRoot, run } from './repo.ts';
 const cache = path.join(repoRoot, '.cache/tools');
 
 const images = {
-  actionlint: 'rhysd/actionlint:1.7.12',
-  hadolint: 'hadolint/hadolint:v2.15.1-debian',
-  lychee: 'lycheeverse/lychee:0.24.2',
-  gitleaks: 'zricethezav/gitleaks:v8.30.1',
-  zizmor: 'ghcr.io/zizmorcore/zizmor:1.33.1',
-  checkov: 'bridgecrew/checkov:3.4.11',
-  trivy: 'aquasec/trivy:0.76.2',
+  actionlint:
+    'rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667',
+  hadolint:
+    'hadolint/hadolint:v2.15.1-debian@sha256:9a3944b7fddcb947d1ffd90829ac1a6e5c30479223358f249d8b96c7d0019e27',
+  lychee:
+    'lycheeverse/lychee:0.24.2@sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d',
+  gitleaks:
+    'zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f',
+  zizmor:
+    'ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516',
+  checkov:
+    'bridgecrew/checkov:3.4.11@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566',
+  trivy:
+    'aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb',
 };
 
 function inContainer(image: string, args: string[], options: string[] = []): void {
@@ -120,21 +127,22 @@ async function runOpengrep(): Promise<void> {
 
 async function runTrivy(): Promise<void> {
   await mkdir(cache, { recursive: true });
+  const policy = [
+    '--exit-code=1',
+    '--severity=HIGH,CRITICAL',
+    '--ignore-unfixed',
+    '--cache-dir=.cache/trivy',
+  ];
+  for (const lockfile of files('*package-lock.json', '*uv.lock')) {
+    inContainer(images.trivy, ['fs', '--scanners=vuln', ...policy, lockfile]);
+  }
   for (const dockerfile of dockerfiles()) {
     const app = path.basename(path.dirname(dockerfile));
     const image = `trombone-synth/${app}:scan`;
     const archive = `.cache/tools/${app}.tar`;
     run('docker', ['build', '--load', '--file', dockerfile, '--tag', image, '.']);
     run('docker', ['save', '--output', archive, image]);
-    inContainer(images.trivy, [
-      'image',
-      '--input',
-      archive,
-      '--exit-code=1',
-      '--severity=HIGH,CRITICAL',
-      '--ignore-unfixed',
-      '--cache-dir=.cache/trivy',
-    ]);
+    inContainer(images.trivy, ['image', '--input', archive, ...policy]);
   }
 }
 
@@ -154,10 +162,11 @@ const tools = new Map<string, () => void | Promise<void>>(
         ...files('*.md'),
       ]);
     },
-    // Committed history, then uncommitted changes; ignored files never reach the repo.
+    // History, staged changes, then unstaged changes; ignored files never reach the repo.
     gitleaks: () => {
       const options = ['--redact', '--no-banner'];
       inContainer(images.gitleaks, ['git', ...options, '.']);
+      inContainer(images.gitleaks, ['git', '--pre-commit', '--staged', ...options, '.']);
       inContainer(images.gitleaks, ['git', '--pre-commit', ...options, '.']);
     },
     zizmor: () => {

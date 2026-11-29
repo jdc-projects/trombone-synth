@@ -1,0 +1,7 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "typecheck": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/infra/routing/**"] },
+    "test:unit": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/infra/routing/**"] }
+  }
+}

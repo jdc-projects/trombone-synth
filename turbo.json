@@ -3,26 +3,59 @@
   "globalDependencies": [".nvmrc", "packages/tsconfig/*.json"],
   "envMode": "strict",
   "tasks": {
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"],
-      "env": ["NEXT_PUBLIC_*"]
+      "env": ["NEXT_PUBLIC_*"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"]
     },
-    "lint": { "dependsOn": ["^build"] },
-    "typecheck": { "dependsOn": ["^build"] },
-    "test:unit": {},
-    "test:integration": {},
+    "lint": {
+      "dependsOn": ["^build", "transit"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build", "transit"]
+    },
+    "test:unit": {
+      "dependsOn": ["transit"]
+    },
+    "test:integration": {
+      "dependsOn": ["transit"]
+    },
     "test:contract": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/contracts/generated/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/contracts/generated/**"],
+      "dependsOn": ["transit"]
     },
     "test:python": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/contracts/generated/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/contracts/generated/**"],
+      "dependsOn": ["transit"]
     },
-    "test:mutation": { "outputs": ["reports/**"] },
-    "setup:python": { "cache": false },
-    "generate:openapi": { "dependsOn": ["build"], "cache": false },
-    "generate:types": { "cache": false },
-    "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true, "passThroughEnv": ["*"] },
-    "start": { "cache": false, "persistent": true, "passThroughEnv": ["*"] }
+    "test:mutation": {
+      "outputs": ["reports/**"],
+      "dependsOn": ["transit"]
+    },
+    "setup:python": {
+      "cache": false
+    },
+    "generate:openapi": {
+      "dependsOn": ["build"],
+      "cache": false
+    },
+    "generate:types": {
+      "cache": false
+    },
+    "dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["*"]
+    },
+    "start": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["*"]
+    }
   }
 }

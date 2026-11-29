@@ -17,7 +17,7 @@
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run --coverage",
-    "test:mutation": "stryker run"
+    "test:mutation": "GITHUB_STEP_SUMMARY= stryker run"
   },
   "devDependencies": {
     "@stryker-mutator/core": "^10",

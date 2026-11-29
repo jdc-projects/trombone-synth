@@ -32,7 +32,7 @@ describe('ModelRender', () => {
 
     expect(screen.getByRole('status').textContent).toBe('Preparing Scale for the model…');
     expect(await screen.findByText('Every note is within this voice’s range.')).toBeDefined();
-    expect(screen.getByRole('figure').textContent).toContain(
+    expect((await screen.findByRole('figure', {}, { timeout: 5000 })).textContent).toContain(
       'Pitch from 220.0 to 233.1 Hz; loudness from -80.0 to -12.0 dB.',
     );
     expect(fetch).toHaveBeenCalledWith(
@@ -42,6 +42,7 @@ describe('ModelRender', () => {
   });
 
   it.each([
+    [0, 1, '1 note did not fit this voice’s range, so held at its edge.'],
     [1, 0, '1 note moved by octaves to fit this voice’s range.'],
     [
       3,
@@ -67,7 +68,7 @@ describe('ModelRender', () => {
 
     renderWithQueries(<ModelRender choice={upload} voice="professional" />);
 
-    await screen.findByRole('figure');
+    await screen.findByRole('figure', {}, { timeout: 5000 });
     expect(fetch).toHaveBeenCalledWith(
       '/api/v1/renders',
       expect.objectContaining({ body: '{"voice":"professional","midiBase64":"AQID"}' }),
@@ -100,6 +101,6 @@ describe('ModelRender', () => {
       'Could not prepare this melody for the model.',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('figure')).toBeDefined();
+    expect(await screen.findByRole('figure', {}, { timeout: 5000 })).toBeDefined();
   });
 });

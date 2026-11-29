@@ -19,8 +19,10 @@ export async function midiOf(choice: Choice, signal: AbortSignal): Promise<Uint8
   return new Uint8Array(await response.arrayBuffer());
 }
 
+/** Base64 by way of `btoa`, which every browser has; `Uint8Array.toBase64` is too recent. */
+const base64 = (bytes: Uint8Array) =>
+  btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
+
 /** The body of a render request for the chosen melody. */
 export const renderRequest = (choice: Choice, voice: VoiceId) =>
-  'midi' in choice
-    ? { voice, midiBase64: choice.midi.toBase64() }
-    : { voice, melody: choice.melody };
+  'midi' in choice ? { voice, midiBase64: base64(choice.midi) } : { voice, melody: choice.melody };

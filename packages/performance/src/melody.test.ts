@@ -235,8 +235,25 @@ describe('parseMelody', () => {
     ]);
   });
 
-  it('records no expression for a reset when none was set', () => {
-    expect(parse([...note(0, BEAT, 60), cc(0, 121, 0)]).expression).toEqual([]);
+  it('records no expression or bend for a reset when none was set', () => {
+    const { expression, bends } = parse([...note(0, BEAT, 60), cc(0, 121, 0)]);
+
+    expect([expression, bends]).toEqual([[], []]);
+  });
+
+  it('centres the bend when all controllers are reset', () => {
+    const { bends } = parse([...note(0, 4 * BEAT, 60), bend(0, 4096), cc(BEAT, 121, 0)]);
+
+    expect(bends).toEqual([
+      { time: 0, semitones: 1 },
+      { time: 0.5, semitones: 0 },
+    ]);
+  });
+
+  it('keeps the bytes of an unreadable file out of its message', () => {
+    expect(() => parseMelody(new TextEncoder().encode('<script>'))).toThrow(
+      new MidiError('Not a readable MIDI file.'),
+    );
   });
 
   it('reduces chords and overlaps to one line', () => {

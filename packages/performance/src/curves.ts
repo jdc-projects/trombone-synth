@@ -5,7 +5,15 @@ import {
   type VoiceManifest,
 } from '@trombone-synth/contracts';
 
-import { bendAt, levelAt, MidiError, type Bend, type Melody, type Note } from './melody.ts';
+import {
+  bendAt,
+  countAtOrBefore,
+  levelAt,
+  MidiError,
+  type Bend,
+  type Melody,
+  type Note,
+} from './melody.ts';
 import { midiToHz } from './pitch.ts';
 
 /** The curves a model plays from, and what was changed to fit the voice. */
@@ -30,7 +38,10 @@ export function progressAt({ seconds, progress }: Shape, elapsed: number): numbe
 
 /** Lowest and highest pitch a note sounds, in semitones, counting its bends. */
 function sounding(note: Note, bends: Bend[]): [number, number] {
-  const during = bends.filter(({ time }) => time > note.start && time < note.end);
+  const byTime = (bend: Bend) => bend.time;
+  const during = bends
+    .slice(countAtOrBefore(bends, byTime, note.start), countAtOrBefore(bends, byTime, note.end))
+    .filter(({ time }) => time < note.end);
   const offsets = [bendAt(bends, note.start), ...during.map(({ semitones }) => semitones)];
   return [note.pitch + Math.min(...offsets), note.pitch + Math.max(...offsets)];
 }
@@ -94,6 +105,8 @@ const frameOf = (time: number) => Math.ceil(time * FRAME_RATE_HZ);
 const timeOf = (frame: number) => frame / FRAME_RATE_HZ;
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 const round = (value: number) => Math.round(value * 100) / 100;
+/** The time of the last frame a model takes. */
+const LAST_TIME = (MAX_FRAMES - 1) / FRAME_RATE_HZ;
 
 interface Span {
   note: Note;
@@ -102,12 +115,18 @@ interface Span {
   release: number;
 }
 
-/** Each note's frames, from its first frame up to the next note's. */
+/**
+ * Each note's frames, from its first frame up to the next note's. A melody that runs to the limit
+ * releases early enough to die away within it, and notes starting later than that are left out.
+ */
 function spans(notes: Note[], voice: VoiceManifest, frames: number): Span[] {
-  return notes.map((note, index) => {
-    const next = notes[index + 1];
+  const latest = LAST_TIME - voice.release.seconds;
+  const heard = notes.filter((note) => note.start < latest);
+  return heard.map((note, index) => {
+    const next = heard[index + 1];
     const last = next ? Math.min(frameOf(next.start), frames) : frames;
-    return { note, first: frameOf(note.start), last, release: releaseTime(note, next, voice) };
+    const release = Math.min(releaseTime(note, next, voice), latest);
+    return { note, first: frameOf(note.start), last, release };
   });
 }
 
@@ -144,7 +163,12 @@ function pitchCurve(
       pitch[frame] = held;
     }
   }
-  return pitch.map((value) => midiToHz(clamp(value, voice.lowestNote, voice.highestNote)));
+  // Rounded inwards at the edges, so rounding to 0.01 Hz never steps outside the range.
+  const lowest = Math.ceil(midiToHz(voice.lowestNote) * 100) / 100;
+  const highest = Math.floor(midiToHz(voice.highestNote) * 100) / 100;
+  return pitch.map((value) =>
+    clamp(round(midiToHz(clamp(value, voice.lowestNote, voice.highestNote))), lowest, highest),
+  );
 }
 
 /**
@@ -183,7 +207,7 @@ export function perform(melody: Melody, voice: VoiceManifest): Performance {
   const frames = Math.min(frameOf(end + voice.release.seconds) + 1, MAX_FRAMES);
   const noteSpans = spans(notes, voice, frames);
   return {
-    f0Hz: pitchCurve(noteSpans, melody.bends, voice, frames, opening).map(round),
+    f0Hz: pitchCurve(noteSpans, melody.bends, voice, frames, opening),
     loudnessDb: loudnessCurve(noteSpans, melody, voice, frames).map(round),
     notesMoved: moved,
     notesClamped: clamped,

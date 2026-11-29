@@ -42,6 +42,8 @@ function sample(curves: { f0Hz: number[]; loudnessDb: number[] }, time: number) 
   return { f0Hz: curves.f0Hz[frame], loudnessDb: curves.loudnessDb[frame] };
 }
 const hz = (pitch: number) => Math.round(midiToHz(pitch) * 100) / 100;
+/** The top of the range, rounded down so it is still inside. */
+const TOP_HZ = Math.floor(midiToHz(VOICE.highestNote) * 100) / 100;
 
 describe('progressAt', () => {
   const shape = { seconds: 1, progress: [0, 0.8, 1] };
@@ -91,9 +93,7 @@ describe('fitRange', () => {
       at(4, 5, 60),
     ]);
 
-    expect(notes.map((note) => note.pitch)).toEqual(
-      [38 + 12, 50, 55, 60].map((pitch, index) => (index === 0 ? 38 : pitch)),
-    );
+    expect(notes.map((note) => note.pitch)).toEqual([38, 50, 55, 60]);
     expect(moved).toBe(3);
   });
 
@@ -151,6 +151,24 @@ describe('perform', () => {
     expect(perform(melody([at(0, 30, 57), at(65, 70, 57)]), VOICE).loudnessDb).toHaveLength(
       MAX_FRAMES,
     );
+  });
+
+  it('dies away within the limit when a note runs to it', () => {
+    const { loudnessDb } = perform(melody([at(0, 60, 57), at(59.97, 61, 57)]), VOICE);
+
+    expect(loudnessDb.at(-1)).toBe(-80);
+    expect(loudnessDb[Math.round(59.8 * 250)]).toBe(-10);
+  });
+
+  it('converts a melody packed with bends and expression changes quickly', () => {
+    const count = 85_000;
+    const changes = Array.from({ length: count }, (_, index) => index * (44 / count));
+    const bends = changes.map((time, index) => ({ time, semitones: index % 2 }));
+    const expression = changes.map((time, index) => ({ time, value: index % 128 }));
+    const begun = performance.now();
+    perform(melody([at(0, 44, 57)], { bends, expression }), VOICE);
+
+    expect(performance.now() - begun).toBeLessThan(500);
   });
 
   it('refuses a melody with no notes', () => {
@@ -261,7 +279,7 @@ describe('perform', () => {
   it('moves notes into range and reports them', () => {
     const { f0Hz, notesMoved, notesClamped } = perform(melody([at(0, 1, 76)]), VOICE);
 
-    expect(f0Hz[100]).toBe(hz(64));
+    expect(f0Hz[100]).toBe(TOP_HZ);
     expect([notesMoved, notesClamped]).toEqual([1, 0]);
   });
 
@@ -274,7 +292,7 @@ describe('perform', () => {
     };
     const curves = perform(melody([at(0, 1, 60), at(1, 2, 64, { legato: true })]), voice);
 
-    expect(Math.max(...curves.f0Hz)).toBe(hz(64));
+    expect(Math.max(...curves.f0Hz)).toBe(TOP_HZ);
     expect(Math.max(...curves.loudnessDb)).toBe(-10);
   });
 

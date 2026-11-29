@@ -22,7 +22,7 @@ flowchart LR
    between the two pitches shaped in step 5. An overlapping repeat of the same pitch is re-tongued.
 3. **Pitch bend.** Use the bend range the file declares (RPN 0); without a declaration use the
    MIDI default of ±2 semitones. The project's own example files declare ±12, because a trombone
-   slide spans up to six semitones.
+   slide spans up to six semitones. Resetting all controllers (CC 121) centres the bend.
 4. **Range.** Move out-of-range notes by the fewest whole octaves into the range the voice was
    trained on, counting the pitch each note reaches through its bends. Notes joined by a slide (a
    run of legato notes) move together. If no octave fits a whole slide, centre it on the range,
@@ -37,4 +37,6 @@ flowchart LR
    from wherever the last left it, through the attack shape (the slurred shape when legato), and
    from its end falls through the release shape towards the silence floor. Before a tongued note
    the release starts early enough to leave the voice's tongued gap, so even a re-tongued repeat
-   is heard, though never in the first half of the time before the next note.
+   is heard, though never in the first half of the time before the next note. A melody that runs to
+   the 60 s limit releases early enough to die away within it; notes starting later are left
+   out.

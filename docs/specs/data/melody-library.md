@@ -9,4 +9,6 @@ The app opens on a library, so it works without an upload.
 | Test tunes    | The two [held-out tunes](recordings.md#test-set)                              |
 
 Each entry has an id, title, group, MIDI file, source and licence. Generated files are produced by
-a script, so they are reproducible. Melodies are single-line and at most 60 s.
+a script (`npm run generate`), so they are reproducible, and a test fails if the committed files
+differ from what the script writes. Melodies are single-line and at most 60 s. The library lives
+in `packages/library`.

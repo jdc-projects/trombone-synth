@@ -28,6 +28,102 @@
         "tags": ["Health"]
       }
     },
+    "/api/v1/melodies": {
+      "get": {
+        "operationId": "MelodiesController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "melodies": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9-]{1,64}$"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": "string",
+                            "enum": ["generated", "public-domain", "test"]
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "licence": {
+                            "type": "string"
+                          },
+                          "durationSeconds": {
+                            "type": "number",
+                            "minimum": 0,
+                            "exclusiveMinimum": true,
+                            "maximum": 60
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "group",
+                          "source",
+                          "licence",
+                          "durationSeconds"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": ["melodies"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Melodies"]
+      }
+    },
+    "/api/v1/melodies/{id}/midi": {
+      "get": {
+        "operationId": "MelodiesController_midi_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Standard MIDI file",
+            "content": {
+              "audio/midi": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No melody with this id"
+          }
+        },
+        "tags": ["Melodies"]
+      }
+    },
     "/api/v1/voices": {
       "get": {
         "operationId": "VoicesController_list_v1",

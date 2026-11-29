@@ -56,6 +56,9 @@
       "cache": false,
       "persistent": true,
       "passThroughEnv": ["*"]
+    },
+    "generate:library": {
+      "cache": false
     }
   }
 }

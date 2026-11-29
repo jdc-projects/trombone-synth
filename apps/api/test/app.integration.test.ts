@@ -22,6 +22,25 @@ describe('API', () => {
     expect(response.json()).toEqual({ status: 'ok' });
   });
 
+  it('serves library MIDI files privately cached', async () => {
+    const response = await get('/api/v1/melodies/b-flat-major-scale/midi');
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toBe('audio/midi');
+    expect(response.headers['cache-control']).toBe('private, max-age=3600');
+    expect(response.rawPayload.subarray(0, 4).toString()).toBe('MThd');
+  });
+
+  it.each(['nothing-here', '..%2F..%2Fpackage.json', 'constructor'])(
+    'answers 404 for the unknown melody %s',
+    async (id) => {
+      const response = await get(`/api/v1/melodies/${id}/midi`);
+
+      expect(response.statusCode).toBe(404);
+      expect(response.headers['content-type']).toContain('application/json');
+    },
+  );
+
   it('does not serve unversioned routes', async () => {
     expect((await get('/api/health')).statusCode).toBe(404);
   });

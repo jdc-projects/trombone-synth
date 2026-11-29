@@ -1,0 +1,15 @@
+meta {
+  name: Melody MIDI
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/v1/melodies/slide-showcase/midi
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq audio/midi
+}

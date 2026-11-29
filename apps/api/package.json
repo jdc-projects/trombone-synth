@@ -23,6 +23,8 @@
     "@nestjs/swagger": "^12",
     "@sentry/node": "^11.20.0",
     "@trombone-synth/contracts": "*",
+    "@trombone-synth/library": "*",
+    "@trombone-synth/performance": "*",
     "prom-client": "^15",
     "reflect-metadata": "^0.2",
     "rxjs": "^7",

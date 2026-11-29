@@ -26,6 +26,7 @@
     "format:check": "prettier --check .",
     "generate": "run-s generate:*",
     "generate:openapi": "turbo run generate:openapi && turbo run generate:types && prettier --write packages/contracts/generated",
+    "generate:library": "turbo run generate:library",
     "lint": "run-s lint:*",
     "lint:code": "turbo run lint",
     "lint:monorepo": "sherif --fail-on-warnings",

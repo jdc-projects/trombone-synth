@@ -151,7 +151,13 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'audio/midi': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
       };
     };
   };

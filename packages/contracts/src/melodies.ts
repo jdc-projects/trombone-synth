@@ -3,7 +3,8 @@ import { z } from 'zod';
 export const melodyGroupSchema = z.enum(['generated', 'public-domain', 'test']);
 export type MelodyGroup = z.infer<typeof melodyGroupSchema>;
 
-export const melodyIdSchema = z.string().regex(/^[a-z0-9-]{1,64}$/);
+export const MELODY_ID_PATTERN = '^[a-z0-9-]{1,64}$';
+export const melodyIdSchema = z.string().regex(new RegExp(MELODY_ID_PATTERN));
 
 export const melodySchema = z.object({
   id: melodyIdSchema,

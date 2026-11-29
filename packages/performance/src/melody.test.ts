@@ -79,6 +79,19 @@ describe('parseMelody', () => {
     expect(notes.map(({ end }) => end)).toEqual([1, 1.5]);
   });
 
+  it('ends an unreleased last note at the last event of any kind', () => {
+    const { notes, duration } = parse(
+      [...note(0, BEAT, 60), noteOn(BEAT, 62)],
+      [tempo(4 * BEAT, 500_000)],
+    );
+
+    expect(notes.map(({ pitch, end }) => [pitch, end])).toEqual([
+      [60, 0.5],
+      [62, 2],
+    ]);
+    expect(duration).toBe(2);
+  });
+
   it('pairs repeated notes of the same pitch in order', () => {
     const { notes } = parse([...note(0, BEAT, 60, 0, 80), ...note(2 * BEAT, BEAT, 60, 0, 90)]);
 
@@ -152,6 +165,36 @@ describe('parseMelody', () => {
     expect(bends.map(({ semitones }) => semitones)).toEqual([1]);
   });
 
+  it('reads the cents of the range whichever data byte comes first', () => {
+    const { bends } = parse([
+      ...note(0, 4 * BEAT, 60),
+      cc(0, 101, 0),
+      cc(0, 100, 0),
+      cc(0, 38, 50),
+      cc(0, 6, 12),
+      bend(BEAT, 4096),
+    ]);
+
+    expect(bends.map(({ semitones }) => semitones)).toEqual([6.25]);
+  });
+
+  it.each([
+    ['an NRPN is selected', [cc(0, 99, 1), cc(0, 98, 8)]],
+    ['only the NRPN MSB is sent', [cc(0, 99, 1)]],
+    ['only the NRPN LSB is sent', [cc(0, 98, 8)]],
+    ['all controllers are reset', [cc(0, 121, 0)]],
+  ])('stops changing the range once %s', (_, deselect) => {
+    const { bends } = parse([
+      ...note(0, 4 * BEAT, 60),
+      ...bendRange(0, 12),
+      ...deselect,
+      cc(0, 6, 64),
+      bend(BEAT, 4096),
+    ]);
+
+    expect(bends.map(({ semitones }) => semitones)).toEqual([6]);
+  });
+
   it('leaves the declared range alone for other controllers', () => {
     const { bends } = parse([
       ...note(0, 4 * BEAT, 60),
@@ -206,6 +249,17 @@ describe('oneAtATime', () => {
       at(0, 0.5, 60),
       { ...at(0.5, 2, 62), legato: true },
     ]);
+  });
+
+  it('cuts a held note short rather than resuming it', () => {
+    expect(oneAtATime([at(0, 2, 60), at(0.5, 1, 64)])).toEqual([
+      at(0, 0.5, 60),
+      { ...at(0.5, 1, 64), legato: true },
+    ]);
+  });
+
+  it('re-tongues an overlapping repeat of the same pitch', () => {
+    expect(oneAtATime([at(0, 1, 60), at(0.5, 2, 60)])).toEqual([at(0, 0.5, 60), at(0.5, 2, 60)]);
   });
 
   it('leaves touching notes detached', () => {

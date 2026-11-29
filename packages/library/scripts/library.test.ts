@@ -1,4 +1,5 @@
 import { parseMelody } from '@trombone-synth/performance';
+import { parseMidi } from 'midi-file';
 import { describe, expect, it } from 'vitest';
 
 import { CATALOG, readMelodyFile } from '../src/index.ts';
@@ -20,10 +21,24 @@ describe('melody library', () => {
   );
 
   it.each(CATALOG.map(({ id }) => id))('keeps %s to one line under 60 s', async (id) => {
-    const { notes, duration } = parseMelody(await readMelodyFile(id));
+    const file = await readMelodyFile(id);
+    const { notes, duration } = parseMelody(file);
+    const written = parseMidi(file)
+      .tracks.flat()
+      .filter(({ type }) => type === 'noteOn');
 
-    expect(notes.length).toBeGreaterThan(0);
+    // Every written note survives the one-note-at-a-time rule, so none was a chord.
+    expect(notes).toHaveLength(written.length);
     expect(duration).toBeLessThanOrEqual(60);
+  });
+
+  it('overlaps notes only in the legato phrase', async () => {
+    for (const { id } of CATALOG) {
+      const { notes } = parseMelody(await readMelodyFile(id));
+      const legato = notes.filter((note) => note.legato).length;
+
+      expect(legato).toBe(id === 'legato-phrase' ? notes.length - 1 : 0);
+    }
   });
 
   it('slides with long pitch bends in the showcase', async () => {

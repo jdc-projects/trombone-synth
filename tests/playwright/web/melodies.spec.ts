@@ -24,12 +24,17 @@ const melodies: Melody[] = [
   },
 ];
 
-async function serveLibrary(page: Page) {
-  await page.route('**/api/v1/melodies', (route) => route.fulfill({ json: { melodies } }));
+/** Serve the library, holding responses back until released, to see loading states. */
+async function serveLibrary(page: Page, hold: { list?: Promise<void>; midi?: Promise<void> } = {}) {
+  await page.route('**/api/v1/melodies', async (route) => {
+    await hold.list;
+    await route.fulfill({ json: { melodies } });
+  });
   const midi = Buffer.from(await readMelodyFile('f-major-arpeggio'));
-  await page.route('**/api/v1/melodies/f-major-arpeggio/midi', (route) =>
-    route.fulfill({ body: midi, contentType: 'audio/midi' }),
-  );
+  await page.route('**/api/v1/melodies/f-major-arpeggio/midi', async (route) => {
+    await hold.midi;
+    await route.fulfill({ body: midi, contentType: 'audio/midi' });
+  });
   await page.route('**/api/v1/melodies/broken/midi', (route) =>
     route.fulfill({ body: 'not midi', contentType: 'audio/midi' }),
   );
@@ -48,6 +53,46 @@ test('offers the library grouped, and asks for a choice first', async ({ page })
   await expect(page.getByRole('group', { name: 'Tunes' })).toContainText('Broken file');
   await expect(page.getByText('Choose a melody to hear it.')).toBeVisible();
   await expectAccessible(page);
+});
+
+test('shows accessible progress while the library and a melody load', async ({ page }) => {
+  let releaseList = () => {};
+  let releaseMidi = () => {};
+  await serveLibrary(page, {
+    list: new Promise((resolve) => (releaseList = resolve)),
+    midi: new Promise((resolve) => (releaseMidi = resolve)),
+  });
+  await page.goto('/');
+
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('Loading melodies…');
+  await expectAccessible(page);
+  releaseList();
+
+  await page.getByRole('radio', { name: /F major arpeggio/ }).check();
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(
+    'Preparing F major arpeggio…',
+  );
+  await expectAccessible(page);
+  releaseMidi();
+
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('keeps Stop working while a download is prepared during playback', async ({ page }) => {
+  await serveLibrary(page);
+  await page.goto('/');
+  await page.getByRole('radio', { name: /F major arpeggio/ }).check();
+
+  await page.getByRole('button', { name: 'Play' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download' }).click();
+  await download;
+
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('');
 });
 
 test('plays the pitch reference, stops it, and plays it to the end', async ({ page }) => {

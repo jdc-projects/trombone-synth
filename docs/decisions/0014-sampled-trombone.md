@@ -11,9 +11,12 @@ the browser and in Node. Its sound bank's licence must allow redistribution. Che
 ## Decision
 
 `spessasynth_core` renders the melody, after the shared parsing and one-note-at-a-time rules, as
-samples in JavaScript: the same code plays, downloads and runs in tests. The sound bank is the
-General MIDI trombone extracted from FluidR3Mono (MIT) by `apps/web/scripts/extract-trombone.ts`,
-from a source pinned by commit and checksum, and served by the web app (134 KB).
+samples in JavaScript: the same code plays, downloads and runs in tests. Every note is attacked
+afresh, legato or not, as a sampled instrument plays MIDI. The sound bank is the General MIDI
+trombone extracted from FluidR3Mono 2.305 (MIT) by `apps/web/scripts/extract-trombone.ts`, from a
+MuseScore commit pinned with its checksum, and served by the web app with its compressed samples.
+MuseScore later replaced that file with MS_General 0.1, whose licence its authors say may change,
+so the pin stays on 2.305.
 
 ## Options
 
@@ -24,8 +27,8 @@ from a source pinned by commit and checksum, and served by the web app (134 KB).
 | `js-synthesizer` (FluidSynth) | FluidSynth's sound                                                                                                                        | Little used (about 2k weekly downloads); large WebAssembly build                           |
 | `spessasynth_lib`             | Same engine in an AudioWorklet                                                                                                            | Worklet setup, and offline rendering through it is unreliable in Chromium by its own notes |
 
-| Sound bank     | Licence                                                                      |
-| -------------- | ---------------------------------------------------------------------------- |
-| FluidR3Mono    | MIT, notice kept in `apps/web/public/soundfonts/LICENCE-trombone.txt`        |
-| GeneralUser GS | Free use, but its author cannot confirm where every sample came from         |
-| MusyngKite     | CC BY-SA 3.0, whose share-alike terms would reach renders and the evaluation |
+| Sound bank     | Licence                                                                                      |
+| -------------- | -------------------------------------------------------------------------------------------- |
+| FluidR3Mono    | MIT (2.305), licence file kept verbatim in `apps/web/public/soundfonts/LICENCE-trombone.txt` |
+| GeneralUser GS | Free use, but its author cannot confirm where every sample came from                         |
+| MusyngKite     | CC BY-SA 3.0, whose share-alike terms would reach renders and the evaluation                 |

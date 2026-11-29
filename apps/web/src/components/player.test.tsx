@@ -46,12 +46,13 @@ describe('Player', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Could not read this melody.');
   });
 
-  it('says so when the sampled trombone cannot be loaded', async () => {
+  it.each([
+    ['cannot be fetched', () => new Response(null, { status: 404 })],
+    ['is not a sound bank', () => new Response('<html></html>')],
+  ])('says so when the sampled trombone %s', async (_, respond) => {
     const midi = new Uint8Array(midiFile([note(0, 480, 60)]));
     vi.stubGlobal('fetch', (url: string) =>
-      Promise.resolve(
-        url.endsWith('.sf2') ? new Response(null, { status: 404 }) : new Response(midi),
-      ),
+      Promise.resolve(url.endsWith('.sf3') ? respond() : new Response(midi)),
     );
 
     renderWithQueries(<Player melody={melody} source="sampled-trombone" />);

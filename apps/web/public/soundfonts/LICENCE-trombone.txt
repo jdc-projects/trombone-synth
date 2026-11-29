@@ -1,9 +1,73 @@
-trombone.sf2 is the General MIDI trombone (program 58) extracted unchanged from
-FluidR3Mono_GM.sf3 as distributed by MuseScore (share/sound, commit
-1a4bd0feb9378cd145418dbcb40246980ca1013d), by apps/web/scripts/extract-trombone.ts.
+trombone.sf3 is the General MIDI trombone (program 58) extracted from
+FluidR3Mono_GM.sf3 version 2.305 as distributed by MuseScore (share/sound at commit
+942e26b261d7439d883debdf4dba241f1186d28c) by apps/web/scripts/extract-trombone.ts.
+Its samples are unchanged; other instruments are removed. That release's licence
+file, FluidR3Mono_License.md, follows verbatim.
 
-FluidR3 (original version) by Frank Wen, Copyright (c) 2000-2002, 2008
-Mono conversion (FluidR3Mono) by Michael Cowgill, Copyright (c) 2014-17
+FluidR3Mono_GM.sf3
+---
+
+Current version: 2.305 27th March 2016
+
+Original Stereo version by Frank Wen Copyright © 2000-2002
+
+Mono version by Michael Cowgill Copyright © 2014-16
+
+Temple Blocks instrument provided by Ethan Winer Copyright © 2002
+
+Drumline Percussion provided by Michael Schorsch Copyright © 2016
+
+This Mono version of FluidR3 GM is released under the MIT license as described in COPYING
+
+The COPYING and README files from the original FluidR3GM file are now displayed here for reference.
+
+
+README
+---
+
+Fluid (R3) SoundFont
+
+Copyright © 2000-2002, 2008 Frank Wen <getfrank@gmail.com>
+
+I hereby release Fluid under the MIT license, as described in COPYING.
+
+
+Thanks to Toby Smithe for helping to get Fluid included in Ubuntu.
+
+This package, of course, is the original Release 3 of Fluid.  
+
+
+Fluid was constructed in part from samples found in the public domain that I
+edited/cleaned/remixed/programmed and largely from recordings of my own and
+in conjunction with the people below who helped along the way:
+
+Suren M. Seron
+Scott Hanan
+Steve Aupperle
+Chris Gillman
+Alex Taubr
+Chris Prola
+Andrew Klenk
+Winfried Hubbe 
+Dylan
+Tim
+Gort
+Uros Katic 
+Ethan Winer (http://www.ethanwiner.com) 
+
+
+It's obviously been a few years since the project, but its nice to see that
+people are still enjoying my work and getting good use out of it.  As always,
+I'd like to hear some work done with Fluid so email me, or just email me to
+say hello and tell me what is going on in the computer musician world.
+Who knows, maybe I'll kick start this project again? ;)
+
+
+COPYING
+---
+
+Mono version:  Copyright © 2014-16 Michael Cowgill
+Copyright © 2000-2002, 2008 Frank Wen <getfrank@gmail.com>
 
 Permission is hereby granted, free of charge, to any person
 obtaining a copy of this software and associated documentation
@@ -25,3 +89,4 @@ HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
 WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
+

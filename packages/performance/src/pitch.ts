@@ -25,10 +25,13 @@ export function fundamentalHz(samples: ArrayLike<number>, rate: number, time: nu
   });
   const strongest = Math.max(...strengths);
   if (strongest <= 0) return Number.NaN;
+  // A peak must rise from a lower neighbour; the shortest lag only falls into the first peak.
   const peak = strengths.findIndex(
     (strength, index) =>
+      index > 0 &&
       strength >= 0.9 * strongest &&
-      strength === Math.max(...strengths.slice(Math.max(0, index - 1), index + 2)),
+      strength > Math.min(...strengths.slice(index - 1, index)) &&
+      strength >= Math.max(...strengths.slice(index, index + 2)),
   );
   return rate / (shortest + peak);
 }

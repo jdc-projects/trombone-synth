@@ -1,5 +1,5 @@
 import type { Melody } from '@trombone-synth/performance';
-import { SoundBankLoader, SpessaSynthProcessor } from 'spessasynth_core';
+import { SpessaSynthProcessor, type BasicSoundBank } from 'spessasynth_core';
 
 export const SAMPLE_RATE = 48_000;
 const TROMBONE_PROGRAM = 57; // General MIDI 58, zero-based
@@ -62,15 +62,16 @@ function* render(
 
 /**
  * Render a melody through a General MIDI sound bank's trombone, following every bend, as mono
- * samples scaled to a fixed peak. `pause` is awaited now and then so a page can repaint.
+ * samples scaled to a fixed peak. Every note is attacked afresh, legato or not, as a sampled
+ * instrument plays MIDI. `pause` is awaited now and then so a page can repaint or cancel.
  */
 export async function renderSampled(
   melody: Melody,
-  soundBank: ArrayBuffer,
+  soundBank: BasicSoundBank,
   pause: () => Promise<void> = () => Promise.resolve(),
 ): Promise<Float32Array> {
   const synth = new SpessaSynthProcessor(SAMPLE_RATE, { effectsEnabled: false });
-  synth.soundBankManager.addSoundBank(SoundBankLoader.fromArrayBuffer(soundBank), 'trombone');
+  synth.soundBankManager.addSoundBank(soundBank, 'trombone');
   await synth.ready;
   synth.programChange(0, TROMBONE_PROGRAM);
   for (const [controller, value] of [

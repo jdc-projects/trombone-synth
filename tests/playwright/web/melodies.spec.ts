@@ -183,7 +183,7 @@ test('plays and downloads the sampled trombone without asking the API for audio'
     '/api/v1/melodies',
     '/api/v1/melodies/f-major-arpeggio/midi',
   ]);
-  expect(requests).toContain('/soundfonts/trombone.sf2');
+  expect(requests).toContain('/soundfonts/trombone.sf3');
 });
 
 test('switching source stops the sound and prepares the new one', async ({ page }) => {
@@ -201,7 +201,7 @@ test('switching source stops the sound and prepares the new one', async ({ page 
 
 test('explains a sampled trombone that cannot be loaded', async ({ page }) => {
   await serveLibrary(page);
-  await page.route('**/soundfonts/trombone.sf2', (route) => route.fulfill({ status: 404 }));
+  await page.route('**/soundfonts/trombone.sf3', (route) => route.fulfill({ status: 404 }));
   await page.goto('/');
   await page.getByRole('radio', { name: /F major arpeggio/ }).check();
   await page.getByRole('radio', { name: 'Sampled trombone' }).check();

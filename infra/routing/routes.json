@@ -1,0 +1,4 @@
+[
+  { "name": "api", "pathPrefix": "/api", "priority": 20, "localPort": 3001 },
+  { "name": "web", "pathPrefix": "/", "priority": 10, "localPort": 3000 }
+]

@@ -1,0 +1,17 @@
+pre-commit:
+  parallel: true
+  jobs:
+    - name: format
+      run: npx prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    - name: python-format
+      glob: '*.py'
+      run: uv run --project apps/model ruff format {staged_files}
+      stage_fixed: true
+    - name: secrets
+      run: npm run security:gitleaks
+
+pre-push:
+  jobs:
+    - name: gates
+      run: npm run check

@@ -1,0 +1,13 @@
+package-lock.json
+LICENSE
+**/dist/
+**/.next/
+**/coverage/
+**/reports/
+**/.generated/
+**/.terraform/
+**/.venv/
+**/next-env.d.ts
+**/test-results/
+**/playwright-report/
+**/.stryker-tmp/

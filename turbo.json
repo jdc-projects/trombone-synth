@@ -1,0 +1,28 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "globalDependencies": [".nvmrc", "packages/tsconfig/*.json"],
+  "envMode": "strict",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"],
+      "env": ["NEXT_PUBLIC_*"]
+    },
+    "lint": { "dependsOn": ["^build"] },
+    "typecheck": { "dependsOn": ["^build"] },
+    "test:unit": {},
+    "test:integration": {},
+    "test:contract": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/contracts/generated/**"]
+    },
+    "test:python": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/contracts/generated/**"]
+    },
+    "test:mutation": { "outputs": ["reports/**"] },
+    "setup:python": { "cache": false },
+    "generate:openapi": { "dependsOn": ["build"], "cache": false },
+    "generate:types": { "cache": false },
+    "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true, "passThroughEnv": ["*"] },
+    "start": { "cache": false, "persistent": true, "passThroughEnv": ["*"] }
+  }
+}

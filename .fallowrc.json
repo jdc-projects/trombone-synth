@@ -1,0 +1,5 @@
+{
+  "entry": ["apps/api/vitest.mutation.config.ts"],
+  "ignoreBinaries": ["tofu"],
+  "ignoreDependencies": ["@trombone-synth/contracts"]
+}

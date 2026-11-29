@@ -1,0 +1,82 @@
+{
+  "name": "trombone-synth",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "packageManager": "npm@11.20.0",
+  "engines": {
+    "node": "^26"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "scripts",
+    "tests/*"
+  ],
+  "scripts": {
+    "setup": "run-s setup:*",
+    "setup:hooks": "lefthook install",
+    "setup:python": "turbo run setup:python",
+    "setup:browsers": "playwright install chromium",
+    "dev": "node scripts/src/stack.ts dev",
+    "start": "node scripts/src/stack.ts start",
+    "build": "turbo run build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "generate": "run-s generate:*",
+    "generate:openapi": "turbo run generate:openapi && turbo run generate:types && prettier --write packages/contracts/generated",
+    "lint": "run-s lint:*",
+    "lint:code": "turbo run lint",
+    "lint:monorepo": "sherif --fail-on-warnings",
+    "lint:fallow": "fallow --fail-on-issues",
+    "lint:react": "react-doctor apps/web --blocking warning --no-telemetry --no-supply-chain --yes",
+    "lint:actions": "node scripts/src/tool.ts actionlint",
+    "lint:docker": "node scripts/src/tool.ts hadolint",
+    "lint:links": "node scripts/src/tool.ts lychee",
+    "lint:tofu": "run-s lint:tofu:*",
+    "lint:tofu:format": "tofu -chdir=infra/iac fmt -check -recursive",
+    "lint:tofu:init": "tofu -chdir=infra/iac init -backend=false -input=false",
+    "lint:tofu:validate": "tofu -chdir=infra/iac validate",
+    "typecheck": "turbo run typecheck",
+    "test": "run-s test:*",
+    "test:unit": "turbo run test:unit",
+    "test:integration": "turbo run test:integration",
+    "test:contract": "turbo run test:contract",
+    "test:python": "turbo run test:python",
+    "test:web": "turbo run build && npm run test:web -w @trombone-synth/playwright",
+    "test:e2e": "turbo run build && npm run test:e2e -w @trombone-synth/playwright",
+    "test:mutation": "turbo run test:mutation",
+    "test:load": "turbo run build && node scripts/src/stack.ts start -- npm run load -w @trombone-synth/artillery",
+    "security": "run-s security:*",
+    "security:opengrep": "node scripts/src/tool.ts opengrep",
+    "security:checkov": "node scripts/src/tool.ts checkov",
+    "security:trivy": "node scripts/src/tool.ts trivy",
+    "security:zizmor": "node scripts/src/tool.ts zizmor",
+    "security:gitleaks": "node scripts/src/tool.ts gitleaks",
+    "check": "run-s format:check build lint typecheck test security"
+  },
+  "devDependencies": {
+    "fallow": "^3",
+    "lefthook": "^2",
+    "npm-run-all2": "^9",
+    "prettier": "^3",
+    "react-doctor": "^0.9",
+    "sherif": "^1",
+    "turbo": "^2",
+    "typescript": "^6"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
+  },
+  "allowScripts": {
+    "lefthook": true,
+    "@scarf/scarf": false,
+    "protobufjs": false,
+    "unix-dgram": false,
+    "@playwright/browser-chromium": false,
+    "fsevents": true
+  }
+}

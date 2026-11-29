@@ -1,0 +1,36 @@
+{
+  "name": "@trombone-synth/web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "next build && node scripts/copy-standalone-assets.ts",
+    "build:profile": "next build --profile",
+    "dev": "next dev",
+    "start": "node .next/standalone/apps/web/server.js",
+    "lint": "eslint --max-warnings 0 .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5",
+    "@trombone-synth/contracts": "*",
+    "next": "^16",
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16",
+    "@trombone-synth/eslint-config": "*",
+    "@trombone-synth/tsconfig": "*",
+    "@types/node": "^26",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "babel-plugin-react-compiler": "^1",
+    "eslint": "^9",
+    "jsdom": "^31",
+    "typescript": "^6",
+    "vitest": "^5"
+  }
+}

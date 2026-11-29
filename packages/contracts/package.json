@@ -1,0 +1,35 @@
+{
+  "name": "@trombone-synth/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": {
+      "trombone-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./openapi": {
+      "types": "./generated/openapi.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "lint": "eslint --max-warnings 0 .",
+    "typecheck": "tsc --noEmit",
+    "generate:types": "node scripts/generate.ts"
+  },
+  "dependencies": {
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@trombone-synth/eslint-config": "*",
+    "@trombone-synth/tsconfig": "*",
+    "@types/node": "^26",
+    "eslint": "^9",
+    "openapi-typescript": "^7",
+    "typescript": "^6"
+  }
+}

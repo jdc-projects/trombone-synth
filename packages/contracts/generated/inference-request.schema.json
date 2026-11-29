@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "voice": {
+      "type": "string",
+      "enum": ["professional", "open", "cup", "harmon"]
+    },
+    "f0Hz": {
+      "minItems": 1,
+      "maxItems": 15000,
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "loudnessDb": {
+      "minItems": 1,
+      "maxItems": 15000,
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    }
+  },
+  "required": ["version", "voice", "f0Hz", "loudnessDb"],
+  "additionalProperties": false
+}

@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/.venv
+**/coverage
+**/reports
+**/.stryker-tmp
+.git
+.cache
+.generated
+data
+recordings
+docs

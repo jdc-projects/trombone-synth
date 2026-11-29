@@ -1,0 +1,12 @@
+{
+  "name": "@trombone-synth/tsconfig",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "files": [
+    "base.json",
+    "node.json",
+    "nest.json",
+    "next.json"
+  ]
+}

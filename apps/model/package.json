@@ -1,0 +1,15 @@
+{
+  "name": "@trombone-synth/model",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "setup:python": "uv sync --locked",
+    "lint": "uv run --locked ruff check && uv run --locked ruff format --check",
+    "typecheck": "uv run --locked pyright",
+    "test:python": "uv run --locked pytest"
+  },
+  "dependencies": {
+    "@trombone-synth/contracts": "*"
+  }
+}

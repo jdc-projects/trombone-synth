@@ -1,0 +1,24 @@
+{
+  "name": "@trombone-synth/playwright",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint --max-warnings 0 .",
+    "typecheck": "tsc --noEmit",
+    "test:web": "playwright test --config web.config.ts",
+    "test:e2e": "playwright test --config e2e.config.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4",
+    "@playwright/test": "^1",
+    "@trombone-synth/contracts": "*",
+    "@trombone-synth/eslint-config": "*",
+    "@trombone-synth/tsconfig": "*",
+    "@types/node": "^26",
+    "eslint": "^9",
+    "eslint-plugin-playwright": "^2",
+    "typescript": "^6"
+  }
+}

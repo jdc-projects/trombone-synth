@@ -1,0 +1,10 @@
+# Recording notes. Fill in during recording; see docs/runbooks/recording.md.
+mic:
+gain:
+harmon_stem:            # in | out
+open_lowest_clean_note:
+open_highest_clean_note:
+cup_lowest_clean_note:
+cup_highest_clean_note:
+harmon_lowest_clean_note:
+harmon_highest_clean_note:

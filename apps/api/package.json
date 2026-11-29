@@ -1,0 +1,43 @@
+{
+  "name": "@trombone-synth/api",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "nest build",
+    "dev": "nest start --watch",
+    "start": "node --enable-source-maps dist/main.js",
+    "lint": "eslint --max-warnings 0 .",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:contract": "vitest run --project contract",
+    "test:mutation": "stryker run",
+    "generate:openapi": "node dist/openapi.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12",
+    "@nestjs/core": "^12",
+    "@nestjs/platform-fastify": "^12",
+    "@nestjs/swagger": "^12",
+    "@trombone-synth/contracts": "*",
+    "prom-client": "^15",
+    "reflect-metadata": "^0.2",
+    "rxjs": "^7",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^12",
+    "@nestjs/testing": "^12",
+    "@stryker-mutator/core": "^10",
+    "@stryker-mutator/vitest-runner": "^10",
+    "@trombone-synth/eslint-config": "*",
+    "@trombone-synth/tsconfig": "*",
+    "@types/node": "^26",
+    "eslint": "^9",
+    "openapi-fetch": "^0.17",
+    "typescript": "^6",
+    "vitest": "^5"
+  }
+}

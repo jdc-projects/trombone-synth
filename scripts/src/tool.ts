@@ -4,12 +4,13 @@
  *   tool.ts <actionlint|hadolint|lychee|gitleaks|zizmor|checkov|trivy|opengrep>
  *   tool.ts image <tag>
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { startImage } from './image-start.ts';
 import { repoRoot, run } from './repo.ts';
 
 const cache = path.join(repoRoot, '.cache/tools');
@@ -134,49 +135,10 @@ const trivyPolicy = [
   '--cache-dir=.cache/trivy',
 ];
 
-const healthUrls = new Map([
-  ['api', 'http://127.0.0.1:3001/api/v1/health'],
-  ['web', 'http://127.0.0.1:3000/'],
-]);
-
-/**
- * Start the image as locked down as the cluster runs it and wait for it to answer, so an image
- * missing a file or needing a writable disk fails here rather than after deployment.
- */
-function startImage(tag: string): void {
-  const app = path.basename(tag.split(':')[0] ?? '');
-  const url = healthUrls.get(app);
-  if (!url) throw new Error(`No health URL for ${tag}`);
-  const docker = (...args: string[]) => spawnSync('docker', args, { encoding: 'utf8' });
-
-  const started = docker(
-    'run',
-    '--detach',
-    '--read-only',
-    '--cap-drop=ALL',
-    '--tmpfs=/tmp',
-    '--tmpfs=/repo/apps/web/.next/cache',
-    tag,
-  );
-  const container = started.stdout.trim();
-  if (!container) throw new Error(`Could not start ${tag}: ${started.stderr}`);
-  const probe = `fetch('${url}').then((r) => process.exit(r.ok ? 0 : 1))`;
-  try {
-    for (let attempt = 0; attempt < 60; attempt += 1) {
-      if (docker('exec', container, 'node', '-e', probe).status === 0) return;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
-    }
-    const logs = docker('logs', container);
-    throw new Error(`${tag} never became healthy:\n${logs.stdout}${logs.stderr}`);
-  } finally {
-    docker('rm', '--force', container);
-  }
-}
-
 /** Check and scan a locally built image; also the gate before anything is pushed. */
 async function scanImage(tag: string): Promise<void> {
   if (!tag) throw new Error('Name the image to scan.');
-  startImage(tag);
+  await startImage(tag);
   await mkdir(cache, { recursive: true });
   const archive = `.cache/tools/${tag.replaceAll(/[^\w.-]/g, '_')}.tar`;
   run('docker', ['save', '--output', archive, tag]);

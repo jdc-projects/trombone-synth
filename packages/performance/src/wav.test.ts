@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { encodeWav } from './wav';
+import { encodeWav } from './wav.ts';
 
 const text = (view: DataView, offset: number, length: number) =>
   String.fromCharCode(...Array.from({ length }, (_, i) => view.getUint8(offset + i)));

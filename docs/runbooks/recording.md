@@ -13,8 +13,9 @@ How to capture the training and test audio. Requirements:
 3. Record each voice: long notes across the range at soft, medium and loud; scales and arpeggios
    (slurred and tongued); glissandi up and down; free phrases.
 4. Note the lowest and highest clean note per voice.
-5. Record both test tunes in all three voices, playing from the provided part with the click track
-   in headphones only.
+5. Record both test tunes in all three voices, playing from the part in `packages/library/parts`
+   with its click track in headphones only. Trim the one-bar count-in so the recording starts on
+   the tune's first beat, like the MIDI file.
 6. Export 48 kHz / 24-bit / mono FLAC, name the files as specified and commit them.
 
 ## Validation

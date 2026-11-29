@@ -1,6 +1,4 @@
-import type { Tone } from '@trombone-synth/performance';
-
-import { encodeWav } from './wav';
+import { encodeWav, type Tone } from '@trombone-synth/performance';
 
 const SAMPLE_RATE = 48_000;
 

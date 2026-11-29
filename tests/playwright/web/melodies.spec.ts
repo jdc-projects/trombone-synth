@@ -50,6 +50,9 @@ test('offers the library grouped, and asks for a choice first', async ({ page })
   await expect(page.getByRole('group', { name: 'Exercises' })).toContainText(
     'F major arpeggio (4 s)',
   );
+  await expect(page.getByRole('radio', { name: /F major arpeggio/ })).toHaveAccessibleDescription(
+    'Generated. Licence: GPL-3.0-only.',
+  );
   await expect(page.getByRole('group', { name: 'Tunes' })).toContainText('Broken file');
   await expect(page.getByText('Choose a melody to hear it.')).toBeVisible();
   await expectAccessible(page);

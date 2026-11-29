@@ -10,8 +10,8 @@ const melody = (id: string, group: Melody['group']): Melody => ({
   id,
   title: id,
   group,
-  source: 'Test',
-  licence: 'Test',
+  source: `Source of ${id}`,
+  licence: 'CC0-1.0',
   durationSeconds: 12.4,
 });
 const melodies = [melody('scale', 'generated'), melody('tune', 'test')];
@@ -30,7 +30,10 @@ describe('MelodyPicker', () => {
 
     expect(await screen.findByRole('group', { name: 'Exercises' })).toBeDefined();
     expect(screen.queryByRole('group', { name: 'Tunes' })).toBeNull();
-    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'tune (12 s)' }).checked).toBe(true);
+    const tune = screen.getByRole<HTMLInputElement>('radio', { name: 'tune (12 s)' });
+    expect(tune.checked).toBe(true);
+    expect(tune.getAttribute('aria-describedby')).toBe('melody-tune-source');
+    expect(screen.getByText('Source of tune. Licence: CC0-1.0.').id).toBe('melody-tune-source');
 
     fireEvent.click(screen.getByRole('radio', { name: 'scale (12 s)' }));
     expect(onSelect).toHaveBeenCalledWith(melodies[0]);

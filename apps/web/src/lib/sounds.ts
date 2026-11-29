@@ -1,5 +1,7 @@
 import { encodeWav, parseMelody, referenceTone, type Melody } from '@trombone-synth/performance';
 
+import { SoundBankLoader, type BasicSoundBank } from 'spessasynth_core';
+
 import { renderTone, scheduleTone } from './reference-audio';
 import { renderSampled, SAMPLE_RATE } from './sampled-audio';
 
@@ -20,13 +22,13 @@ export const SOURCES: Record<SourceId, { label: string; description: string }> =
   'sampled-trombone': {
     label: 'Sampled trombone',
     description:
-      'A General MIDI soundfont trombone (FluidR3, MIT licence), bent through each slide: the baseline the models must beat.',
+      'A General MIDI soundfont trombone (FluidR3Mono, MIT licence), bent through each slide: the baseline the models must beat.',
   },
 };
 
 export class SoundBankError extends Error {}
 
-const SOUND_BANK = '/soundfonts/trombone.sf2';
+const SOUND_BANK = '/soundfonts/trombone.sf3';
 
 async function fetchMelody(id: string, signal: AbortSignal): Promise<Melody> {
   const response = await fetch(`/api/v1/melodies/${encodeURIComponent(id)}/midi`, { signal });
@@ -34,17 +36,23 @@ async function fetchMelody(id: string, signal: AbortSignal): Promise<Melody> {
   return parseMelody(new Uint8Array(await response.arrayBuffer()));
 }
 
-async function fetchSoundBank(signal: AbortSignal): Promise<ArrayBuffer> {
-  const response = await fetch(SOUND_BANK, { signal }).catch((error: unknown) => {
-    throw new SoundBankError(String(error));
-  });
-  if (!response.ok)
-    throw new SoundBankError(`Sound bank request failed: ${String(response.status)}`);
-  return response.arrayBuffer();
+/** The sound bank, read and checked; any failure is reported as the sound bank's. */
+async function loadSoundBank(signal: AbortSignal): Promise<BasicSoundBank> {
+  try {
+    const response = await fetch(SOUND_BANK, { signal });
+    if (!response.ok) throw new Error(`Sound bank request failed: ${String(response.status)}`);
+    return SoundBankLoader.fromArrayBuffer(await response.arrayBuffer());
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new SoundBankError(String(error), { cause: error });
+  }
 }
 
-/** Let the page repaint between stretches of rendering. */
-const nextFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+/** Let the page repaint between stretches of rendering, and stop if no longer wanted. */
+const nextFrame = (signal: AbortSignal) => () =>
+  new Promise<void>((resolve) => setTimeout(resolve, 0)).then(() => {
+    signal.throwIfAborted();
+  });
 
 function playSamples(context: AudioContext, samples: Float32Array): AudioScheduledSourceNode {
   const buffer = new AudioBuffer({ length: samples.length, sampleRate: SAMPLE_RATE });
@@ -65,8 +73,8 @@ export async function prepareSound(
     const tone = referenceTone(await fetchMelody(id, signal));
     return { start: (context) => scheduleTone(context, tone), render: () => renderTone(tone) };
   }
-  const [melody, soundBank] = await Promise.all([fetchMelody(id, signal), fetchSoundBank(signal)]);
-  const samples = await renderSampled(melody, soundBank, nextFrame);
+  const [melody, soundBank] = await Promise.all([fetchMelody(id, signal), loadSoundBank(signal)]);
+  const samples = await renderSampled(melody, soundBank, nextFrame(signal));
   return {
     start: (context) => playSamples(context, samples),
     render: () => Promise.resolve(samples),

@@ -2,13 +2,16 @@
 import { readFile } from 'node:fs/promises';
 
 import { fundamentalHz, midiToHz, type Melody } from '@trombone-synth/performance';
+import { SoundBankLoader } from 'spessasynth_core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderSampled, SAMPLE_RATE } from './sampled-audio';
 
 const soundBank = async () => {
-  const file = await readFile(new URL('../../public/soundfonts/trombone.sf2', import.meta.url));
-  return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  const file = await readFile(new URL('../../public/soundfonts/trombone.sf3', import.meta.url));
+  return SoundBankLoader.fromArrayBuffer(
+    file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
+  );
 };
 
 // C3 for three seconds, sliding up five semitones to F3 between 1 s and 2 s.
@@ -58,5 +61,17 @@ describe('renderSampled', () => {
     await renderSampled(slide, await soundBank(), pause);
 
     expect(pause).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps only the trombone in the sound bank', async () => {
+    const bank = await soundBank();
+
+    expect(bank.presets.map(({ name, program }) => [name, program])).toEqual([['Trombone', 57]]);
+  });
+
+  it('stops when a pause rejects', async () => {
+    const pause = () => Promise.reject(new Error('cancelled'));
+
+    await expect(renderSampled(slide, await soundBank(), pause)).rejects.toThrow('cancelled');
   });
 });

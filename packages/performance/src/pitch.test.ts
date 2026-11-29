@@ -27,7 +27,7 @@ describe('fundamentalHz', () => {
       ),
     );
 
-  it.each([82.4, 110, 220, 466.2])('finds a sine at %d Hz', (hz) => {
+  it.each([41.2, 58.3, 70, 82.4, 110, 220, 466.2])('finds a sine at %d Hz', (hz) => {
     expect(fundamentalHz(tone([[hz, 1]]), RATE, 0.1)).toBeCloseTo(hz, -0.5);
   });
 

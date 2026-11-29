@@ -26,11 +26,14 @@ const checks: Check[] = [
   { path: '/metrics', authorised: true, expect: 404 },
 ];
 
-/** Run every check, returning one message per failure. */
-export async function smoke({ baseUrl, username, password }: Target): Promise<string[]> {
+/** Run the checks, returning one message per failure. */
+export async function smoke(
+  { baseUrl, username, password }: Target,
+  only: (check: Check) => boolean = () => true,
+): Promise<string[]> {
   const authorization = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
   const results = await Promise.all(
-    checks.map(async ({ path, authorised, expect }) => {
+    checks.filter(only).map(async ({ path, authorised, expect }) => {
       const label = `${path} ${authorised ? 'with' : 'without'} credentials`;
       try {
         const { status } = await fetch(new URL(path, baseUrl), {
@@ -49,18 +52,22 @@ export async function smoke({ baseUrl, username, password }: Target): Promise<st
   return results.flat();
 }
 
-/** A new route can take a moment to be picked up by the edge, so failures are retried. */
+/**
+ * A new route can take a moment to be picked up by the edge, so the working routes are retried.
+ * Refused requests are sent only once: repeated 401s look like a brute-force attack to the edge.
+ */
 export async function smokeUntilPassing(
   target: Target,
   attempts: number,
   delayMs: number,
 ): Promise<string[]> {
-  let failures = await smoke(target);
+  const authorised = (check: Check) => check.authorised;
+  let failures = await smoke(target, authorised);
   for (let attempt = 1; attempt < attempts && failures.length > 0; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, delayMs));
-    failures = await smoke(target);
+    failures = await smoke(target, authorised);
   }
-  return failures;
+  return [...failures, ...(await smoke(target, (check) => !check.authorised))];
 }
 
 if (import.meta.main) {

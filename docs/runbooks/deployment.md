@@ -13,6 +13,13 @@ Re-run the deploy of the current `trunk`:
 gh workflow run deploy.yml --ref trunk
 ```
 
+If a deploy was killed during `apply` and later ones report the state as locked, take the lock ID
+from the error and release it (only when no deploy is running):
+
+```bash
+tofu -chdir=infra/iac init && tofu -chdir=infra/iac force-unlock <lock id>
+```
+
 Send a test error from each app to Sentry:
 
 ```bash

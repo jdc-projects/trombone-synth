@@ -23,15 +23,49 @@ on:
 permissions: {}
 
 jobs:
-  deploy:
-    name: Build, push and apply
+  images:
+    name: Build, start, scan and push images
     if: github.ref == 'refs/heads/trunk'
     runs-on: self-hosted
     timeout-minutes: 30
     permissions:
       contents: read # check out the code
       packages: write # push images
-    # Never interrupt an apply: a cancelled one leaves the state locked.
+    concurrency:
+      group: deploy-images
+      cancel-in-progress: false
+    outputs:
+      web: ${{ steps.release.outputs.web }}
+      api: ${{ steps.release.outputs.api }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Log in to the registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
+      - id: release
+        env:
+          IMAGE_REPOSITORY: ghcr.io/${{ github.repository }}
+          RELEASE: ${{ github.sha }}
+        run: npm run release
+      - if: always()
+        run: docker logout ghcr.io
+
+  apply:
+    name: Apply and smoke test
+    needs: images
+    runs-on: self-hosted
+    # Room for both rollouts to time out, so the runner never kills tofu holding the state lock.
+    timeout-minutes: 40
+    permissions:
+      contents: read # check out the code
     concurrency:
       group: deploy
       cancel-in-progress: false
@@ -40,6 +74,8 @@ jobs:
       TF_VAR_kubeconfig_path: ${{ github.workspace }}/.kubeconfig
       TF_VAR_server_base_domain: ${{ vars.SERVER_BASE_DOMAIN }}
       TF_VAR_release: ${{ github.sha }}
+      TF_VAR_web_image: ${{ needs.images.outputs.web }}
+      TF_VAR_api_image: ${{ needs.images.outputs.api }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,16 +88,6 @@ jobs:
         with:
           tofu_version: 1.13.x
           tofu_wrapper: false
-      - name: Log in to the registry
-        env:
-          REGISTRY_TOKEN: ${{ github.token }}
-          REGISTRY_USER: ${{ github.actor }}
-        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
-      - name: Build, scan and push images
-        env:
-          IMAGE_REPOSITORY: ghcr.io/${{ github.repository }}
-          RELEASE: ${{ github.sha }}
-        run: npm run release
       - name: Write the kubeconfig
         env:
           CA_DATA: ${{ secrets.KUBE_CLUSTER_CA_CERT_DATA }}
@@ -92,7 +118,7 @@ jobs:
           TF_VAR_basic_auth_password: ${{ secrets.BASIC_AUTH_PASSWORD }}
         run: |
           tofu -chdir=infra/iac init -input=false
-          tofu -chdir=infra/iac apply -input=false -auto-approve
+          tofu -chdir=infra/iac apply -input=false -auto-approve -lock-timeout=10m
       - name: Smoke test through the edge
         env:
           BASIC_AUTH_USERNAME: ${{ secrets.BASIC_AUTH_USERNAME }}
@@ -101,6 +127,4 @@ jobs:
           SMOKE_URL=$(tofu -chdir=infra/iac output -raw url) npm run smoke
       - name: Remove credentials
         if: always()
-        run: |
-          rm -f "$KUBE_CONFIG_PATH"
-          docker logout ghcr.io
+        run: rm -f "$KUBE_CONFIG_PATH"

@@ -1,0 +1,10 @@
+# Dependencies and generated output are not ours to fix.
+skip-path:
+  - node_modules
+  - .venv
+  - .cache
+  - .next
+skip-check:
+  # Authentication is applied at the edge, so the API declares no security scheme.
+  - CKV_OPENAPI_4
+  - CKV_OPENAPI_5

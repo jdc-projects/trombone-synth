@@ -1,0 +1,20 @@
+{
+  "name": "@trombone-synth/scripts",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint --max-warnings 0 .",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run"
+  },
+  "devDependencies": {
+    "@trombone-synth/eslint-config": "*",
+    "@trombone-synth/tsconfig": "*",
+    "@types/node": "^26",
+    "eslint": "^9",
+    "typescript": "^6",
+    "vitest": "^5"
+  }
+}

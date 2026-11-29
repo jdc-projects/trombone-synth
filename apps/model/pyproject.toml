@@ -1,0 +1,44 @@
+[project]
+name = "trombone-model"
+version = "0.0.0"
+requires-python = ">=3.13,<3.14"
+license = "GPL-3.0-only"
+dependencies = [
+  "jsonschema>=4,<5",
+  "runpod>=2,<3",
+]
+
+[dependency-groups]
+dev = [
+  "pyright>=1,<2",
+  "pytest>=9,<10",
+  "pytest-cov>=7,<8",
+  "ruff>=0.17,<0.18",
+]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.coverage.run]
+# Entrypoints only start the Runpod SDK.
+omit = ["*/__main__.py"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "PT", "RUF"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+include = ["src", "tests"]
+venvPath = "."
+venv = ".venv"
+# The Runpod SDK and jsonschema ship incomplete type information.
+reportMissingTypeStubs = false
+reportUnknownMemberType = false
+
+[tool.pytest.ini_options]
+filterwarnings = ["error"]
+addopts = "--cov=trombone_model --cov-report=term-missing --cov-fail-under=90"

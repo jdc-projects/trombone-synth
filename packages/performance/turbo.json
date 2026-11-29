@@ -1,0 +1,4 @@
+{
+  "extends": ["//"],
+  "tasks": { "test:unit": { "outputs": ["coverage/**"] } }
+}

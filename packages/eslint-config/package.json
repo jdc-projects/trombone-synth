@@ -1,0 +1,21 @@
+{
+  "name": "@trombone-synth/eslint-config",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "exports": {
+    "./node": "./node.js",
+    "./next": "./next.js"
+  },
+  "dependencies": {
+    "@eslint/js": "^9",
+    "@vitest/eslint-plugin": "^1",
+    "eslint": "^9",
+    "eslint-config-next": "^16",
+    "eslint-config-prettier": "^10",
+    "eslint-plugin-playwright": "^2",
+    "globals": "^17",
+    "typescript-eslint": "^8"
+  }
+}

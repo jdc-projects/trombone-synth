@@ -1,0 +1,5 @@
+{
+  "extends": "@trombone-synth/tsconfig/node.json",
+  "compilerOptions": { "noEmit": true, "lib": ["ES2024", "DOM"] },
+  "include": ["*.ts", "web", "e2e", "shared"]
+}

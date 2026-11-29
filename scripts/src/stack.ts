@@ -1,0 +1,92 @@
+/**
+ * Run the local stack behind Traefik.
+ *
+ *   stack.ts <dev|start> [--only <app>] [-- <command>]
+ *
+ * With `-- <command>`, the command runs once the stack is up and the stack stops afterwards.
+ */
+import { spawn } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { parseArgs } from 'node:util';
+
+import routes from '../../infra/routing/routes.json' with { type: 'json' };
+import { proxyConfig } from './proxy-config.ts';
+import { repoRoot, run } from './repo.ts';
+
+const separator = process.argv.indexOf('--');
+const own = process.argv.slice(2, separator === -1 ? undefined : separator);
+const command = separator === -1 ? [] : process.argv.slice(separator + 1);
+const { values, positionals } = parseArgs({
+  args: own,
+  allowPositionals: true,
+  options: { only: { type: 'string' } },
+});
+const mode = positionals[0];
+if (mode !== 'dev' && mode !== 'start') throw new Error('Usage: stack.ts <dev|start>');
+
+const proxyUrl = `http://localhost:${process.env['PROXY_PORT'] ?? '8080'}`;
+const generated = path.join(repoRoot, '.generated/traefik');
+await mkdir(generated, { recursive: true });
+await writeFile(
+  path.join(generated, 'dynamic.yml'),
+  JSON.stringify(proxyConfig(routes, 'host.docker.internal'), null, 2),
+);
+
+// Docker Desktop and Podman resolve host.docker.internal themselves; Linux engines need telling.
+const overrides = process.platform === 'linux' ? ['-f', 'infra/compose.linux.yaml'] : [];
+const compose = ['compose', '-f', 'infra/compose.yaml', ...overrides];
+run('docker', [...compose, 'up', '--detach', '--wait']);
+
+const filter = `--filter=@trombone-synth/${values.only ?? '*'}`;
+const apps = spawn('npx', ['turbo', 'run', mode, filter], {
+  cwd: repoRoot,
+  stdio: 'inherit',
+  // Its own process group, so every child server can be stopped together.
+  detached: true,
+});
+
+let stopping = false;
+function stop(code: number): void {
+  if (stopping) return;
+  stopping = true;
+  if (apps.pid !== undefined && apps.exitCode === null) process.kill(-apps.pid, 'SIGTERM');
+  run('docker', [...compose, 'down']);
+  process.exit(code);
+}
+process.on('SIGINT', () => {
+  stop(0);
+});
+process.on('SIGTERM', () => {
+  stop(0);
+});
+apps.on('exit', (code) => {
+  stop(code ?? 1);
+});
+
+async function waitFor(url: string): Promise<void> {
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const ok = await fetch(url).then(
+      (response) => response.ok,
+      () => false,
+    );
+    if (ok) return;
+    await sleep(500);
+  }
+  throw new Error(`Timed out waiting for ${url}`);
+}
+
+if (command.length > 0) {
+  const [bin, ...args] = command as [string, ...string[]];
+  try {
+    await Promise.all([waitFor(`${proxyUrl}/api/v1/health`), waitFor(proxyUrl)]);
+    const child = spawn(bin, args, { cwd: repoRoot, stdio: 'inherit' });
+    child.on('exit', (code) => {
+      stop(code ?? 1);
+    });
+  } catch (error) {
+    console.error(error);
+    stop(1);
+  }
+}

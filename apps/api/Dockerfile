@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+# Build from the repository root: docker build -f apps/api/Dockerfile .
+FROM node:26-alpine AS base
+WORKDIR /repo
+
+FROM base AS prune
+COPY . .
+RUN npx --yes turbo@2 prune @trombone-synth/api --docker
+
+FROM base AS build
+COPY --from=prune /repo/out/json/ ./
+RUN npm ci --ignore-scripts
+COPY --from=prune /repo/out/full/ ./
+RUN npx turbo run build --filter=@trombone-synth/api \
+    && npm prune --omit=dev --ignore-scripts
+
+FROM base AS runtime
+ENV NODE_ENV=production
+# The runtime never installs packages, so drop npm and its dependency tree.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+COPY --from=build /repo/node_modules ./node_modules
+COPY --from=build /repo/packages ./packages
+COPY --from=build /repo/apps/api/package.json ./apps/api/package.json
+COPY --from=build /repo/apps/api/dist ./apps/api/dist
+USER 1000
+WORKDIR /repo/apps/api
+EXPOSE 3001
+HEALTHCHECK CMD ["node", "-e", "fetch('http://127.0.0.1:3001/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1))"]
+CMD ["node", "--enable-source-maps", "dist/main.js"]

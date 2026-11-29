@@ -1,0 +1,13 @@
+{
+  "extends": "@trombone-synth/tsconfig/next.json",
+  "compilerOptions": { "allowImportingTsExtensions": true },
+  "include": [
+    "next-env.d.ts",
+    "src",
+    "scripts",
+    "*.ts",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": ["node_modules"]
+}

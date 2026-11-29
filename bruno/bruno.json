@@ -1,0 +1,6 @@
+{
+  "version": "1",
+  "name": "Trombone Synth",
+  "type": "collection",
+  "ignore": ["node_modules", ".git"]
+}

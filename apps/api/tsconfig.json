@@ -1,0 +1,5 @@
+{
+  "extends": "@trombone-synth/tsconfig/nest.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["src", "test", "*.ts"]
+}

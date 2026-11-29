@@ -1,0 +1,14 @@
+name: trombone-synth
+
+services:
+  proxy:
+    image: traefik:v3.8.0
+    ports:
+      - '127.0.0.1:${PROXY_PORT:-8080}:8080'
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ../.generated/traefik:/etc/traefik/dynamic:ro
+    healthcheck:
+      test: ['CMD', 'traefik', 'healthcheck']
+      interval: 2s
+      retries: 15

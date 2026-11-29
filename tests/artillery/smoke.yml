@@ -1,0 +1,24 @@
+config:
+  target: http://localhost:8080 # override with --target for a deployed run
+  phases:
+    - duration: 10
+      arrivalRate: 10
+  plugins:
+    ensure: {}
+    expect: {}
+  ensure:
+    thresholds:
+      - http.response_time.p95: 500
+    conditions:
+      - expression: vusers.failed == 0
+scenarios:
+  - name: Load the app and its voices
+    flow:
+      - get:
+          url: /
+          expect:
+            - statusCode: 200
+      - get:
+          url: /api/v1/voices
+          expect:
+            - statusCode: 200

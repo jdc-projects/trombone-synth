@@ -1,0 +1,35 @@
+node_modules/
+dist/
+.next/
+.turbo/
+.generated/
+.cache/
+coverage/
+reports/
+test-results/
+playwright-report/
+.stryker-tmp/
+.fallow/
+next-env.d.ts
+*.tsbuildinfo
+
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Downloaded datasets (Philharmonia must never be committed) and trained weights
+/data/
+*.pt
+*.safetensors
+
+# Secrets and state
+.env*
+!.env.example
+*.tfstate*
+.terraform/
+cluster.yml
+
+.DS_Store

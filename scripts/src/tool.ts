@@ -1,0 +1,177 @@
+/**
+ * Run a pinned lint or security tool, identically on a laptop and in CI.
+ *
+ *   tool.ts <actionlint|hadolint|lychee|gitleaks|zizmor|checkov|trivy|opengrep>
+ */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+import { repoRoot, run } from './repo.ts';
+
+const cache = path.join(repoRoot, '.cache/tools');
+
+const images = {
+  actionlint: 'rhysd/actionlint:1.7.12',
+  hadolint: 'hadolint/hadolint:v2.15.1-debian',
+  lychee: 'lycheeverse/lychee:0.24.2',
+  gitleaks: 'zricethezav/gitleaks:v8.30.1',
+  zizmor: 'ghcr.io/zizmorcore/zizmor:1.33.1',
+  checkov: 'bridgecrew/checkov:3.4.11',
+  trivy: 'aquasec/trivy:0.76.2',
+};
+
+function inContainer(image: string, args: string[], options: string[] = []): void {
+  run('docker', [
+    'run',
+    '--rm',
+    '--volume',
+    `${repoRoot}:/repo`,
+    '--workdir',
+    '/repo',
+    ...options,
+    image,
+    ...args,
+  ]);
+}
+
+const files = (...patterns: string[]): string[] =>
+  execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', ...patterns], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter(Boolean);
+
+const dockerfiles = () => files('*Dockerfile');
+
+async function download(url: string, sha256: string, target: string): Promise<void> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Download failed (${String(response.status)}): ${url}`);
+  const body = Buffer.from(await response.arrayBuffer());
+  const actual = createHash('sha256').update(body).digest('hex');
+  if (actual !== sha256) throw new Error(`Checksum mismatch for ${url}: ${actual}`);
+  await writeFile(target, body);
+}
+
+// Opengrep publishes no container image, so its release binary is fetched and verified.
+const opengrep = {
+  version: 'v2.1.0',
+  rules: 'f1d2b562b414783763fd02a6ed2736eaed622efa',
+  binaries: {
+    'darwin-arm64': [
+      'opengrep_osx_arm64',
+      '0beb60121c3f1702c0aee34c0a7ca02599902f16676f54e4a95f317838f19bdd',
+    ],
+    'linux-x64': [
+      'opengrep_linux_x86',
+      'd6a68a84c01a3d8ee933f60847decf1b4d0fd7791a26833b32b95922baf28974',
+    ],
+  } as Record<string, [string, string]>,
+};
+
+async function runOpengrep(): Promise<void> {
+  const platform = `${process.platform}-${process.arch}`;
+  const binary = opengrep.binaries[platform];
+  if (!binary) throw new Error(`No pinned Opengrep binary for ${platform}`);
+  const [asset, sha256] = binary;
+  await mkdir(cache, { recursive: true });
+
+  const executable = path.join(cache, `${asset}-${opengrep.version}`);
+  if (!existsSync(executable)) {
+    const base = 'https://github.com/opengrep/opengrep/releases/download';
+    await download(`${base}/${opengrep.version}/${asset}`, sha256, executable);
+    await chmod(executable, 0o755);
+  }
+
+  const rules = path.join(cache, `opengrep-rules-${opengrep.rules}`);
+  if (!existsSync(rules)) {
+    run('git', ['init', '--quiet', rules]);
+    run('git', [
+      '-C',
+      rules,
+      'fetch',
+      '--quiet',
+      '--depth=1',
+      'https://github.com/opengrep/opengrep-rules',
+      opengrep.rules,
+    ]);
+    run('git', ['-C', rules, 'checkout', '--quiet', 'FETCH_HEAD']);
+  }
+
+  // Only the security rules; the rest of the ruleset is style and portability advice.
+  const languages = ['dockerfile', 'javascript', 'python', 'terraform', 'typescript', 'yaml'];
+  const configs = languages
+    .flatMap((language) =>
+      readdirSync(path.join(rules, language), { recursive: true, withFileTypes: true }),
+    )
+    .filter((entry) => entry.isDirectory() && entry.name === 'security')
+    .map((entry) => path.join(entry.parentPath, entry.name));
+  run(executable, [
+    'scan',
+    '--error',
+    '--quiet',
+    ...configs.flatMap((config) => ['--config', config]),
+    '.',
+  ]);
+}
+
+async function runTrivy(): Promise<void> {
+  await mkdir(cache, { recursive: true });
+  for (const dockerfile of dockerfiles()) {
+    const app = path.basename(path.dirname(dockerfile));
+    const image = `trombone-synth/${app}:scan`;
+    const archive = `.cache/tools/${app}.tar`;
+    run('docker', ['build', '--load', '--file', dockerfile, '--tag', image, '.']);
+    run('docker', ['save', '--output', archive, image]);
+    inContainer(images.trivy, [
+      'image',
+      '--input',
+      archive,
+      '--exit-code=1',
+      '--severity=HIGH,CRITICAL',
+      '--ignore-unfixed',
+      '--cache-dir=.cache/trivy',
+    ]);
+  }
+}
+
+const tools = new Map<string, () => void | Promise<void>>(
+  Object.entries({
+    actionlint: () => {
+      inContainer(images.actionlint, []);
+    },
+    hadolint: () => {
+      inContainer(images.hadolint, ['hadolint', '--failure-threshold', 'info', ...dockerfiles()]);
+    },
+    lychee: () => {
+      inContainer(images.lychee, [
+        '--offline',
+        '--include-fragments',
+        '--no-progress',
+        ...files('*.md'),
+      ]);
+    },
+    // Committed history, then uncommitted changes; ignored files never reach the repo.
+    gitleaks: () => {
+      const options = ['--redact', '--no-banner'];
+      inContainer(images.gitleaks, ['git', ...options, '.']);
+      inContainer(images.gitleaks, ['git', '--pre-commit', ...options, '.']);
+    },
+    zizmor: () => {
+      inContainer(images.zizmor, ['--offline', '--persona=pedantic', '.github']);
+    },
+    checkov: () => {
+      inContainer(images.checkov, ['--directory', '/repo', '--quiet', '--compact']);
+    },
+    trivy: runTrivy,
+    opengrep: runOpengrep,
+  }),
+);
+
+const name = process.argv[2] ?? '';
+const tool = tools.get(name);
+if (!tool) throw new Error(`Unknown tool "${name}". Use one of: ${[...tools.keys()].join(', ')}`);
+await tool();

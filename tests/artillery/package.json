@@ -1,0 +1,12 @@
+{
+  "name": "@trombone-synth/artillery",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "load": "artillery run smoke.yml"
+  },
+  "devDependencies": {
+    "artillery": "^2"
+  }
+}

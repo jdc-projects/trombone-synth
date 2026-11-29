@@ -6,8 +6,11 @@ Uses the homelab's Grafana, Prometheus, Tempo, Loki and Sentry. Everything is de
 | ------- | -------------------------- | -------------------------------------------------------------------- |
 | Metrics | api                        | `/metrics` scraped by a `ServiceMonitor`                             |
 | Traces  | web, api                   | OpenTelemetry operator auto-instrumentation to the cluster collector |
-| Logs    | web, api                   | Structured JSON on stdout                                            |
+| Logs    | web, api                   | Structured JSON on stdout, collected by Loki                         |
 | Errors  | web, api, worker, training | Self-hosted Sentry, one project per component                        |
+
+Sentry receives errors only, without request content; tracing is OpenTelemetry's. The browser
+gets its DSN from the page, so one image works anywhere.
 
 ## Key metrics
 

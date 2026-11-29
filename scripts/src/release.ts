@@ -1,0 +1,53 @@
+/**
+ * Build, scan and push the app images, then hand their digests to OpenTofu.
+ *
+ *   IMAGE_REPOSITORY=ghcr.io/owner/repo RELEASE=<git sha> release.ts
+ *
+ * Expects a logged-in Docker client. Writes TF_VAR_<app>_image lines to $GITHUB_ENV.
+ */
+import { execFileSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+
+import { repoRoot, run } from './repo.ts';
+
+const apps = ['web', 'api'] as const;
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is not set.`);
+  return value;
+}
+
+const repository = required('IMAGE_REPOSITORY').toLowerCase();
+const release = required('RELEASE');
+const output = required('GITHUB_ENV');
+const source = `https://github.com/${required('GITHUB_REPOSITORY')}`;
+
+for (const app of apps) {
+  const image = `${repository}/${app}`;
+  const tag = `${image}:${release}`;
+  run('docker', [
+    'build',
+    '--load',
+    '--file',
+    `apps/${app}/Dockerfile`,
+    '--label',
+    `org.opencontainers.image.source=${source}`,
+    '--label',
+    `org.opencontainers.image.revision=${release}`,
+    '--tag',
+    tag,
+    '.',
+  ]);
+  run('node', ['scripts/src/tool.ts', 'image', tag]);
+  run('docker', ['push', tag]);
+
+  // Deploy what was scanned, by digest, so a moved tag cannot change what runs.
+  const digests = execFileSync('docker', ['inspect', '--format', '{{json .RepoDigests}}', tag], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+  const reference = (JSON.parse(digests) as string[]).find((ref) => ref.startsWith(`${image}@`));
+  if (!reference) throw new Error(`No pushed digest for ${tag}`);
+  appendFileSync(output, `TF_VAR_${app}_image=${reference}\n`);
+}

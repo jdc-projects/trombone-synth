@@ -4,6 +4,7 @@ skip-path:
   - .venv
   - .cache
   - .next
+  - .terraform
 skip-check:
   # Authentication is applied at the edge, so the API declares no security scheme.
   - CKV_OPENAPI_4

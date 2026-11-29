@@ -1,10 +1,27 @@
 terraform {
   required_version = "~> 1.13"
 
+  # The cluster comes from KUBE_CONFIG_PATH.
   backend "kubernetes" {
     # A state-secret name, not a credential.
     # checkov:skip=CKV_SECRET_6:Kubernetes secret name suffix
     secret_suffix = "trombone-synth"
     namespace     = "tf-state"
+  }
+
+  required_providers {
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 3.0"
+    }
+    # Only because the ingress module declares it; see providers.tf.
+    keycloak = {
+      source  = "keycloak/keycloak"
+      version = "~> 5.0"
+    }
+    sentry = {
+      source  = "jianyuan/sentry"
+      version = "~> 0.17"
+    }
   }
 }

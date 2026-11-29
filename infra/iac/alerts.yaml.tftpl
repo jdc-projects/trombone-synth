@@ -1,0 +1,21 @@
+# Prometheus rules for the PrometheusRule resource.
+groups:
+  - name: trombone-synth
+    rules:
+      - alert: TromboneSynthApiDown
+        expr: absent(up{namespace="${namespace}", job="${api_job}"} == 1)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Prometheus cannot scrape the Trombone Synth API.
+      - alert: TromboneSynthApiErrors
+        expr: >-
+          sum(rate(http_request_duration_seconds_count{namespace="${namespace}", job="${api_job}", status=~"5.."}[5m]))
+          / sum(rate(http_request_duration_seconds_count{namespace="${namespace}", job="${api_job}"}[5m]))
+          > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 5% of Trombone Synth API requests are failing.

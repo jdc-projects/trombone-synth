@@ -1,7 +1,9 @@
 import 'reflect-metadata';
 
 import {
+  ConsoleLogger,
   type INestApplication,
+  Logger,
   RequestMethod,
   StandardSchemaValidationPipe,
   VersioningType,
@@ -11,9 +13,11 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 
 import { AppModule } from './app.module.ts';
+import { observeRequests } from './observability/observe-requests.ts';
 
 /** Routing shared by the server and the tests, so both see the same URLs. */
-export function configureApp(app: INestApplication): void {
+export function configureApp(app: NestFastifyApplication): void {
+  observeRequests(app);
   // Metrics stay outside /api so the edge never routes to them.
   app.setGlobalPrefix('api', { exclude: [{ path: 'metrics', method: RequestMethod.GET }] });
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
@@ -21,6 +25,8 @@ export function configureApp(app: INestApplication): void {
 }
 
 export async function createApp(): Promise<NestFastifyApplication> {
+  // Structured lines in deployment, readable ones on a laptop.
+  Logger.overrideLogger(new ConsoleLogger({ json: process.env['NODE_ENV'] === 'production' }));
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
   configureApp(app);
   return app;

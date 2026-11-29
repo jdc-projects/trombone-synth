@@ -26,6 +26,19 @@ describe('API', () => {
     expect((await get('/api/health')).statusCode).toBe(404);
   });
 
+  it('counts requests by route, leaving out probes and scrapes', async () => {
+    await get('/api/v1/voices');
+    await get('/api/v1/health');
+    await get('/api/v1/nothing-here');
+
+    const { body } = await get('/metrics');
+
+    expect(body).toContain('route="/api/v1/voices",status="200"');
+    expect(body).toContain('route="unmatched",status="404"');
+    expect(body).not.toContain('route="/api/v1/health"');
+    expect(body).not.toContain('nothing-here');
+  });
+
   it('serves Prometheus metrics outside the routed prefix', async () => {
     const response = await get('/metrics');
 

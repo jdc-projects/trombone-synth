@@ -1,3 +1,5 @@
+import './instrument.ts';
+
 import { createApp } from './app.ts';
 
 const app = await createApp();

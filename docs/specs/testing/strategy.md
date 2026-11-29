@@ -32,6 +32,7 @@ Test features and outcomes, not implementation. Push coverage where it adds valu
 | Monorepo consistency                        | sherif                                                                   |
 | Workflows, Dockerfiles, Markdown links, IaC | actionlint, hadolint, lychee, `tofu validate`                            |
 | Security                                    | [Access and security](../operations/access-and-security.md#supply-chain) |
+| Images                                      | Start read-only and answer, then are scanned (`security:trivy`)          |
 | Render performance                          | React DevTools Profiler on a profiling build                             |
 
 Git hooks format and scan for secrets on commit, and run every gate on push.

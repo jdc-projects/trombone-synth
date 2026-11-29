@@ -14,6 +14,8 @@ npm run setup     # git hooks, Python environment, Playwright browser
 npm run dev       # or: npm run build && npm start
 ```
 
+Sentry is off locally (no DSN), and logs are readable rather than JSON under `npm run dev`.
+
 ## Validation
 
 - <http://localhost:8080> lists four voices.

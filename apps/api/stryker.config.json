@@ -2,7 +2,12 @@
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "vitest",
   "vitest": { "configFile": "vitest.mutation.config.ts" },
-  "mutate": ["src/**/*.service.ts"],
+  "mutate": [
+    "src/**/*.service.ts",
+    "src/observability/*.ts",
+    "!src/**/*.test.ts",
+    "!src/observability/observe-requests.ts"
+  ],
   "reporters": ["clear-text", "html"],
   "thresholds": { "high": 90, "low": 80, "break": 80 }
 }

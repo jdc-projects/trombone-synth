@@ -10,18 +10,23 @@
 
 ## Secrets
 
-| Secret                | Used by                            | Scope                                            |
-| --------------------- | ---------------------------------- | ------------------------------------------------ |
-| Runpod deploy key     | Deploy workflow                    | Manage endpoint and registry credential          |
-| Runpod runtime key    | api                                | Invoke the endpoint; read billing                |
-| Runpod training key   | Training launcher and reaper       | Manage pods; read billing                        |
-| GitHub training token | Training pod and lockfile workflow | This repository only: contents and pull requests |
-| Image pull token      | Cluster and Runpod                 | Read packages                                    |
-| Cluster credentials   | Deploy workflow                    | As used by the homelab                           |
-| Basic auth credential | Ingress                            | Reviewers                                        |
+| Secret                | Used by                                                                                                | Scope                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| Runpod deploy key     | Deploy workflow                                                                                        | Manage endpoint and registry credential          |
+| Runpod runtime key    | api                                                                                                    | Invoke the endpoint; read billing                |
+| Runpod training key   | Training launcher, reaper, and the pod to terminate itself unless Runpod injects a narrower credential | Manage pods; read billing                        |
+| GitHub release token  | Training pod                                                                                           | This repository only: contents                   |
+| GitHub lockfile token | Lockfile workflow                                                                                      | This repository only: contents and pull requests |
+| Image pull token      | Cluster and Runpod                                                                                     | Read packages                                    |
+| Cluster credentials   | Deploy workflow                                                                                        | As used by the homelab                           |
+| Basic auth credential | Ingress                                                                                                | Reviewers                                        |
 
 Secrets live in GitHub Actions secrets and Kubernetes Secrets, never in the repository. Give each
 the narrowest scope the provider allows.
+
+The release token runs on rented hardware and can push to unprotected branches, and `trunk`
+deploys with cluster credentials. Keep it short-lived, and protect `trunk` as soon as the plan
+allows.
 
 ## Repository
 
@@ -32,7 +37,7 @@ outside contributor's workflow run, protect `trunk`, and audit history for anyth
 ## Supply chain
 
 Actions are pinned to commit SHAs with least-privilege permissions; tool images and binaries are
-pinned and verified. Gates: Opengrep, Checkov, Trivy, zizmor, Gitleaks.
+pinned by digest or checksum. Gates: Opengrep, Checkov, Trivy (images and lockfiles), zizmor, Gitleaks.
 
 ## Runbooks
 

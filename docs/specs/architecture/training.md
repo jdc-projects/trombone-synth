@@ -46,9 +46,19 @@ sequenceDiagram
 A pod whose command exits may be restarted and keeps billing, so it must be **terminated**, not
 merely stopped by the process ending.
 
-1. A hard `timeout` around the job inside the pod.
-2. The pod terminates itself on success, failure or timeout.
-3. A scheduled workflow terminates any project pod older than the limit.
+| Limit                | Smoke run | Full run |
+| -------------------- | --------- | -------- |
+| Deadline from launch | 20 min    | 4 h      |
+
+1. The launcher passes an absolute deadline, so a restart cannot start a fresh timer.
+2. The first thing the pod does, before cloning or installing, is set a trap that terminates it on
+   any exit. It enforces the deadline with a hard `timeout`, and terminates at once if it starts
+   after the deadline or after a previous attempt.
+3. A scheduled workflow, every 15 minutes, terminates project pods past their deadline. Use a
+   Runpod-side expiry as well if the API offers one.
 4. Balance alerts ([observability](../operations/observability.md)).
+
+The reaper and alerts run on the homelab, so the final bound is the prepaid balance: automatic
+top-up stays off.
 
 Each run records settings, GPU, duration, cost and result.

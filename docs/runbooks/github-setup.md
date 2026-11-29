@@ -27,7 +27,8 @@ first training run. Secret purposes and scopes are listed in
    | Secret                                                                       | Value                                                                           |
    | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
    | `RUNPOD_DEPLOY_API_KEY`, `RUNPOD_RUNTIME_API_KEY`, `RUNPOD_TRAINING_API_KEY` | From [Runpod setup](runpod-setup.md)                                            |
-   | `TRAINING_GITHUB_TOKEN`                                                      | Fine-grained token, this repository only: Contents and Pull requests read/write |
+   | `RELEASE_GITHUB_TOKEN`                                                       | Fine-grained token with an expiry, this repository only: Contents read/write    |
+   | `LOCKFILE_GITHUB_TOKEN`                                                      | Fine-grained token, this repository only: Contents and Pull requests read/write |
    | `PACKAGES_PULL_TOKEN`                                                        | Classic token with `read:packages` only                                         |
    | `BASIC_AUTH_USERNAME`, `BASIC_AUTH_PASSWORD`                                 | Chosen by you; share privately with reviewers                                   |
 

@@ -1,6 +1,5 @@
-# syntax=docker/dockerfile:1
 # Build from the repository root: docker build -f apps/web/Dockerfile .
-FROM node:26-alpine AS base
+FROM mirror.gcr.io/library/node:26-alpine AS base
 WORKDIR /repo
 
 FROM base AS prune

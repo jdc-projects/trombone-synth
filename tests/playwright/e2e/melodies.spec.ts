@@ -1,0 +1,24 @@
+import { expect, test } from '@playwright/test';
+import { midiToHz } from '@trombone-synth/performance';
+
+import { frequencyAt, readWav } from '../shared/audio.ts';
+import { expectAccessible } from '../shared/a11y.ts';
+
+test('plays a library melody through the proxy, slides intact', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('radio', { name: /Slide showcase/ }).check();
+
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('Playing Slide showcase');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Stop' }).click();
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download' }).click();
+  const audio = await readWav(await download);
+
+  // B♭2 held for a beat, then slid up six semitones to E3 over two beats at 90 bpm.
+  expect(frequencyAt(audio, 0.2)).toBeCloseTo(midiToHz(46), -1);
+  expect(frequencyAt(audio, 1.33)).toBeCloseTo(midiToHz(49), -1);
+  expect(frequencyAt(audio, 2.2)).toBeCloseTo(midiToHz(52), -1);
+});

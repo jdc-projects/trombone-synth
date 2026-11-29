@@ -9,3 +9,11 @@ main {
   margin: 0 auto;
   padding: 1.5rem;
 }
+
+fieldset label {
+  display: block;
+}
+
+button + button {
+  margin-left: 0.5rem;
+}

@@ -7,7 +7,7 @@ A small DDSP model, trained from scratch on recordings of me playing, turns pitc
 curves into audio. The aim is expressive playing that sampled instruments do badly, especially
 slides.
 
-> **Status:** deployed behind a login, listing the voices; no model is trained yet. Progress is tracked in
+> **Status:** deployed behind a login; library melodies play as a pitch reference. No model is trained yet. Progress is tracked in
 > [issues](https://github.com/jdc-projects/trombone-synth/issues).
 
 ## How it will work

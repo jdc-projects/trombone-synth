@@ -15,6 +15,8 @@
     "@playwright/test": "^1",
     "@trombone-synth/contracts": "*",
     "@trombone-synth/eslint-config": "*",
+    "@trombone-synth/library": "*",
+    "@trombone-synth/performance": "*",
     "@trombone-synth/tsconfig": "*",
     "@types/node": "^26",
     "eslint": "^9",

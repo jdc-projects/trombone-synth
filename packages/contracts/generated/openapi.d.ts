@@ -15,6 +15,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/melodies': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['MelodiesController_list_v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/melodies/{id}/midi': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['MelodiesController_midi_v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/voices': {
     parameters: {
       query?: never;
@@ -62,6 +94,64 @@ export interface operations {
             status: 'ok';
           };
         };
+      };
+    };
+  };
+  MelodiesController_list_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            melodies: {
+              id: string;
+              title: string;
+              /** @enum {string} */
+              group: 'generated' | 'public-domain' | 'test';
+              source: string;
+              licence: string;
+              durationSeconds: number;
+            }[];
+          };
+        };
+      };
+    };
+  };
+  MelodiesController_midi_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Standard MIDI file */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'audio/midi': string;
+        };
+      };
+      /** @description No melody with this id */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

@@ -9,6 +9,11 @@
       "trombone-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./writing": {
+      "trombone-source": "./src/writing.ts",
+      "types": "./dist/writing.d.ts",
+      "default": "./dist/writing.js"
     }
   },
   "scripts": {
@@ -29,5 +34,8 @@
     "eslint": "^9",
     "typescript": "^6",
     "vitest": "^5"
+  },
+  "dependencies": {
+    "midi-file": "^1.2.4"
   }
 }

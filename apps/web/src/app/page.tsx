@@ -1,10 +1,10 @@
-import { VoiceList } from '../components/voice-list';
+import { Studio } from '../components/studio';
 
 export default function Home() {
   return (
     <main>
       <h1>Trombone Synth</h1>
-      <VoiceList />
+      <Studio />
     </main>
   );
 }

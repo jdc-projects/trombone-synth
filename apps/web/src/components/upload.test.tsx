@@ -34,6 +34,9 @@ describe('Upload', () => {
   it('gives every choice its own key, even of the same file', async () => {
     const bytes = midi(...note(0, BEAT, 60));
     const { onSelect, input } = choose(bytes, '.mid');
+    await waitFor(() => {
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    });
     fireEvent.change(input, { target: { files: [new File([Uint8Array.from(bytes)], '.mid')] } });
 
     await waitFor(() => {
@@ -59,6 +62,29 @@ describe('Upload', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(message);
     expect(input.getAttribute('aria-describedby')).toBe('upload-problem');
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('clears the input, so the browser reports the same file chosen again', async () => {
+    const { onSelect, input } = choose(midi(...note(0, BEAT, 60)));
+
+    await waitFor(() => {
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+    expect((input as HTMLInputElement).value).toBe('');
+  });
+
+  it('keeps only the latest of two choices read at once', async () => {
+    const onSelect = vi.fn();
+    render(<Upload onSelect={onSelect} />);
+    const input = screen.getByLabelText(/Or use your own MIDI file/);
+    const file = (name: string) => new File([Uint8Array.from(midi(...note(0, BEAT, 60)))], name);
+    fireEvent.change(input, { target: { files: [file('first.mid')] } });
+    fireEvent.change(input, { target: { files: [file('second.mid')] } });
+
+    await waitFor(() => {
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ title: 'second.mid' }));
+    });
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing when the choice is cancelled', () => {

@@ -1,6 +1,8 @@
 'use client';
 
 import type { Render } from '@trombone-synth/contracts';
+// The chart's only importer loads this module on demand (model-render.tsx), so Recharts does too.
+// react-doctor-disable-next-line react-doctor/prefer-dynamic-import
 import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts';
 
 type Curves = Render['curves'];

@@ -33,12 +33,12 @@ export const voiceManifestSchema = z
     }),
   })
   .refine(({ lowestNote, highestNote }) => highestNote - lowestNote >= 12, {
-    message: 'The range must span at least an octave, so every note can be moved into it',
+    error: 'The range must span at least an octave, so every note can be moved into it',
   })
   .refine(
     ({ loudnessDb, silenceDb }) => silenceDb < loudnessDb.min && loudnessDb.min < loudnessDb.max,
     {
-      message: 'Silence must be below the loudness range, which must not be empty',
+      error: 'Silence must be below the loudness range, which must not be empty',
     },
   );
 export type VoiceManifest = z.infer<typeof voiceManifestSchema>;

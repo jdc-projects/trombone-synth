@@ -52,6 +52,35 @@ const FULL = 127;
 
 type Timed = MidiEvent & { tick: number };
 
+/**
+ * The last item at or before a position, in items ordered by it, by binary search: melodies can
+ * hold tens of thousands of events, read at every frame.
+ */
+export function lastAtOrBefore<T>(
+  items: readonly T[],
+  position: (item: T) => number,
+  at: number,
+): T | undefined {
+  return items[countAtOrBefore(items, position, at) - 1];
+}
+
+/** How many items, ordered by a position, are at or before it. */
+export function countAtOrBefore<T>(
+  items: readonly T[],
+  position: (item: T) => number,
+  at: number,
+): number {
+  let low = 0;
+  let high = items.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    const item = items[middle] as T;
+    if (position(item) <= at) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 /** Every event from every track, in time order. */
 function timeline(data: MidiData): Timed[] {
   const events = data.tracks.flatMap((track) => {
@@ -81,9 +110,7 @@ function clock(events: Timed[], ticksPerBeat: number): (tick: number) => number 
     changes.push(last);
   }
   return (tick) => {
-    let current = origin;
-    for (const change of changes) if (change.tick <= tick) current = change;
-    return after(current, tick);
+    return after(lastAtOrBefore(changes, (change) => change.tick, tick) ?? origin, tick);
   };
 }
 
@@ -177,13 +204,43 @@ export function oneAtATime(notes: Note[]): Note[] {
   return kept;
 }
 
+/** Pitch bends in semitones, and channel volume and expression, from the melody channel's events. */
+function controls(events: Timed[], seconds: (tick: number) => number) {
+  const range = bendRangeTracker();
+  const bends: Bend[] = [];
+  const volume: Level[] = [];
+  const expression: Level[] = [];
+  // Resetting all controllers centres the bend and restores full expression, but leaves volume.
+  const reset = (time: number) => {
+    if (bends.length > 0) bends.push({ time, semitones: 0 });
+    if (expression.length > 0) expression.push({ time, value: FULL });
+  };
+  const handlers = new Map<number, (time: number, value: number) => void>([
+    [CC.volume, (time, value) => volume.push({ time, value })],
+    [CC.expression, (time, value) => expression.push({ time, value })],
+    [CC.resetAll, reset],
+  ]);
+  for (const event of events) {
+    const time = seconds(event.tick);
+    if (event.type === 'pitchBend') {
+      bends.push({ time, semitones: (event.value / BEND_CENTRE) * range.range });
+    }
+    if (event.type === 'controller') {
+      range.controller(event.controllerType, event.value);
+      handlers.get(event.controllerType)?.(time, event.value);
+    }
+  }
+  return { bends, volume, expression };
+}
+
 /** Read the melody line of a standard MIDI file. */
 export function parseMelody(bytes: Uint8Array): Melody {
   let data: MidiData;
   try {
     data = parseMidi(bytes);
   } catch (error) {
-    throw new MidiError(`Not a readable MIDI file: ${String(error)}`);
+    // The parser's message quotes the file's bytes, so it stays out of what callers see.
+    throw new MidiError('Not a readable MIDI file.', { cause: error });
   }
   const { ticksPerBeat } = data.header;
   if (!ticksPerBeat) throw new MidiError('Timecode-based MIDI files are not supported.');
@@ -194,26 +251,7 @@ export function parseMelody(bytes: Uint8Array): Melody {
   const lastTick = events.reduce((latest, event) => Math.max(latest, event.tick), 0);
   const own = events.filter((event) => 'channel' in event && event.channel === channel);
 
-  const range = bendRangeTracker();
-  const bends: Bend[] = [];
-  const volume: Level[] = [];
-  const expression: Level[] = [];
-  for (const event of own) {
-    if (event.type === 'controller') {
-      const { controllerType: type, value } = event;
-      const time = seconds(event.tick);
-      range.controller(type, value);
-      if (type === CC.volume) volume.push({ time, value });
-      if (type === CC.expression) expression.push({ time, value });
-      // Resetting all controllers restores full expression but leaves volume alone.
-      if (type === CC.resetAll && expression.length > 0) expression.push({ time, value: FULL });
-    }
-    if (event.type === 'pitchBend') {
-      const semitones = (event.value / BEND_CENTRE) * range.range;
-      bends.push({ time: seconds(event.tick), semitones });
-    }
-  }
-
+  const { bends, volume, expression } = controls(own, seconds);
   const notes = oneAtATime(pairNotes(own, seconds, lastTick));
   const duration = Math.max(0, ...notes.map((note) => note.end));
   return { notes, bends, volume, expression, duration };
@@ -221,10 +259,10 @@ export function parseMelody(bytes: Uint8Array): Melody {
 
 /** The bend in force at a time, in semitones. */
 export function bendAt(bends: Bend[], time: number): number {
-  return bends.findLast((bend) => bend.time <= time)?.semitones ?? 0;
+  return lastAtOrBefore(bends, (bend) => bend.time, time)?.semitones ?? 0;
 }
 
 /** A controller's value at a time, as a fraction of full; full when the file never sets it. */
 export function levelAt(levels: Level[], time: number): number {
-  return (levels.findLast((level) => level.time <= time)?.value ?? FULL) / FULL;
+  return (lastAtOrBefore(levels, (level) => level.time, time)?.value ?? FULL) / FULL;
 }

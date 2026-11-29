@@ -37,6 +37,10 @@ function startLockedDown(tag: string): string {
     '--detach',
     '--read-only',
     '--cap-drop=ALL',
+    '--security-opt=no-new-privileges',
+    '--user=1000:1000',
+    // Sentry starts as it does when deployed; nothing listens at this address.
+    '--env=SENTRY_DSN=http://key@127.0.0.1:9/1',
     '--tmpfs=/tmp',
     '--tmpfs=/repo/apps/web/.next/cache',
     tag,

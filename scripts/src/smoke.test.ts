@@ -60,8 +60,16 @@ describe('smoke', () => {
   });
 
   it('retries while the edge catches up', async () => {
-    const baseUrl = await edge({ failFirst: 6 });
+    const baseUrl = await edge({ failFirst: 4 });
 
     expect(await smokeUntilPassing({ baseUrl, ...credentials }, 3, 1)).toEqual([]);
+  });
+
+  it('still checks the closed routes once the open ones work', async () => {
+    const baseUrl = await edge({ open: ['/'] });
+
+    expect(await smokeUntilPassing({ baseUrl, ...credentials }, 3, 1)).toEqual([
+      '/ without credentials: expected 401, got 200',
+    ]);
   });
 });

@@ -2,7 +2,8 @@
 
 On every commit to `trunk`, once CI passes, a GitHub Actions workflow applies one OpenTofu root
 module (`infra/iac`), using `self-hosted` runners. State uses the Kubernetes backend in the
-cluster's `tf-state` namespace. Applies are never cancelled part way.
+cluster's `tf-state` namespace. Images are built in one job and applied in another, which waits
+for the state lock and has time for every rollout to finish or fail.
 
 ```mermaid
 flowchart LR

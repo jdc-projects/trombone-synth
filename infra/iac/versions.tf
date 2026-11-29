@@ -19,9 +19,10 @@ terraform {
       source  = "keycloak/keycloak"
       version = "~> 5.0"
     }
+    # The minor the homelab's other Sentry consumers run against this server.
     sentry = {
       source  = "jianyuan/sentry"
-      version = "~> 0.17"
+      version = "~> 0.15.0"
     }
   }
 }

@@ -3,7 +3,7 @@
  *
  *   IMAGE_REPOSITORY=ghcr.io/owner/repo RELEASE=<git sha> release.ts
  *
- * Expects a logged-in Docker client. Writes TF_VAR_<app>_image lines to $GITHUB_ENV.
+ * Expects a logged-in Docker client. Writes each app's image reference to $GITHUB_OUTPUT.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ function required(name: string): string {
 
 const repository = required('IMAGE_REPOSITORY').toLowerCase();
 const release = required('RELEASE');
-const output = required('GITHUB_ENV');
+const output = required('GITHUB_OUTPUT');
 const source = `https://github.com/${required('GITHUB_REPOSITORY')}`;
 
 for (const app of apps) {
@@ -49,5 +49,5 @@ for (const app of apps) {
   });
   const reference = (JSON.parse(digests) as string[]).find((ref) => ref.startsWith(`${image}@`));
   if (!reference) throw new Error(`No pushed digest for ${tag}`);
-  appendFileSync(output, `TF_VAR_${app}_image=${reference}\n`);
+  appendFileSync(output, `${app}=${reference}\n`);
 }

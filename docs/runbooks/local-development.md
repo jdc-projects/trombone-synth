@@ -1,0 +1,22 @@
+# Local development
+
+## Context
+
+First-time setup of a machine. Needs `nvm`, [`uv`](https://docs.astral.sh/uv/), OpenTofu 1.13 and
+Docker or Podman with Compose (running).
+
+## Execution
+
+```bash
+nvm install && nvm use
+npm ci
+npm run setup     # git hooks, Python environment, Playwright browser
+npm run dev       # or: npm run build && npm start
+```
+
+## Validation
+
+- <http://localhost:8080> lists four voices.
+- `npm run check` passes (the first run pulls tool images and takes longer).
+
+If ports clash, set `PROXY_PORT`; web and API use 3000 and 3001.

@@ -1,5 +1,26 @@
 locals {
   name   = "trombone-synth"
   domain = "${local.name}.${var.server_base_domain}"
-  routes = jsondecode(file("${path.module}/../routing/routes.json"))
+  routes = { for route in jsondecode(file("${path.module}/../routing/routes.json")) : route.name => route }
+
+  apps = {
+    web = {
+      image         = var.web_image
+      port          = 3000
+      health_path   = "/"
+      writable      = ["/tmp", "/repo/apps/web/.next/cache"]
+      sentry_target = "javascript-nextjs"
+    }
+    api = {
+      image         = var.api_image
+      port          = 3001
+      health_path   = "/api/v1/health"
+      writable      = ["/tmp"]
+      sentry_target = "node-nestjs"
+    }
+  }
+
+  # Resource names also used as selectors and Prometheus job names.
+  app_names = { for app in keys(local.apps) : app => "${local.name}-${app}" }
+  namespace = kubernetes_namespace_v1.app.metadata[0].name
 }

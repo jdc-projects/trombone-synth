@@ -1,0 +1,106 @@
+name: Deploy
+
+# Called by CI once every job has passed on trunk; can also be re-run by hand.
+on:
+  workflow_call:
+    secrets:
+      BASIC_AUTH_PASSWORD:
+        required: true
+      BASIC_AUTH_USERNAME:
+        required: true
+      K3S_IP_ADDRESS:
+        required: true
+      KUBE_CLIENT_CERT_DATA:
+        required: true
+      KUBE_CLIENT_KEY_DATA:
+        required: true
+      KUBE_CLUSTER_CA_CERT_DATA:
+        required: true
+      PACKAGES_PULL_TOKEN:
+        required: true
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Build, push and apply
+    if: github.ref == 'refs/heads/trunk'
+    runs-on: self-hosted
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the code
+      packages: write # push images
+    # Never interrupt an apply: a cancelled one leaves the state locked.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    env:
+      KUBE_CONFIG_PATH: ${{ github.workspace }}/.kubeconfig
+      TF_VAR_kubeconfig_path: ${{ github.workspace }}/.kubeconfig
+      TF_VAR_server_base_domain: ${{ vars.SERVER_BASE_DOMAIN }}
+      TF_VAR_release: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.x
+          tofu_wrapper: false
+      - name: Log in to the registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
+      - name: Build, scan and push images
+        env:
+          IMAGE_REPOSITORY: ghcr.io/${{ github.repository }}
+          RELEASE: ${{ github.sha }}
+        run: npm run release
+      - name: Write the kubeconfig
+        env:
+          CA_DATA: ${{ secrets.KUBE_CLUSTER_CA_CERT_DATA }}
+          CERT_DATA: ${{ secrets.KUBE_CLIENT_CERT_DATA }}
+          KEY_DATA: ${{ secrets.KUBE_CLIENT_KEY_DATA }}
+          SERVER: ${{ secrets.K3S_IP_ADDRESS }}
+          PORT: ${{ vars.SERVER_KUBE_PORT }}
+        run: |
+          umask 077
+          cat > "$KUBE_CONFIG_PATH" <<CONFIG
+          apiVersion: v1
+          kind: Config
+          clusters:
+            - name: default
+              cluster: { certificate-authority-data: "$CA_DATA", server: "https://$SERVER:$PORT" }
+          users:
+            - name: default
+              user: { client-certificate-data: "$CERT_DATA", client-key-data: "$KEY_DATA" }
+          contexts:
+            - name: default
+              context: { cluster: default, user: default }
+          current-context: default
+          CONFIG
+      - name: Apply
+        env:
+          TF_VAR_ghcr_pull_token: ${{ secrets.PACKAGES_PULL_TOKEN }}
+          TF_VAR_basic_auth_username: ${{ secrets.BASIC_AUTH_USERNAME }}
+          TF_VAR_basic_auth_password: ${{ secrets.BASIC_AUTH_PASSWORD }}
+        run: |
+          tofu -chdir=infra/iac init -input=false
+          tofu -chdir=infra/iac apply -input=false -auto-approve
+      - name: Smoke test through the edge
+        env:
+          BASIC_AUTH_USERNAME: ${{ secrets.BASIC_AUTH_USERNAME }}
+          BASIC_AUTH_PASSWORD: ${{ secrets.BASIC_AUTH_PASSWORD }}
+        run: |
+          SMOKE_URL=$(tofu -chdir=infra/iac output -raw url) npm run smoke
+      - name: Remove credentials
+        if: always()
+        run: |
+          rm -f "$KUBE_CONFIG_PATH"
+          docker logout ghcr.io

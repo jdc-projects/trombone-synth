@@ -5,5 +5,6 @@ validation, and is safe to repeat.
 
 - [Local development](local-development.md)
 - [GitHub setup](github-setup.md)
+- [Deployment checks](deployment.md)
 - [Runpod setup](runpod-setup.md)
 - [Recording](recording.md)

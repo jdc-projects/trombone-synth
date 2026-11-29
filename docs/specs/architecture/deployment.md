@@ -1,8 +1,8 @@
 # Deployment
 
-A GitHub Actions workflow on every commit to `trunk` applies one OpenTofu root module
-(`infra/iac`), using `self-hosted` runners. State uses the Kubernetes backend in the cluster's
-`tf-state` namespace.
+On every commit to `trunk`, once CI passes, a GitHub Actions workflow applies one OpenTofu root
+module (`infra/iac`), using `self-hosted` runners. State uses the Kubernetes backend in the
+cluster's `tf-state` namespace. Applies are never cancelled part way.
 
 ```mermaid
 flowchart LR
@@ -14,14 +14,14 @@ flowchart LR
   tofu --> smoke[Smoke test through the edge]
 ```
 
-| Target                                  | How                                                  |
-| --------------------------------------- | ---------------------------------------------------- |
-| Homelab workloads                       | `hashicorp/kubernetes` provider                      |
-| Ingress                                 | The homelab `ingress` module, pinned to a commit SHA |
-| Runpod endpoint and registry credential | Official `runpod/runpod` provider                    |
-| Sentry projects                         | `jianyuan/sentry` provider                           |
-| Grafana and Prometheus                  | Operator custom resources                            |
-| Images                                  | `ghcr.io`, scanned with Trivy before deploy          |
+| Target                                  | How                                                            |
+| --------------------------------------- | -------------------------------------------------------------- |
+| Homelab workloads                       | `hashicorp/kubernetes` provider                                |
+| Ingress                                 | The homelab `ingress` module, pinned to a commit SHA           |
+| Runpod endpoint and registry credential | Official `runpod/runpod` provider                              |
+| Sentry projects                         | `jianyuan/sentry` provider                                     |
+| Grafana and Prometheus                  | Operator custom resources                                      |
+| Images                                  | `ghcr.io`; started and scanned before push, deployed by digest |
 
 - The app is served at `trombone-synth.<base domain>`: `/` to web, `/api` to the API. The routes
   come from `infra/routing`, shared with the local proxy.

@@ -9,7 +9,8 @@ permissions: {}
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Trunk runs deploy, so only superseded pull request runs are cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   static:
@@ -85,3 +86,20 @@ jobs:
           fetch-depth: 0 # secret scanning covers history
       - uses: ./.github/actions/setup
       - run: npm run security
+
+  deploy:
+    name: Deploy
+    needs: [static, test, browser, security]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/trunk'
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read # check out the code
+      packages: write # push images
+    secrets:
+      BASIC_AUTH_PASSWORD: ${{ secrets.BASIC_AUTH_PASSWORD }}
+      BASIC_AUTH_USERNAME: ${{ secrets.BASIC_AUTH_USERNAME }}
+      K3S_IP_ADDRESS: ${{ secrets.K3S_IP_ADDRESS }}
+      KUBE_CLIENT_CERT_DATA: ${{ secrets.KUBE_CLIENT_CERT_DATA }}
+      KUBE_CLIENT_KEY_DATA: ${{ secrets.KUBE_CLIENT_KEY_DATA }}
+      KUBE_CLUSTER_CA_CERT_DATA: ${{ secrets.KUBE_CLUSTER_CA_CERT_DATA }}
+      PACKAGES_PULL_TOKEN: ${{ secrets.PACKAGES_PULL_TOKEN }}

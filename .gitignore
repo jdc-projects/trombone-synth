@@ -31,5 +31,6 @@ __pycache__/
 *.tfstate*
 .terraform/
 cluster.yml
+.kubeconfig
 
 .DS_Store

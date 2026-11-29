@@ -10,7 +10,8 @@ first training run. Secret purposes and scopes are listed in
 
 1. Confirm the organisation's `self-hosted` runners accept this repository
    (Organisation → Settings → Actions → Runner groups).
-2. Add the cluster values the homelab repository already uses:
+2. Add the cluster values the homelab repository uses. The certificate values are the base64
+   strings from an administrator kubeconfig:
 
    | Kind     | Name                                                                                           |
    | -------- | ---------------------------------------------------------------------------------------------- |
@@ -18,7 +19,9 @@ first training run. Secret purposes and scopes are listed in
    | Variable | `SERVER_BASE_DOMAIN`, `SERVER_KUBE_PORT`                                                       |
 
    ```bash
-   gh secret set KUBE_CLIENT_CERT_DATA   # prompts for the value
+   kubectl config view --raw --minify -o 'jsonpath={.users[0].user.client-certificate-data}' |
+     gh secret set KUBE_CLIENT_CERT_DATA   # likewise client-key-data and certificate-authority-data
+   gh secret set K3S_IP_ADDRESS            # prompts for the value
    gh variable set SERVER_BASE_DOMAIN --body <domain>
    ```
 
@@ -29,8 +32,11 @@ first training run. Secret purposes and scopes are listed in
    | `RUNPOD_DEPLOY_API_KEY`, `RUNPOD_RUNTIME_API_KEY`, `RUNPOD_TRAINING_API_KEY` | From [Runpod setup](runpod-setup.md)                                            |
    | `RELEASE_GITHUB_TOKEN`                                                       | Fine-grained token with an expiry, this repository only: Contents read/write    |
    | `LOCKFILE_GITHUB_TOKEN`                                                      | Fine-grained token, this repository only: Contents and Pull requests read/write |
-   | `PACKAGES_PULL_TOKEN`                                                        | Classic token with `read:packages` only                                         |
+   | `PACKAGES_PULL_TOKEN`                                                        | **Classic** token with only `read:packages`; Packages accepts no other kind     |
    | `BASIC_AUTH_USERNAME`, `BASIC_AUTH_PASSWORD`                                 | Chosen by you; share privately with reviewers                                   |
+
+   The pull token expires: the cluster cannot pull new images until it is replaced. The first
+   deployment needs only the cluster values, the basic auth pair and the pull token.
 
 ## Validation
 

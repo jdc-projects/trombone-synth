@@ -54,7 +54,9 @@
     "security:trivy": "node scripts/src/tool.ts trivy",
     "security:zizmor": "node scripts/src/tool.ts zizmor",
     "security:gitleaks": "node scripts/src/tool.ts gitleaks",
-    "check": "run-s format:check build lint typecheck test security"
+    "check": "run-s format:check build lint typecheck test security",
+    "smoke": "node scripts/src/smoke.ts",
+    "release": "node scripts/src/release.ts"
   },
   "devDependencies": {
     "fallow": "^3",

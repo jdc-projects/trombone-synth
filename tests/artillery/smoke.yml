@@ -1,5 +1,11 @@
 config:
-  target: http://localhost:8080 # override with --target for a deployed run
+  target: http://localhost:8080
+  environments:
+    # artillery run -e deployed --target https://... with BASIC_AUTH set to base64(user:password)
+    deployed:
+      defaults:
+        headers:
+          authorization: 'Basic {{ $env.BASIC_AUTH }}'
   phases:
     - duration: 10
       arrivalRate: 10

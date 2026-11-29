@@ -7,4 +7,5 @@
 | `iac/`                      | OpenTofu root module                                         |
 
 Design: [deployment](../docs/specs/architecture/deployment.md). `npm run lint:tofu` checks `iac/`
-without cluster access.
+without cluster access. CI applies `iac/` after it passes on `trunk`
+([checks](../docs/runbooks/deployment.md)).

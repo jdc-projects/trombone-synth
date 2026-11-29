@@ -92,6 +92,9 @@ export function parseMusic(music: string, beatsPerBar: number): Event[] {
     else if (post === '(' || post === ')') last.slurred = inSlur = post === '(';
     else last.dynamic = dynamic = post.slice(1) as Dynamic;
   };
+  const breathe = () => {
+    if (inSlur) throw new ScoreError('A breath cannot break a slur');
+  };
   const bar = () => {
     // Bar checks are optional, so a check may follow several bars.
     if (time === barStart || (time - barStart) % beatsPerBar !== 0) {
@@ -120,6 +123,7 @@ export function parseMusic(music: string, beatsPerBar: number): Event[] {
       time += beats;
     } else if (groups.post) attach(groups.post);
     else if (groups.bar) bar();
+    else if (groups.breath) breathe();
   }
   if (time !== barStart) bar();
   return events;
@@ -157,27 +161,27 @@ function slide(from: Event, to: Event): At[] {
 }
 
 function notes(events: Event[]): At[] {
-  const played = events.filter((event) => event.pitch !== null);
   const midi: At[] = [];
-  for (let index = 0; index < played.length; index += 1) {
-    const first = played[index];
-    if (!first?.pitch) continue;
+  const ticks = (beats: number) => Math.round(beats * TICKS_PER_BEAT);
+  for (let index = 0; index < events.length; index += 1) {
+    const first = events[index];
+    if (first?.pitch == null) continue;
     let last = first;
     // A slide is one note, bent, so it sounds continuous in every source.
     while (last.glissando) {
-      const next = played[index + 1];
-      if (!next) throw new ScoreError('A glissando has no note to slide to');
+      const next = events[index + 1];
+      if (next?.pitch == null) throw new ScoreError('A glissando has no note to slide to');
       midi.push(...slide(last, next));
       last = next;
       index += 1;
     }
     const end = last.start + sounding(last);
     const velocity = Math.min(127, VELOCITY[first.dynamic] + (first.accent ? ACCENT : 0));
-    const ticks = (beats: number) => Math.round(beats * TICKS_PER_BEAT);
     midi.push(
       ...note(ticks(first.start), ticks(end) - ticks(first.start), first.pitch, 0, velocity),
     );
-    if (last !== first) midi.push(bend(ticks(end), 0));
+    // Back to centre before a slurred next note starts, so it is not bent too.
+    if (last !== first) midi.push(bend(ticks(Math.min(end, last.start + last.beats)), 0));
   }
   return midi;
 }

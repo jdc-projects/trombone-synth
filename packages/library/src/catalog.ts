@@ -16,7 +16,7 @@ const GENERATED = {
 
 const ORIGINAL = {
   group: 'test',
-  source: 'Written for this project; part and click track in packages/library/parts',
+  source: 'Written for this project',
   licence: 'GPL-3.0-only',
 } as const;
 

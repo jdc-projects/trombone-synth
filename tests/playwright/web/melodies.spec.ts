@@ -149,3 +149,65 @@ test('explains a failed library request', async ({ page }) => {
   );
   await expectAccessible(page);
 });
+
+test('plays and downloads the sampled trombone without asking the API for audio', async ({
+  page,
+}) => {
+  await serveLibrary(page);
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(new URL(request.url()).pathname));
+  await page.goto('/');
+  await page.getByRole('radio', { name: /F major arpeggio/ }).check();
+  await page.getByRole('radio', { name: 'Sampled trombone' }).check();
+  await expect(page.getByRole('radio', { name: 'Sampled trombone' })).toHaveAccessibleDescription(
+    /General MIDI soundfont trombone/,
+  );
+
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('Playing F major arpeggio');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Stop' }).click();
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download' }).click();
+  const file = await download;
+
+  expect(file.suggestedFilename()).toBe('f-major-arpeggio-sampled-trombone.wav');
+  const { rate, samples } = await readWav(file);
+  expect(rate).toBe(48_000);
+  // The melody plus a second for the last note to die away.
+  expect(samples.length / rate).toBeCloseTo(5.28, 1);
+  // Only the melody list and the MIDI file: the audio is made in the browser.
+  const api = new Set(requests.filter((path) => path.startsWith('/api/')));
+  expect([...api].toSorted()).toEqual([
+    '/api/v1/melodies',
+    '/api/v1/melodies/f-major-arpeggio/midi',
+  ]);
+  expect(requests).toContain('/soundfonts/trombone.sf2');
+});
+
+test('switching source stops the sound and prepares the new one', async ({ page }) => {
+  await serveLibrary(page);
+  await page.goto('/');
+  await page.getByRole('radio', { name: /F major arpeggio/ }).check();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+
+  await page.getByRole('radio', { name: 'Sampled trombone' }).check();
+
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('');
+});
+
+test('explains a sampled trombone that cannot be loaded', async ({ page }) => {
+  await serveLibrary(page);
+  await page.route('**/soundfonts/trombone.sf2', (route) => route.fulfill({ status: 404 }));
+  await page.goto('/');
+  await page.getByRole('radio', { name: /F major arpeggio/ }).check();
+  await page.getByRole('radio', { name: 'Sampled trombone' }).check();
+
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText(
+    'Could not load the sampled trombone.',
+  );
+  await expectAccessible(page);
+});

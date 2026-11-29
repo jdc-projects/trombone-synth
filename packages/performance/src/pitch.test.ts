@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { midiToHz } from './pitch.ts';
+import { fundamentalHz, midiToHz } from './pitch.ts';
 
 describe('midiToHz', () => {
   it.each([
@@ -14,5 +14,47 @@ describe('midiToHz', () => {
   it('places a half-semitone bend between neighbouring notes', () => {
     expect(midiToHz(69.5)).toBeGreaterThan(midiToHz(69));
     expect(midiToHz(69.5)).toBeLessThan(midiToHz(70));
+  });
+});
+
+describe('fundamentalHz', () => {
+  const RATE = 48_000;
+  const tone = (partials: [hz: number, level: number][], seconds = 0.5) =>
+    Float32Array.from({ length: seconds * RATE }, (_, i) =>
+      partials.reduce(
+        (sum, [hz, level]) => sum + level * Math.sin((2 * Math.PI * hz * i) / RATE),
+        0,
+      ),
+    );
+
+  it.each([82.4, 110, 220, 466.2])('finds a sine at %d Hz', (hz) => {
+    expect(fundamentalHz(tone([[hz, 1]]), RATE, 0.1)).toBeCloseTo(hz, -0.5);
+  });
+
+  it('finds the fundamental of a rich tone, not an octave below or above', () => {
+    const brassy = tone([
+      [116.5, 0.5],
+      [233, 1],
+      [349.5, 0.8],
+      [466, 0.4],
+    ]);
+
+    expect(fundamentalHz(brassy, RATE, 0.2)).toBeCloseTo(116.5, -0.5);
+  });
+
+  it('reads the time it is given', () => {
+    const glide = Float32Array.of(...tone([[110, 1]]), ...tone([[165, 1]]));
+
+    expect(fundamentalHz(glide, RATE, 0.1)).toBeCloseTo(110, -0.5);
+    expect(fundamentalHz(glide, RATE, 0.6)).toBeCloseTo(165, -0.5);
+  });
+
+  it('treats audio past the end as silence', () => {
+    expect(fundamentalHz(tone([[220, 1]], 0.12), RATE, 0.05)).toBeCloseTo(220, -0.5);
+    expect(fundamentalHz(tone([[220, 1]]), RATE, 1)).toBeNaN();
+  });
+
+  it('has no pitch in silence', () => {
+    expect(fundamentalHz(new Float32Array(RATE), RATE, 0.1)).toBeNaN();
   });
 });

@@ -21,3 +21,4 @@ Format: **State** (`open`, `decided` or `superseded`), **Context**, **Decision**
 | [0011](0011-inference-hardware.md)           | Inference hardware                                       | open    |
 | [0012](0012-pitch-tracker.md)                | Pitch tracker                                            | open    |
 | [0013](0013-midi-library.md)                 | `midi-file` for reading and writing MIDI                 | decided |
+| [0014](0014-sampled-trombone.md)             | `spessasynth_core` with the FluidR3 trombone             | decided |

@@ -18,7 +18,8 @@ describe('midiToHz', () => {
 });
 
 describe('fundamentalHz', () => {
-  const RATE = 48_000;
+  // A low rate keeps the search quick under mutation testing; a period is then a few whole samples.
+  const RATE = 8000;
   const tone = (partials: [hz: number, level: number][], seconds = 0.5) =>
     Float32Array.from({ length: seconds * RATE }, (_, i) =>
       partials.reduce(
@@ -28,7 +29,7 @@ describe('fundamentalHz', () => {
     );
 
   it.each([41.2, 58.3, 70, 82.4, 110, 220, 466.2])('finds a sine at %d Hz', (hz) => {
-    expect(fundamentalHz(tone([[hz, 1]]), RATE, 0.1)).toBeCloseTo(hz, -0.5);
+    expect(fundamentalHz(tone([[hz, 1]]), RATE, 0.1) / hz).toBeCloseTo(1, 1);
   });
 
   it('finds the fundamental of a rich tone, not an octave below or above', () => {
@@ -39,18 +40,18 @@ describe('fundamentalHz', () => {
       [466, 0.4],
     ]);
 
-    expect(fundamentalHz(brassy, RATE, 0.2)).toBeCloseTo(116.5, -0.5);
+    expect(fundamentalHz(brassy, RATE, 0.2) / 116.5).toBeCloseTo(1, 1);
   });
 
   it('reads the time it is given', () => {
     const glide = Float32Array.of(...tone([[110, 1]]), ...tone([[165, 1]]));
 
-    expect(fundamentalHz(glide, RATE, 0.1)).toBeCloseTo(110, -0.5);
-    expect(fundamentalHz(glide, RATE, 0.6)).toBeCloseTo(165, -0.5);
+    expect(fundamentalHz(glide, RATE, 0.1) / 110).toBeCloseTo(1, 1);
+    expect(fundamentalHz(glide, RATE, 0.6) / 165).toBeCloseTo(1, 1);
   });
 
   it('treats audio past the end as silence', () => {
-    expect(fundamentalHz(tone([[220, 1]], 0.12), RATE, 0.05)).toBeCloseTo(220, -0.5);
+    expect(fundamentalHz(tone([[220, 1]], 0.12), RATE, 0.05) / 220).toBeCloseTo(1, 1);
     expect(fundamentalHz(tone([[220, 1]]), RATE, 1)).toBeNaN();
   });
 

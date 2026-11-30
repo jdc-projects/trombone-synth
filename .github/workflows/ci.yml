@@ -75,15 +75,16 @@ jobs:
             echo "Attempt $attempt did not finish; retrying"
           done
           exit 1
-      - name: Match MKL to the runner's CPU
-        # The homelab's Xeons have AVX but no AVX2. When several threads call PyTorch's MKL at
-        # once (a large torch.exp), MKL now and then runs an AVX2 path there and dies with an
-        # illegal instruction (exit 132): 1-2 in 40 runs, and none in 40 with MKL capped at AVX.
+      - name: One PyTorch thread on runners without AVX2
+        # The homelab's Xeons have AVX but no AVX2. With many OpenMP threads, MKL's exp now and
+        # then runs its AVX-512 kernel (mkl_vml_kernel_sExp_Z0) in a worker thread and dies with
+        # an illegal instruction (exit 132), whatever MKL_ENABLE_INSTRUCTIONS says. One thread
+        # keeps every MKL call on the main thread.
         run: |
           grep -m1 'model name' /proc/cpuinfo
           if ! grep -q -w avx2 /proc/cpuinfo; then
-            echo 'No AVX2: MKL is capped at AVX'
-            echo 'MKL_ENABLE_INSTRUCTIONS=AVX' >> "$GITHUB_ENV"
+            echo 'No AVX2: PyTorch runs on one thread'
+            echo 'OMP_NUM_THREADS=1' >> "$GITHUB_ENV"
           fi
       - run: npm run test:web
       - run: npm run test:e2e

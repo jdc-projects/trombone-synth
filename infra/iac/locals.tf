@@ -1,7 +1,9 @@
 locals {
-  name   = "trombone-synth"
-  domain = "${local.name}.${var.server_base_domain}"
-  routes = { for route in jsondecode(file("${path.module}/../routing/routes.json")) : route.name => route }
+  name = "trombone-synth"
+  # Each inference worker's vCPUs, and PyTorch's threads to match.
+  worker_vcpus = 4
+  domain       = "${local.name}.${var.server_base_domain}"
+  routes       = { for route in jsondecode(file("${path.module}/../routing/routes.json")) : route.name => route }
 
   apps = {
     web = {

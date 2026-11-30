@@ -19,12 +19,15 @@ resource "runpod_serverless_endpoint" "worker" {
   env = {
     SENTRY_DSN  = data.sentry_key.worker.dsn["public"]
     APP_VERSION = var.release
+    # PyTorch sees the host's cores, not the worker's vCPUs, and oversubscribing them made renders
+    # three times slower.
+    OMP_NUM_THREADS = tostring(local.worker_vcpus)
   }
 
-  # CPU until the benchmark settles docs/decisions/0011-inference-hardware.md.
+  # docs/decisions/0017-cpu-inference.md
   cpu = [
-    { cpu_type_id = "cpu5c", vcpu_count = 4 },
-    { cpu_type_id = "cpu3c", vcpu_count = 4 },
+    { cpu_type_id = "cpu5c", vcpu_count = local.worker_vcpus },
+    { cpu_type_id = "cpu3c", vcpu_count = local.worker_vcpus },
   ]
 
   # Never any active workers; at most two, which bounds spend.

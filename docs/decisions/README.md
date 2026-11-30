@@ -6,21 +6,22 @@ settle an `open` one, add a new record that supersedes it and update the index h
 Format: **State** (`open`, `decided` or `superseded`), **Context**, **Decision** (when decided),
 **Options** with pros and cons.
 
-| #                                            | Decision                                                 | State   |
-| -------------------------------------------- | -------------------------------------------------------- | ------- |
-| [0001](0001-repository-visibility.md)        | Repository private during development                    | decided |
-| [0002](0002-subdomain-with-path-routing.md)  | Subdomain with path routing                              | decided |
-| [0003](0003-python-boundary.md)              | Python for training and the inference worker only        | decided |
-| [0004](0004-geoblock.md)                     | No geoblock                                              | decided |
-| [0005](0005-typescript-and-eslint-majors.md) | TypeScript 6 and ESLint 9                                | decided |
-| [0006](0006-guardrail-tools.md)              | Guardrail tools from pinned containers                   | decided |
-| [0007](0007-sample-rate.md)                  | 48 kHz synthesis                                         | decided |
-| [0008](0008-model-delivery.md)               | Models in GitHub Releases, weights baked into the worker | decided |
-| [0009](0009-training-pod.md)                 | Stock training image; lockfile PR raised on release      | decided |
-| [0010](0010-asynchronous-rendering.md)       | Asynchronous rendering                                   | decided |
-| [0011](0011-inference-hardware.md)           | Inference hardware                                       | open    |
-| [0012](0012-pitch-tracker.md)                | Pitch tracker                                            | open    |
-| [0013](0013-midi-library.md)                 | `midi-file` for reading and writing MIDI                 | decided |
-| [0014](0014-sampled-trombone.md)             | `spessasynth_core` with the FluidR3 trombone             | decided |
-| [0015](0015-curves-chart.md)                 | Recharts for the curves chart                            | decided |
-| [0016](0016-midi-upload.md)                  | MIDI uploads as base64 in JSON                           | decided |
+| #                                            | Decision                                                 | State                                       |
+| -------------------------------------------- | -------------------------------------------------------- | ------------------------------------------- |
+| [0001](0001-repository-visibility.md)        | Repository private during development                    | decided                                     |
+| [0002](0002-subdomain-with-path-routing.md)  | Subdomain with path routing                              | decided                                     |
+| [0003](0003-python-boundary.md)              | Python for training and the inference worker only        | decided                                     |
+| [0004](0004-geoblock.md)                     | No geoblock                                              | decided                                     |
+| [0005](0005-typescript-and-eslint-majors.md) | TypeScript 6 and ESLint 9                                | decided                                     |
+| [0006](0006-guardrail-tools.md)              | Guardrail tools from pinned containers                   | decided                                     |
+| [0007](0007-sample-rate.md)                  | 48 kHz synthesis                                         | decided                                     |
+| [0008](0008-model-delivery.md)               | Models in GitHub Releases, weights baked into the worker | decided                                     |
+| [0009](0009-training-pod.md)                 | Stock training image; lockfile PR raised on release      | decided                                     |
+| [0010](0010-asynchronous-rendering.md)       | Asynchronous rendering                                   | decided                                     |
+| [0011](0011-inference-hardware.md)           | Inference hardware                                       | superseded by [0017](0017-cpu-inference.md) |
+| [0012](0012-pitch-tracker.md)                | Pitch tracker                                            | open                                        |
+| [0013](0013-midi-library.md)                 | `midi-file` for reading and writing MIDI                 | decided                                     |
+| [0014](0014-sampled-trombone.md)             | `spessasynth_core` with the FluidR3 trombone             | decided                                     |
+| [0015](0015-curves-chart.md)                 | Recharts for the curves chart                            | decided                                     |
+| [0016](0016-midi-upload.md)                  | MIDI uploads as base64 in JSON                           | decided                                     |
+| [0017](0017-cpu-inference.md)                | CPU inference workers, threads matched to vCPUs          | decided                                     |

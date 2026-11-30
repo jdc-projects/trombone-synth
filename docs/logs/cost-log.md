@@ -11,5 +11,8 @@ Runpod spend, newest last. Limits: [budget](../specs/operations/budget.md).
 | 2026-11-30 | Smoke run 3, RTX 2000 Ada: deliberate failure (--dev), no pod left; estimated                       | 0.00       | 199.96          |
 | 2026-11-30 | Smoke run 4, RTX 2000 Ada, from GitHub Actions: published model-professional-3d31f3fe4ca214fc-smoke | 0.02       | 199.93          |
 | 2026-11-30 | Full training, RTX 4090: model-professional-3d31f3fe4ca214fc (30000 steps, 31 min)                  | 0.45       | 199.51          |
+| 2026-11-30 | First deploy of the inference endpoint: workers starting and the smoke render                       | 0.04       | 199.47          |
+| 2026-11-30 | CPU benchmark, 6 renders of a 60 s melody on the endpoint (decision 0017)                           | 0.00       | 199.47          |
+| 2026-11-30 | Thread benchmark, 6 renders on a temporary endpoint, deleted after (decision 0017)                  | 0.01       | 199.46          |
 
-**Total spent: $0.51**
+**Total spent: $0.56**

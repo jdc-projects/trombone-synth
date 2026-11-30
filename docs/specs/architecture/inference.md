@@ -42,14 +42,14 @@ Asynchronous `run` + `status` lets the app explain cold starts instead of holdin
 
 ## Endpoint settings
 
-| Setting                  | Value                                                                           | Why                                                                |
-| ------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Active (minimum) workers | **0, always**                                                                   | Scale to zero                                                      |
-| Maximum workers          | 2                                                                               | Bounds spend                                                       |
-| Idle timeout             | 30 s                                                                            | Covers a user trying several voices without paying for long idling |
-| Execution timeout        | 120 s                                                                           | Stops a hung request                                               |
-| FlashBoot                | On                                                                              | Shorter cold starts                                                |
-| Hardware                 | The cheapest option that renders a 60 s melody comfortably, chosen by benchmark | Cost                                                               |
+| Setting                  | Value                                                                                                              | Why                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Active (minimum) workers | **0, always**                                                                                                      | Scale to zero                                                      |
+| Maximum workers          | 2                                                                                                                  | Bounds spend                                                       |
+| Idle timeout             | 30 s                                                                                                               | Covers a user trying several voices without paying for long idling |
+| Execution timeout        | 120 s                                                                                                              | Stops a hung request                                               |
+| FlashBoot                | On                                                                                                                 | Shorter cold starts                                                |
+| Hardware                 | 4 vCPU compute-optimised CPU, PyTorch threads matched to the vCPUs ([0017](../../decisions/0017-cpu-inference.md)) | ~6 s for a 60 s melody at $0.0018 a lone render                    |
 
 Model weights are baked into the worker image, so a cold start downloads nothing extra.
 

@@ -1,5 +1,5 @@
 {
   "extends": "@trombone-synth/tsconfig/node.json",
   "compilerOptions": { "noEmit": true },
-  "include": ["src"]
+  "include": ["src", "*.ts"]
 }

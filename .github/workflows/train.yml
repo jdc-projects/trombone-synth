@@ -1,0 +1,48 @@
+name: Train
+
+# Starts a training pod and exits; the pod publishes a release, and the model release workflow
+# turns it into a pull request. See docs/specs/architecture/training.md.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Which model to train
+        type: choice
+        options: [all, professional, mine]
+        default: professional
+      smoke:
+        description: A few steps on a cheap GPU, to prove the path
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: train
+  cancel-in-progress: false
+
+jobs:
+  launch:
+    name: Launch the training pod
+    runs-on: self-hosted
+    # Long enough to build the dataset that the release tag hashes.
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the code and read existing releases
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Launch
+        env:
+          MODEL: ${{ inputs.model }}
+          SMOKE: ${{ inputs.smoke && '--smoke' || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_GITHUB_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN }}
+          RUNPOD_TRAINING_API_KEY: ${{ secrets.RUNPOD_TRAINING_API_KEY }}
+        # SMOKE is deliberately unquoted: it is one flag or nothing.
+        run: |
+          script=train
+          [[ $MODEL == all ]] || script="train:$MODEL"
+          npm run "$script" -- $SMOKE --no-wait

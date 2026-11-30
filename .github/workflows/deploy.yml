@@ -18,6 +18,8 @@ on:
         required: true
       PACKAGES_PULL_TOKEN:
         required: true
+      RUNPOD_RUNTIME_API_KEY:
+        required: true
   workflow_dispatch:
 
 permissions: {}
@@ -116,6 +118,7 @@ jobs:
           TF_VAR_ghcr_pull_token: ${{ secrets.PACKAGES_PULL_TOKEN }}
           TF_VAR_basic_auth_username: ${{ secrets.BASIC_AUTH_USERNAME }}
           TF_VAR_basic_auth_password: ${{ secrets.BASIC_AUTH_PASSWORD }}
+          TF_VAR_runpod_runtime_api_key: ${{ secrets.RUNPOD_RUNTIME_API_KEY }}
         run: |
           tofu -chdir=infra/iac init -input=false
           tofu -chdir=infra/iac apply -input=false -auto-approve -lock-timeout=10m

@@ -56,3 +56,9 @@ variable "basic_auth_password" {
     error_message = "Use a password of at least 16 characters."
   }
 }
+
+variable "runpod_runtime_api_key" {
+  type        = string
+  description = "Runpod key that invokes the endpoint and reads billing and pods."
+  sensitive   = true
+}

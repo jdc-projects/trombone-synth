@@ -13,8 +13,8 @@
 | Secret                | Used by                                                                                                | Scope                                            |
 | --------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
 | Runpod deploy key     | Deploy workflow                                                                                        | Manage endpoint and registry credential          |
-| Runpod runtime key    | api                                                                                                    | Invoke the endpoint; read billing                |
-| Runpod training key   | Training launcher, reaper, and the pod to terminate itself unless Runpod injects a narrower credential | Manage pods; read billing                        |
+| Runpod runtime key    | api                                                                                                    | Invoke the endpoint; read billing and pods       |
+| Runpod training key   | Training launcher, reaper, and the pod to terminate itself unless Runpod injects a narrower credential | Manage pods and secrets; read billing            |
 | GitHub release token  | Training pod                                                                                           | This repository only: contents                   |
 | GitHub lockfile token | Lockfile workflow                                                                                      | This repository only: contents and pull requests |
 | Image pull token      | Cluster and Runpod                                                                                     | Read packages                                    |

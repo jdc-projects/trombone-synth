@@ -10,6 +10,7 @@ locals {
       health_path   = "/"
       writable      = ["/tmp", "/repo/apps/web/.next/cache"]
       sentry_target = "javascript-nextjs"
+      secret_env    = {}
     }
     api = {
       image         = var.api_image
@@ -17,6 +18,8 @@ locals {
       health_path   = "/api/v1/health"
       writable      = ["/tmp"]
       sentry_target = "node-nestjs"
+      # Environment variable to key of the runpod secret.
+      secret_env = { RUNPOD_RUNTIME_API_KEY = "runtime-api-key" }
     }
   }
 

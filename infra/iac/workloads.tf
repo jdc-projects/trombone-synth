@@ -71,6 +71,21 @@ resource "kubernetes_deployment_v1" "app" {
             value = var.release
           }
 
+          dynamic "env" {
+            for_each = each.value.secret_env
+
+            content {
+              name = env.key
+
+              value_from {
+                secret_key_ref {
+                  name = kubernetes_secret_v1.runpod.metadata[0].name
+                  key  = env.value
+                }
+              }
+            }
+          }
+
           security_context {
             allow_privilege_escalation = false
             read_only_root_filesystem  = true

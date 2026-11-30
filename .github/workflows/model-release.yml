@@ -1,0 +1,59 @@
+name: Model release
+
+# Every published model release becomes a pull request recording it: the experiment and cost
+# logs, and for deployable runs started from GitHub Actions, models.lock.json.
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency:
+  group: model-release
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: Record the release
+    if: startsWith(github.event.release.tag_name, 'model-')
+    runs-on: self-hosted
+    timeout-minutes: 15
+    permissions:
+      contents: read # check out trunk and read the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: trunk
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Update the records
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          GITHUB_TOKEN: ${{ github.token }}
+          RUNPOD_TRAINING_API_KEY: ${{ secrets.RUNPOD_TRAINING_API_KEY }}
+        run: node --conditions=trombone-source scripts/src/model-release.ts
+      - name: Raise the pull request
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+          # A pull request opened with GITHUB_TOKEN would not run CI.
+          GH_TOKEN: ${{ secrets.LOCKFILE_GITHUB_TOKEN }}
+        run: |
+          branch="model-release/$RELEASE_TAG"
+          remote="https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git switch --create "$branch"
+          git add docs/logs models.lock.json
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --message "Record $RELEASE_TAG"
+          git push "$remote" "$branch"
+          gh pr create --base trunk --head "$branch" --title "Record $RELEASE_TAG" \
+            --body "Records [$RELEASE_TAG]($RELEASE_URL) in the logs, and in models.lock.json if it is deployable and was started from GitHub Actions."
+          # A --dev run's snapshot branch has served its purpose.
+          if [[ $RELEASE_TAG =~ -dev-([0-9a-f]{7})$ ]]; then
+            git push "$remote" --delete "train/dev-${BASH_REMATCH[1]}" || true
+          fi

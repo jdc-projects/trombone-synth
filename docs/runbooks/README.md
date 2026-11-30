@@ -7,4 +7,5 @@ validation, and is safe to repeat.
 - [GitHub setup](github-setup.md)
 - [Deployment checks](deployment.md)
 - [Runpod setup](runpod-setup.md)
+- [Training](training.md)
 - [Recording](recording.md)

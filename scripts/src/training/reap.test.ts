@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Pod, Runpod } from '../runpod.ts';
+import { deadline, overdue, reap } from './reap.ts';
+
+const NOW = Date.parse('2026-11-30T10:00:00Z');
+
+function pod(overrides: Partial<Pod> = {}): Pod {
+  return {
+    id: 'pod1',
+    name: 'trombone-synth-train-professional',
+    status: 'RUNNING',
+    cost: 0.69,
+    createdAt: new Date(NOW - 60_000).toISOString(),
+    env: { TROMBONE_DEADLINE: String(NOW / 1000 + 600) },
+    ...overrides,
+  };
+}
+
+function fake(pods: Pod[]): { runpod: Runpod; terminated: string[] } {
+  const terminated: string[] = [];
+  const runpod = {
+    pods: () => Promise.resolve(pods),
+    terminate: (id: string) => {
+      terminated.push(id);
+      return Promise.resolve();
+    },
+  } as unknown as Runpod;
+  return { runpod, terminated };
+}
+
+describe('reap', () => {
+  it('terminates project pods past their deadline, stopped ones too', async () => {
+    const late = { env: { TROMBONE_DEADLINE: String(NOW / 1000 - 600) } };
+    const { runpod, terminated } = fake([
+      pod({ id: 'late', ...late }),
+      pod({ id: 'stopped', status: 'EXITED', ...late }),
+      pod({ id: 'early' }),
+      pod({ id: 'gone', status: 'TERMINATED', ...late }),
+      pod({ id: 'other', name: 'someone-elses-pod', ...late }),
+    ]);
+
+    expect(await reap(runpod, NOW, () => undefined)).toEqual(['late', 'stopped']);
+    expect(terminated).toEqual(['late', 'stopped']);
+  });
+
+  it('gives a pod a little time to terminate itself at its deadline', () => {
+    const due = pod({ env: { TROMBONE_DEADLINE: String(NOW / 1000) } });
+
+    expect(overdue(due, NOW + 60_000)).toBe(false);
+    expect(overdue(due, NOW + 3 * 60_000)).toBe(true);
+  });
+
+  it('falls back to the longest run when a pod has no deadline', () => {
+    const bare = pod({ env: {} });
+
+    expect(deadline(bare)).toBe(Date.parse(bare.createdAt) + 4 * 3_600_000);
+  });
+
+  it('says when there was nothing to do', async () => {
+    const lines: string[] = [];
+    await reap(fake([pod()]).runpod, NOW, (line) => lines.push(line));
+
+    expect(lines).toEqual(['No overdue pods']);
+  });
+});

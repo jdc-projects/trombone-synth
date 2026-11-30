@@ -1,0 +1,34 @@
+name: Reap training pods
+
+# The backstop for pods that failed to terminate themselves: see
+# docs/specs/architecture/training.md#never-leave-a-pod-running.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: reap
+  cancel-in-progress: false
+
+jobs:
+  reap:
+    name: Terminate overdue pods
+    runs-on: self-hosted
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the code
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # Needs no dependencies, so it still runs when the registry or the lockfile is broken.
+      - env:
+          RUNPOD_TRAINING_API_KEY: ${{ secrets.RUNPOD_TRAINING_API_KEY }}
+        run: node scripts/src/reap.ts

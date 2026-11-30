@@ -19,3 +19,32 @@ groups:
           severity: warning
         annotations:
           summary: More than 5% of Trombone Synth API requests are failing.
+      # Budget thresholds: docs/specs/operations/budget.md#thresholds.
+      - alert: TromboneSynthRunpodBalanceLow
+        expr: runpod_balance_usd{namespace="${namespace}", job="${api_job}"} < 170
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The Runpod balance is below $170: {{ $value | printf "%.2f" }} USD.'
+      - alert: TromboneSynthRunpodBalanceCritical
+        expr: runpod_balance_usd{namespace="${namespace}", job="${api_job}"} < 150
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'The Runpod balance is below $150, so training refuses to start: {{ $value | printf "%.2f" }} USD.'
+      - alert: TromboneSynthRunpodBalanceUnknown
+        expr: absent(runpod_balance_usd{namespace="${namespace}", job="${api_job}"})
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: The API cannot read the Runpod balance, so spend is not being watched.
+      - alert: TromboneSynthTrainingPodOverrunning
+        expr: runpod_training_pods_overdue{namespace="${namespace}", job="${api_job}"} > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: A training pod has outlived its deadline and is still billing; the reaper has not removed it.

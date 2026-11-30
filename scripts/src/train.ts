@@ -79,6 +79,7 @@ const releases = github(repository, process.env.GITHUB_TOKEN ?? releaseToken);
 const launcher: Launcher = {
   runpod: runpod(required('RUNPOD_TRAINING_API_KEY')),
   github: releases,
+  releaseGitHub: github(repository, releaseToken),
   git: workingTree,
   tag: (model, smoke) => {
     const args = ['run', '--locked', 'python', '-m', 'trombone_model.training', model, '--tag'];

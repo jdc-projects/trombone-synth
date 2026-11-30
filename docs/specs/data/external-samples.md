@@ -20,7 +20,7 @@ Measured by the pipeline (`data/professional/dataset.json` reports it on every b
 
 | Source       | Files used                                                                                     | Recorded | After trimming |
 | ------------ | ---------------------------------------------------------------------------------------------- | -------- | -------------- |
-| Iowa         | 12 mono AIFFs, E2–C5 at three dynamics; 99 notes once split                                    | 7.3 min  | 4.2 min        |
+| Iowa         | 12 mono AIFFs, E2–C5 at three dynamics; 99 notes once split                                    | 7.3 min  | 4.4 min        |
 | Philharmonia | 831 mono MP3s from `Brass.zip`: notes of four lengths, long notes, phrases in 11 articulations | 25.2 min | 22.2 min       |
 
 Together about 26 min, well over the target, so nothing more is needed.
@@ -30,5 +30,7 @@ Together about 26 min, well over the target, so nothing more is needed.
   the older page are broken, but its archive has every dynamic.
 - **Philharmonia:** some file names are an octave above the note recorded (most forte and
   fortissimo notes), so octaves come from the audio, not the name; the low ones are pedal notes.
-  Every file is used. Level differs widely between files rather than following the dynamic
-  marking, so loudness from this source says less about dynamics than Iowa's.
+  Every file is used. Levels barely follow the dynamic markings (median pianissimo about 5 dB
+  below fortissimo, against about 26 dB for Iowa), so this source says little about dynamics.
+- **Slurs:** most changes in the legato phrases dip like tongued ones (legato tonguing), so the
+  slurred shape rests on few examples (6). The open-voice recordings should include true slurs.

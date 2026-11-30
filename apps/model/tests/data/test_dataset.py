@@ -1,6 +1,7 @@
 import io
 import json
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -8,15 +9,19 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from tests.data.synth import hz, silence, tone
+from tests.data.synth import hz, melody, silence, tone
+from trombone_model.data import statistics
 from trombone_model.data.audio import load
-from trombone_model.data.dataset import build
+from trombone_model.data.dataset import REPOSITORY, build
 from trombone_model.data.download import sha256
 from trombone_model.data.features import SAMPLE_RATE, frame_count
 from trombone_model.data.sources import Source, Take
 from trombone_model.data.splits import assign
+from trombone_model.data.statistics import StatisticsError
 
-RUN = (57, 58, 59)
+RUN = tuple(range(57, 70))
+SLURRED = melody([(57, 0.4), (60, 0.4), (62, 0.4)])
+TONGUED = melody([(57, 0.4), (None, 0.08), (60, 0.4), (None, 0.08), (62, 0.4)])
 
 
 def wav(audio: np.ndarray) -> bytes:
@@ -32,72 +37,93 @@ def separate(notes: tuple[int, ...], level: float) -> np.ndarray:
     return np.concatenate(parts)
 
 
-def source(downloads: Path, name: str, members: dict[str, np.ndarray], take: Take) -> Source:
+def source(
+    downloads: Path, name: str, members: dict[str, np.ndarray], describe: Callable[[str], Take]
+) -> Source:
     """A source whose archive is already downloaded intact, so nothing is fetched."""
     path = downloads / f"{name}.zip"
     with zipfile.ZipFile(path, "w") as bundle:
         for member, audio in members.items():
-            bundle.writestr(member, wav(audio))
-    url = f"https://example.org/{name}.zip"
-    return Source(name, url, sha256(path), "*.wav", lambda _: take)
+            bundle.writestr(member, wav(np.concatenate([silence(0.3), audio, silence(0.3)])))
+    return Source(name, f"https://example.org/{name}.zip", sha256(path), "*.wav", describe)
 
 
-@pytest.fixture
-def sources(tmp_path: Path) -> tuple[Source, ...]:
-    archives = tmp_path / "data" / "downloads"
-    archives.mkdir(parents=True)
+def make_sources(data: Path) -> tuple[Source, ...]:
+    downloads = data / "downloads"
+    downloads.mkdir(parents=True)
     runs = {f"run-{level}.wav": separate(RUN, level) for level in (0.1, 0.3, 0.6)}
     runs["recordings/test/never.wav"] = separate(RUN, 0.3)
     singles = {f"single-{index}.wav": separate((60,), 0.2 * index) for index in (1, 2, 3)}
+    phrases = {f"legato-{index}.wav": SLURRED for index in (1, 2)}
+    phrases |= {f"staccato-{index}.wav": TONGUED for index in (1, 2)}
     return (
-        source(archives, "runs", runs, Take(RUN, split=True, articulation="normal")),
-        source(archives, "singles", singles, Take((60,), split=False, articulation="normal")),
+        source(downloads, "runs", runs, lambda _: Take(RUN, split=True, articulation="normal")),
+        source(downloads, "singles", singles, lambda _: Take((60,), False, "normal")),
+        source(downloads, "phrases", phrases, lambda member: Take((), False, member.split("-")[0])),
     )
+
+
+@pytest.fixture(scope="module")
+def built(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> tuple[Path, tuple[Source, ...], dict[str, Any]]:
+    data = tmp_path_factory.mktemp("data")
+    sources = make_sources(data)
+    return data, sources, build("tiny", sources, data)
 
 
 def contents(folder: Path) -> dict[str, bytes]:
     return {str(path.relative_to(folder)): path.read_bytes() for path in folder.rglob("*.*")}
 
 
-def test_builds_the_same_dataset_every_time(tmp_path: Path, sources: tuple[Source, ...]) -> None:
-    first = build("tiny", sources, tmp_path / "data")
-    written = contents(tmp_path / "data" / "tiny")
-    second = build("tiny", sources, tmp_path / "data")
-    assert second == first
-    assert contents(tmp_path / "data" / "tiny") == written
+def test_builds_the_same_dataset_every_time(
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
+) -> None:
+    data, sources, first = built
+    written = contents(data / "tiny")
+    assert build("tiny", sources, data) == first
+    assert contents(data / "tiny") == written
 
 
 def test_reports_how_much_audio_each_source_gives(
-    tmp_path: Path, sources: tuple[Source, ...]
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
 ) -> None:
-    summary = build("tiny", sources, tmp_path / "data")
-    runs, singles = summary["sources"]["runs"], summary["sources"]["singles"]
+    runs, singles = built[2]["sources"]["runs"], built[2]["sources"]["singles"]
     # The test recording is neither used nor counted.
-    assert (runs["files"], runs["takes"], singles["files"], singles["takes"]) == (3, 9, 3, 3)
-    assert runs["recordedSeconds"] == pytest.approx(3 * 3.4, abs=0.1)
-    assert runs["preparedSeconds"] == pytest.approx(9 * 0.7, abs=0.3)
+    assert (runs["files"], runs["takes"], singles["files"], singles["takes"]) == (3, 39, 3, 3)
+    assert runs["recordedSeconds"] == pytest.approx(3 * (1 + 13 * 1.0), abs=0.1)
+    # Each 0.6 s note keeps 50 ms either side, and a level frame or two more.
+    assert 39 * 0.7 <= runs["preparedSeconds"] <= 39 * 0.76
     assert singles["preparedSeconds"] == pytest.approx(3 * 0.7, abs=0.3)
 
 
-def test_never_uses_the_test_recordings(tmp_path: Path, sources: tuple[Source, ...]) -> None:
-    summary = build("tiny", sources, tmp_path / "data")
+def test_never_uses_the_test_recordings(
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
+) -> None:
+    data, _, summary = built
     assert not [file for file in summary["files"] if "never" in file["member"]]
-    assert not list((tmp_path / "data" / "tiny").rglob("*never*"))
+    assert not list((data / "tiny").rglob("*never*"))
 
 
-def test_puts_each_file_in_one_split(tmp_path: Path, sources: tuple[Source, ...]) -> None:
-    summary = build("tiny", sources, tmp_path / "data")
-    ids = [file["id"] for file in summary["files"]]
-    assert len(ids) == len(set(ids)) == 12
-    assert all(file["split"] == assign(file["id"]) for file in summary["files"])
-    assert sum(summary["splits"].values()) == 12
+def test_keeps_every_note_of_a_recording_in_one_split(
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
+) -> None:
+    files = built[2]["files"]
+    ids = [file["id"] for file in files]
+    assert len(ids) == len(set(ids)) == 46
+    by_recording: dict[str, set[str]] = {}
+    for file in files:
+        by_recording.setdefault(f"{file['source']}/{file['member']}", set()).add(file["split"])
+    assert all(len(found) == 1 for found in by_recording.values())
+    assert all(found == {assign(recording)} for recording, found in by_recording.items())
+    assert sum(built[2]["splits"].values()) == 46
 
 
 def test_writes_audio_and_aligned_features_for_every_file(
-    tmp_path: Path, sources: tuple[Source, ...]
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
 ) -> None:
-    out = tmp_path / "data" / "tiny"
-    summary = build("tiny", sources, tmp_path / "data")
+    data, _, summary = built
+    out = data / "tiny"
     saved: dict[str, Any] = json.loads((out / "dataset.json").read_text())
     assert saved == summary
     for file in summary["files"]:
@@ -105,22 +131,59 @@ def test_writes_audio_and_aligned_features_for_every_file(
         features = np.load(out / "features" / f"{file['id']}.npy")
         assert len(features) == frame_count(len(audio))
         assert file["seconds"] == pytest.approx(len(audio) / SAMPLE_RATE, abs=1e-3)
-    statistics = summary["statistics"]
-    assert (statistics["lowestNote"], statistics["highestNote"]) == (57, 60)
-    assert statistics["examples"]["notes"] == 12
 
 
-def test_names_each_note_cut_from_a_file(tmp_path: Path, sources: tuple[Source, ...]) -> None:
-    summary = build("tiny", sources, tmp_path / "data")
-    cut = [file for file in summary["files"] if file["member"] == "run-0.3.wav"]
+def test_measures_the_voice_from_its_audio(
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
+) -> None:
+    statistics = built[2]["statistics"]
+    assert (statistics["lowestNote"], statistics["highestNote"]) == (57, 69)
+    examples = statistics["examples"]
+    assert (examples["notes"], examples["slurred"], examples["tongued"]) == (42, 4, 4)
+
+
+def test_names_each_note_cut_from_a_file(
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
+) -> None:
+    cut = [file for file in built[2]["files"] if file["member"] == "run-0.3.wav"]
     assert [(file["id"], file["note"]) for file in cut] == [
         (f"runs/run-0.3-{midi}", midi) for midi in RUN
     ]
 
 
-def test_replaces_an_earlier_build(tmp_path: Path, sources: tuple[Source, ...]) -> None:
+def test_replaces_an_earlier_build(tmp_path: Path) -> None:
+    sources = make_sources(tmp_path / "data")
     stale = tmp_path / "data" / "tiny" / "audio" / "gone" / "old.flac"
     stale.parent.mkdir(parents=True)
     stale.write_bytes(b"old")
     build("tiny", sources, tmp_path / "data")
     assert not stale.exists()
+
+
+def test_refuses_data_where_git_would_see_it(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="may only go under"):
+        build("tiny", make_sources(tmp_path / "data"), REPOSITORY / "apps")
+
+
+def test_refuses_two_files_stored_under_one_name(tmp_path: Path) -> None:
+    downloads = tmp_path / "data" / "downloads"
+    downloads.mkdir(parents=True)
+    clash = {"a b.wav": separate((60,), 0.3), "a-b.wav": separate((60,), 0.3)}
+    twice = source(downloads, "clash", clash, lambda _: Take((60,), False, "normal"))
+    with pytest.raises(ValueError, match="same name"):
+        build("tiny", (twice,), tmp_path / "data")
+
+
+def test_refuses_statistics_that_break_the_contract(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
+) -> None:
+    broken = {**built[2]["statistics"], "silenceDb": -500}
+
+    def measure(items: list[statistics.Item]) -> dict[str, Any]:
+        return broken
+
+    monkeypatch.setattr(statistics, "measure", measure)
+    with pytest.raises(StatisticsError, match="contract"):
+        build("tiny", make_sources(tmp_path / "data"), tmp_path / "data")

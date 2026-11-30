@@ -18,7 +18,8 @@ export async function renderContracts(): Promise<Record<string, string>> {
     // The Python worker validates against this, so the contract has one source.
     'inference-request.schema.json': `${JSON.stringify(z.toJSONSchema(inferenceRequestSchema), null, 2)}\n`,
     'openapi.d.ts': astToString(await openapiTS(openapi)),
-    // The data pipeline checks the voice statistics it measures against this.
+    // The data pipeline checks the voice statistics it measures against this. Refinements are
+    // lost in JSON Schema, so it also checks those itself.
     'voice-manifest.schema.json': `${JSON.stringify(z.toJSONSchema(voiceManifestSchema), null, 2)}\n`,
   };
 }

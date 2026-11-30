@@ -25,23 +25,26 @@ evidence.
 From the training audio, each voice also yields its pitch range, loudness range, attack and release
 shapes and note-transition shapes for the [manifest](model-artefacts.md).
 
-| Statistic       | Measured from                                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Range           | Named single notes, at the octave their audio is in: the widest run of neighbouring notes each heard at least 3 times (no pedal gap) |
-| Loudness range  | Quietest and loudest note level (median over voiced frames) of the notes in the range                                                |
-| Silence         | Median over files of each file's quietest 1 %                                                                                        |
-| Attack, release | Notes in the range, between 5 % and 95 % of the way from silence to their level                                                      |
-| Transitions     | Changes of note in phrases (not glissandi): tongued if loudness dips 6 dB below both notes, slurred otherwise                        |
+| Statistic       | Measured from                                                                                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Range           | Plainly played named notes, on their name or an octave below it (the audio decides): the widest run of neighbouring notes each heard at least 3 times (no pedal gap) |
+| Loudness range  | Quietest and loudest note level (median over voiced frames) of the notes in the range                                                                                |
+| Silence         | Median over files of each file's quietest 1 %                                                                                                                        |
+| Attack, release | Notes in the range, between 5 % and 95 % of the way from silence to their level                                                                                      |
+| Transitions     | Changes of note in phrases (not glissandi): tongued if loudness dips 6 dB below both notes, slurred otherwise                                                        |
 
-A shape is the median duration and the median progress at 21 even moments; one seen fewer than 3
-times is null. The tongued gap is the 10th percentile of dips, the shortest gaps players leave.
+A shape is the median duration and the median progress at 21 even moments. The tongued gap runs
+from where the earlier note starts to fall to where the sound returns, as the conversion uses it;
+the 10th percentile is taken, the shortest gaps players leave. A build fails rather than write
+statistics the manifest contract would refuse: a shape seen fewer than 3 times, a range under an
+octave or an empty loudness range.
 
 ## Splits
 
 - Split **by file**, never by random slices: no recording appears in both training and validation.
-  Each note cut from a multi-note file is a separate take, so counts as a file.
-- The split is deterministic and recorded with the run: a file validates when the SHA-256 of its id
-  falls in the lowest tenth, so adding a file moves no other.
+  The notes cut from a multi-note file go together.
+- The split is deterministic and recorded with the run: a recording validates when the SHA-256 of
+  its source and name falls in the lowest tenth, so adding one moves no other.
 - `recordings/test/` is excluded from training and validation.
 - A data hash over the input files and their split identifies the dataset: SHA-256 over each
   file's id, the SHA-256 of its source file and its split.

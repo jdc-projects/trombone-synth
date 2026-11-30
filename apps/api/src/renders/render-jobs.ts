@@ -122,12 +122,16 @@ export class RenderJobs {
     return this.view(job);
   }
 
-  /** The job's progress, asking Runpod when it is still under way; undefined if unknown. */
+  /**
+   * The job's progress, asking Runpod when it is still under way; undefined if unknown. While
+   * one request is asking, others answer at once with what is known, rather than all waiting on
+   * it: the SDK's local server renders inside that answer.
+   */
   async status(id: string): Promise<RenderJob | undefined> {
     const job = this.jobs.get(id);
     if (!job) return undefined;
-    if (!finished(job)) {
-      job.polling ??= this.poll(job).finally(() => {
+    if (!finished(job) && !job.polling) {
+      job.polling = this.poll(job).finally(() => {
         job.polling = undefined;
       });
       await job.polling;

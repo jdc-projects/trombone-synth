@@ -1,5 +1,5 @@
 import type { InferenceRequest } from '@trombone-synth/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { Endpoint, EndpointHealth, EndpointJob } from './endpoint.client.ts';
 import { LIMITS, RenderJobs, type RenderEvents } from './render-jobs.ts';
@@ -55,6 +55,34 @@ function setup(
     events,
     advance: (ms: number) => {
       now += ms;
+    },
+  };
+}
+
+/** Jobs on an endpoint whose status answer waits until `answer` is called. */
+function waitingOnRunpod() {
+  let answer: (job: EndpointJob) => void = () => undefined;
+  const endpoint: Endpoint = {
+    run: () => Promise.resolve('job-1'),
+    status: () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    health: () => Promise.resolve({ workers: { idle: 1 } }),
+    cancel: () => Promise.resolve(),
+  };
+  const ignore = () => undefined;
+  const events = {
+    started: ignore,
+    cached: ignore,
+    coldStart: ignore,
+    finished: ignore,
+    refused: ignore,
+  };
+  return {
+    jobs: new RenderJobs(endpoint, events),
+    answer: () => {
+      answer({ status: 'COMPLETED', output: { audioFlacBase64: flac } });
     },
   };
 }
@@ -116,30 +144,28 @@ describe('RenderJobs', () => {
   });
 
   it('answers others at once while one request waits on Runpod', async () => {
-    let answer: (job: EndpointJob) => void = () => undefined;
-    const endpoint: Endpoint = {
-      run: () => Promise.resolve('job-1'),
-      status: () =>
-        new Promise((resolve) => {
-          answer = resolve;
-        }),
-      health: () => Promise.resolve({ workers: { idle: 1 } }),
-      cancel: () => Promise.resolve(),
-    };
-    const ignore = () => undefined;
-    const events = {
-      started: ignore,
-      cached: ignore,
-      coldStart: ignore,
-      finished: ignore,
-      refused: ignore,
-    };
-    const jobs = new RenderJobs(endpoint, events);
+    const { jobs, answer } = waitingOnRunpod();
     const job = await jobs.start(input(), 'v1', 'client');
     const asking = jobs.status(job.id);
     expect((await jobs.status(job.id))?.status).toBe('queued');
-    answer({ status: 'COMPLETED', output: { audioFlacBase64: flac } });
+    answer();
     expect((await asking)?.status).toBe('completed');
+  });
+
+  it('stops waiting on a slow answer, which a later request then sees', async () => {
+    vi.useFakeTimers();
+    try {
+      const { jobs, answer } = waitingOnRunpod();
+      const job = await jobs.start(input(), 'v1', 'client');
+      const asking = jobs.status(job.id);
+      await vi.advanceTimersByTimeAsync(LIMITS.answerMs);
+      expect((await asking)?.status).toBe('queued');
+      answer();
+      await vi.advanceTimersByTimeAsync(0);
+      expect((await jobs.status(job.id))?.status).toBe('completed');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('asks Runpod at most once a second', async () => {

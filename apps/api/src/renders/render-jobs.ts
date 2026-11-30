@@ -21,6 +21,8 @@ export const LIMITS = {
   cacheBytes: 64 * 1024 * 1024,
   /** Runpod is asked about one job at most this often. */
   pollMs: 1000,
+  /** The longest a status request waits on Runpod before answering with what is known. */
+  answerMs: 2000,
 };
 
 export type Refusal = 'rate' | 'daily';
@@ -123,18 +125,25 @@ export class RenderJobs {
   }
 
   /**
-   * The job's progress, asking Runpod when it is still under way; undefined if unknown. While
-   * one request is asking, others answer at once with what is known, rather than all waiting on
-   * it: the SDK's local server renders inside that answer.
+   * The job's progress, asking Runpod when it is still under way; undefined if unknown. Only the
+   * request that asks waits for the answer, and not for long: others answer at once with what is
+   * known, and a slow answer (the SDK's local server renders inside it) lands on a later request.
    */
   async status(id: string): Promise<RenderJob | undefined> {
     const job = this.jobs.get(id);
     if (!job) return undefined;
     if (!finished(job) && !job.polling) {
-      job.polling = this.poll(job).finally(() => {
+      const polling = this.poll(job).finally(() => {
         job.polling = undefined;
       });
-      await job.polling;
+      job.polling = polling;
+      let timer: NodeJS.Timeout | undefined;
+      const enough = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, LIMITS.answerMs);
+      });
+      await Promise.race([polling, enough]).finally(() => {
+        clearTimeout(timer);
+      });
     }
     return this.view(job);
   }

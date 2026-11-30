@@ -9,7 +9,9 @@ dependencies = [
   "librosa>=1,<2",
   "numpy>=2,<3",
   "runpod>=2,<3",
+  "safetensors>=0.8,<0.9",
   "soundfile>=0.14,<0.15",
+  "auraloss>=0.4,<0.5",
 ]
 
 [dependency-groups]
@@ -19,6 +21,29 @@ dev = [
   "pytest-cov>=7,<8",
   "ruff>=0.17,<0.18",
 ]
+# PyTorch's CPU build for development and CI; the training pod swaps in the CUDA build.
+cpu = ["torch>=2,<3"]
+cuda = ["torch>=2,<3"]
+
+[tool.uv]
+default-groups = ["dev", "cpu"]
+conflicts = [[{ group = "cpu" }, { group = "cuda" }]]
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cpu", group = "cpu" },
+  { index = "pytorch-cuda", group = "cuda" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cuda"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]

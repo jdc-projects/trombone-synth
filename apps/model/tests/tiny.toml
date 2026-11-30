@@ -1,0 +1,35 @@
+# Small enough for CPU tests; the same shape as the real configs.
+model = "professional"
+dataset = "tiny"
+voices = ["professional"]
+seed = 0
+
+[synth]
+harmonics = 16
+noise_bands = 17
+room_seconds = 0.01
+
+[network]
+hidden = 32
+layers = 1
+recurrent = 32
+voice_embedding = 4
+
+[loss]
+fft_sizes = [1024, 256, 64]
+log_magnitude = 1.0
+linear_magnitude = 1.0
+
+[training]
+steps = 4
+batch = 2
+excerpt_seconds = 0.2
+learning_rate = 3e-3
+final_learning_rate = 1e-3
+gradient_clip = 3.0
+checkpoint_every = 1
+validate_every = 2
+log_every = 1
+
+[smoke]
+steps = 2

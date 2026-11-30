@@ -29,5 +29,14 @@ flowchart LR
 | A (`mine`)         | Open, Cup, Harmon (conditioned on voice) | [Recordings](../data/recordings.md)             |
 
 Both share code and configuration apart from voice conditioning and data. Settings live in
-versioned config files under `apps/model`. Use maintained libraries for losses and audio I/O
-where they exist.
+versioned config files, `apps/model/configs/<model>.toml`, whose `[smoke]` table shortens the run
+for `--smoke`. Use maintained libraries for losses and audio I/O where they exist: the loss is
+auraloss's, weights are safetensors.
+
+| Part     | Detail                                                                                                                           |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Decoder  | An MLP each for pitch (as a MIDI note) and loudness, a GRU, then an MLP to an overall amplitude, harmonic shares and noise bands |
+| Harmonic | Controls interpolated between frame centres; phase summed in double precision so a 60 s melody stays clean                       |
+| Noise    | White noise through one linear-phase filter per frame, overlap-added                                                             |
+| Training | Random excerpts of training files, validation over every validation file; checkpoints so a run resumes, and a stop time          |
+| Metrics  | Losses, and resynthesis of the validation files: median pitch error in cents and loudness error in dB                            |

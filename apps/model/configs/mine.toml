@@ -1,0 +1,41 @@
+# Model A: my open, cup and Harmon voices, conditioned on the voice. The same settings as the
+# professional model apart from the voices and the data.
+model = "mine"
+dataset = "mine"
+voices = ["open", "cup", "harmon"]
+seed = 0
+
+[synth]
+harmonics = 150
+noise_bands = 65
+room_seconds = 0.5
+
+[network]
+hidden = 512
+layers = 3
+recurrent = 512
+voice_embedding = 16
+
+[loss]
+fft_sizes = [4096, 2048, 1024, 512, 256, 128]
+log_magnitude = 1.0
+linear_magnitude = 1.0
+
+[training]
+steps = 30000
+batch = 16
+excerpt_seconds = 1.0
+learning_rate = 1e-3
+final_learning_rate = 1e-4
+gradient_clip = 3.0
+checkpoint_every = 500
+validate_every = 1000
+log_every = 100
+
+[smoke]
+steps = 4
+batch = 2
+excerpt_seconds = 0.5
+checkpoint_every = 2
+validate_every = 4
+log_every = 1

@@ -8,7 +8,9 @@ resource "runpod_registry" "ghcr" {
 }
 
 resource "runpod_serverless_endpoint" "worker" {
-  name          = "${local.name}-worker"
+  # Runpod names each endpoint's hidden template after it, and the CPU endpoint's outlived it, so
+  # the GPU endpoint takes a name of its own. Replacing the endpoint again needs a new name too.
+  name          = "${local.name}-gpu-worker"
   endpoint_type = "QUEUE"
 
   # Set on the endpoint itself: Runpod applies a template once and keeps no link to it, so a new

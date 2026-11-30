@@ -26,3 +26,7 @@ provider "sentry" {
   token    = data.terraform_remote_state.sentry.outputs.sentry_auth_token
   base_url = "https://${data.terraform_remote_state.sentry.outputs.sentry_domain}/api/"
 }
+
+provider "runpod" {
+  api_key = var.runpod_deploy_api_key
+}

@@ -62,3 +62,19 @@ variable "runpod_runtime_api_key" {
   description = "Runpod key that invokes the endpoint and reads billing and pods."
   sensitive   = true
 }
+
+variable "runpod_deploy_api_key" {
+  type        = string
+  description = "Runpod key that manages the endpoint, its template and registry credential."
+  sensitive   = true
+}
+
+variable "worker_image" {
+  type        = string
+  description = "Inference worker image, by digest, with the deployed models baked in."
+
+  validation {
+    condition     = strcontains(var.worker_image, "@sha256:")
+    error_message = "Deploy images by digest."
+  }
+}

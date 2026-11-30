@@ -9,7 +9,9 @@
     "typecheck": "uv run --locked pyright",
     "test:python": "uv run --locked pytest",
     "data:professional": "uv run --locked python -m trombone_model.data professional",
-    "fit": "uv run --locked python -m trombone_model.training"
+    "fit": "uv run --locked python -m trombone_model.training",
+    "dev": "uv run --locked python -m trombone_model.serving.local",
+    "start": "uv run --locked python -m trombone_model.serving.local"
   },
   "dependencies": {
     "@trombone-synth/contracts": "*"

@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { smoke, smokeUntilPassing } from './smoke.ts';
+import { smoke, smokeRender, smokeUntilPassing } from './smoke.ts';
 
 const credentials = { username: 'reviewer', password: 'secret' };
 const expected = `Basic ${Buffer.from('reviewer:secret').toString('base64')}`;
@@ -71,5 +71,95 @@ describe('smoke', () => {
     expect(await smokeUntilPassing({ baseUrl, ...credentials }, 3, 1)).toEqual([
       '/ without credentials: expected 401, got 200',
     ]);
+  });
+});
+
+describe('smokeRender', () => {
+  const target = { baseUrl: 'https://app.invalid', ...credentials };
+  function api(
+    options: {
+      modelVersion?: string | null;
+      statuses?: string[];
+      audio?: string;
+      rendered?: string;
+    } = {},
+  ) {
+    const statuses = [...(options.statuses ?? ['running', 'completed'])];
+    const asked: string[] = [];
+    const answer = (body: unknown, status = 200, bytes = new ArrayBuffer(0)) =>
+      Promise.resolve({
+        status,
+        json: () => Promise.resolve(body),
+        arrayBuffer: () => Promise.resolve(bytes),
+      });
+    const routes: Record<string, () => ReturnType<typeof answer>> = {
+      '/api/v1/voices': () =>
+        answer({
+          voices: [
+            {
+              id: 'professional',
+              modelVersion: 'modelVersion' in options ? options.modelVersion : 'v1',
+            },
+          ],
+        }),
+      '/api/v1/melodies': () =>
+        answer({
+          melodies: [
+            { id: 'long', durationSeconds: 30 },
+            { id: 'short', durationSeconds: 4 },
+          ],
+        }),
+      '/api/v1/renders': () => answer({ job: { id: 'j1' } }, 202),
+      '/api/v1/renders/j1/audio': () =>
+        answer({}, 200, new TextEncoder().encode(options.audio ?? 'fLaC...').buffer),
+      '/api/v1/renders/j1': () =>
+        answer({
+          status: statuses.length > 1 ? statuses.shift() : statuses[0],
+          error: 'worker crashed',
+          modelVersion: options.rendered ?? 'v1',
+        }),
+    };
+    const fetcher = (url: URL, init?: RequestInit) => {
+      asked.push(`${init?.method ?? 'GET'} ${url.pathname}`);
+      return (routes[url.pathname] ?? (() => answer({}, 404)))();
+    };
+    return { fetcher, asked };
+  }
+
+  it('renders the shortest melody and fetches its FLAC', async () => {
+    const { fetcher, asked } = api();
+
+    expect(await smokeRender(target, { fetcher, pollMs: 0 })).toEqual([]);
+    expect(asked).toContain('POST /api/v1/renders');
+    expect(asked.at(-1)).toBe('GET /api/v1/renders/j1/audio');
+  });
+
+  it('is skipped while the professional voice has no model', async () => {
+    const { fetcher, asked } = api({ modelVersion: null });
+
+    expect(await smokeRender(target, { fetcher })).toEqual([]);
+    expect(asked).toEqual(['GET /api/v1/voices']);
+  });
+
+  it('reports a failed render, audio that is not FLAC, and one that never ends', async () => {
+    expect(
+      await smokeRender(target, { fetcher: api({ statuses: ['failed'] }).fetcher, pollMs: 0 }),
+    ).toEqual(['render: failed: worker crashed']);
+    expect(
+      await smokeRender(target, { fetcher: api({ audio: 'RIFF' }).fetcher, pollMs: 0 }),
+    ).toEqual(['render: the audio is not FLAC']);
+    expect(
+      await smokeRender(target, {
+        fetcher: api({ statuses: ['queued'] }).fetcher,
+        pollMs: 0,
+        attempts: 3,
+      }),
+    ).toEqual(['render: not finished in six minutes']);
+  });
+
+  it('fails when the worker rendered with another model than the API reports', async () => {
+    expect(
+      await smokeRender(target, { fetcher: api({ rendered: 'v0' }).fetcher, pollMs: 0 }),
+    ).toEqual(['render: made by v0, not v1']);
   });
 });

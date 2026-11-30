@@ -5,16 +5,42 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
-const healthUrls = new Map([
-  ['api', 'http://127.0.0.1:3001/api/v1/health'],
-  ['web', 'http://127.0.0.1:3000/'],
+interface Start {
+  /** Run inside the container; succeeds once the app answers. */
+  probe: string[];
+  /** In place of the image's own command. */
+  command?: string[];
+}
+
+const node = (url: string) => [
+  'node',
+  '-e',
+  `fetch('${url}').then((r) => process.exit(r.ok ? 0 : 1))`,
+];
+const python = '/repo/apps/model/.venv/bin/python';
+const starts = new Map<string, Start>([
+  ['api', { probe: node('http://127.0.0.1:3001/api/v1/health') }],
+  ['web', { probe: node('http://127.0.0.1:3000/') }],
+  // The worker answers Runpod's queue, not HTTP, so it is started on the SDK's local server with
+  // its baked-in models instead, which proves the same imports and model loading.
+  [
+    'model',
+    {
+      command: [python, '-m', 'trombone_model.serving.local'],
+      probe: [
+        python,
+        '-c',
+        "import httpx; httpx.get('http://127.0.0.1:3002/docs', follow_redirects=True).raise_for_status()",
+      ],
+    },
+  ],
 ]);
 
-/** The app is named by the last part of the image repository. */
-export function healthUrl(tag: string): string {
-  const url = healthUrls.get(path.basename(tag.split(':')[0] ?? ''));
-  if (!url) throw new Error(`No health URL for ${tag}`);
-  return url;
+/** How to start and probe an app's image; the app is the last part of the image repository. */
+export function startFor(tag: string): Start {
+  const start = starts.get(path.basename(tag.split(':')[0] ?? ''));
+  if (!start) throw new Error(`No health check for ${tag}`);
+  return start;
 }
 
 export async function waitUntil(
@@ -31,7 +57,7 @@ export async function waitUntil(
 
 const docker = (...args: string[]) => spawnSync('docker', args, { encoding: 'utf8' });
 
-function startLockedDown(tag: string): string {
+function startLockedDown(tag: string, command: string[] = []): string {
   const { stdout, stderr } = docker(
     'run',
     '--detach',
@@ -44,16 +70,17 @@ function startLockedDown(tag: string): string {
     '--tmpfs=/tmp',
     '--tmpfs=/repo/apps/web/.next/cache',
     tag,
+    ...command,
   );
   if (!stdout.trim()) throw new Error(`Could not start ${tag}: ${stderr}`);
   return stdout.trim();
 }
 
 export async function startImage(tag: string): Promise<void> {
-  const probe = `fetch('${healthUrl(tag)}').then((r) => process.exit(r.ok ? 0 : 1))`;
-  const container = startLockedDown(tag);
+  const { probe, command } = startFor(tag);
+  const container = startLockedDown(tag, command);
   try {
-    const answers = () => docker('exec', container, 'node', '-e', probe).status === 0;
+    const answers = () => docker('exec', container, ...probe).status === 0;
     if (!(await waitUntil(answers, 60, 1000))) {
       const { stdout, stderr } = docker('logs', container);
       throw new Error(`${tag} never became healthy:\n${stdout}${stderr}`);

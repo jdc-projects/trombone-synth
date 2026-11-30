@@ -63,6 +63,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/renders/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['RendersController_status_v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/renders/{id}/audio': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['RendersController_audio_v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/voices': {
     parameters: {
       query?: never;
@@ -201,7 +233,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description The curves for the model */
+      /** @description The curves; the voice has no deployed model */
       200: {
         headers: {
           [name: string]: unknown;
@@ -216,6 +248,40 @@ export interface operations {
             };
             notesMoved: number;
             notesClamped: number;
+            job: {
+              id: string;
+              /** @enum {string} */
+              status: 'queued' | 'starting' | 'running' | 'completed' | 'failed';
+              elapsedSeconds: number;
+              error?: string;
+              modelVersion?: string;
+            } | null;
+          };
+        };
+      };
+      /** @description The curves, and the model’s render started */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            curves: {
+              /** @enum {number} */
+              frameRate: 250;
+              f0Hz: number[];
+              loudnessDb: number[];
+            };
+            notesMoved: number;
+            notesClamped: number;
+            job: {
+              id: string;
+              /** @enum {string} */
+              status: 'queued' | 'starting' | 'running' | 'completed' | 'failed';
+              elapsedSeconds: number;
+              error?: string;
+              modelVersion?: string;
+            } | null;
           };
         };
       };
@@ -258,6 +324,107 @@ export interface operations {
           };
         };
       };
+      /** @description Too many renders from this client */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description Rendering paused: the daily allowance is used up */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+    };
+  };
+  RendersController_status_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The render’s progress */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            id: string;
+            /** @enum {string} */
+            status: 'queued' | 'starting' | 'running' | 'completed' | 'failed';
+            elapsedSeconds: number;
+            error?: string;
+            modelVersion?: string;
+          };
+        };
+      };
+      /** @description No such render */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+    };
+  };
+  RendersController_audio_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The rendered audio, 48 kHz FLAC */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No audio for this render yet */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'audio/flac': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
     };
   };
   VoicesController_list_v1: {
@@ -281,6 +448,7 @@ export interface operations {
               name: string;
               /** @enum {string} */
               model: 'professional' | 'mine';
+              modelVersion: string | null;
             }[];
           };
         };

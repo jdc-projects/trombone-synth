@@ -202,9 +202,9 @@
         "type": "prometheus",
         "uid": "${prometheus}"
       },
-      "id": 8,
+      "id": 10,
       "type": "timeseries",
-      "title": "Runpod balance (USD)",
+      "title": "Renders by outcome",
       "gridPos": {
         "x": 0,
         "y": 24,
@@ -213,36 +213,14 @@
       },
       "targets": [
         {
-          "expr": "runpod_balance_usd{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}",
-          "legendFormat": "balance",
-          "refId": "A"
+          "refId": "A",
+          "expr": "sum by (outcome) (increase(renders_total{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}[15m]))",
+          "legendFormat": "{{outcome}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyUSD",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 150
-              },
-              {
-                "color": "green",
-                "value": 170
-              }
-            ]
-          },
-          "custom": {
-            "thresholdsStyle": {
-              "mode": "line"
-            }
-          }
+          "decimals": 0
         },
         "overrides": []
       }
@@ -252,9 +230,9 @@
         "type": "prometheus",
         "uid": "${prometheus}"
       },
-      "id": 9,
+      "id": 11,
       "type": "timeseries",
-      "title": "Training pods",
+      "title": "Render time (p50, p95)",
       "gridPos": {
         "x": 12,
         "y": 24,
@@ -263,14 +241,91 @@
       },
       "targets": [
         {
-          "expr": "runpod_training_pods{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}",
-          "legendFormat": "running",
-          "refId": "A"
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(render_queue_seconds_bucket{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}[30m])))",
+          "legendFormat": "queued p50"
         },
         {
-          "expr": "runpod_training_pods_overdue{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}",
-          "legendFormat": "past their deadline",
-          "refId": "B"
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(render_queue_seconds_bucket{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}[30m])))",
+          "legendFormat": "queued p95"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(render_inference_seconds_bucket{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}[30m])))",
+          "legendFormat": "rendering p50"
+        },
+        {
+          "refId": "D",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(render_inference_seconds_bucket{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}[30m])))",
+          "legendFormat": "rendering p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "id": 12,
+      "type": "timeseries",
+      "title": "Endpoint workers and cold starts",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (state) (runpod_endpoint_workers{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"})",
+          "legendFormat": "{{state}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(increase(render_cold_starts_total{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}[15m]))",
+          "legendFormat": "cold starts"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "id": 13,
+      "type": "timeseries",
+      "title": "Refused renders and notes moved",
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (reason) (increase(renders_refused_total{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}[1h]))",
+          "legendFormat": "refused: {{reason}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(increase(notes_moved_total{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}[1h]))",
+          "legendFormat": "notes moved"
         }
       ],
       "fieldConfig": {
@@ -291,7 +346,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 40,
         "w": 24,
         "h": 12
       },

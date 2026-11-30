@@ -17,6 +17,7 @@ const render: Render = {
   },
   notesMoved: 2,
   notesClamped: 0,
+  job: null,
 };
 
 /** Answer render requests, keeping each body to check what was asked. */
@@ -133,7 +134,7 @@ test('says why the API refused a melody', async ({ page }) => {
 
 test('offers a retry when curves cannot be prepared', async ({ page }) => {
   await serveLibrary(page);
-  await serveRenders(page, { status: 503, json: { statusCode: 503, message: 'Unavailable' } });
+  await serveRenders(page, { status: 500, json: { statusCode: 500, message: 'Internal' } });
   await page.goto('/');
   await page.getByRole('radio', { name: /F major arpeggio/ }).check();
   await page.getByRole('radio', { name: 'Professional model' }).check();

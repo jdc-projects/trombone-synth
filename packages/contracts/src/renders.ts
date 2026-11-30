@@ -28,6 +28,22 @@ export type RenderRequest = z.infer<typeof renderRequestSchema>;
 
 const curve = z.array(z.number()).min(1).max(MAX_FRAMES);
 
+/** A render's progress: waiting for a worker, a worker starting cold, rendering, done or not. */
+export const renderStatusSchema = z.enum(['queued', 'starting', 'running', 'completed', 'failed']);
+export type RenderStatus = z.infer<typeof renderStatusSchema>;
+
+export const renderJobSchema = z.object({
+  id: z.string().min(1),
+  status: renderStatusSchema,
+  /** Seconds since the render was asked for. */
+  elapsedSeconds: z.number().min(0),
+  /** Why it failed, when it did. */
+  error: z.string().optional(),
+  /** The model release that rendered it. */
+  modelVersion: z.string().optional(),
+});
+export type RenderJob = z.infer<typeof renderJobSchema>;
+
 export const renderSchema = z.object({
   /** The curves sent to the model, at `frameRate` frames per second. */
   curves: z.object({ frameRate: z.literal(FRAME_RATE_HZ), f0Hz: curve, loudnessDb: curve }),
@@ -35,5 +51,7 @@ export const renderSchema = z.object({
   notesMoved: z.number().int().min(0),
   /** Notes that still did not fit after moving, so were held at the edge of the range. */
   notesClamped: z.number().int().min(0),
+  /** The model's render of the curves, or null while the voice has no deployed model. */
+  job: renderJobSchema.nullable(),
 });
 export type Render = z.infer<typeof renderSchema>;

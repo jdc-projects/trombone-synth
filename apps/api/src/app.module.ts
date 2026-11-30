@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 
@@ -8,10 +10,11 @@ import { MetricsController } from './metrics/metrics.controller.ts';
 import { MetricsService } from './metrics/metrics.service.ts';
 import { ErrorReportingFilter } from './observability/error-reporting.filter.ts';
 import { RendersController } from './renders/renders.controller.ts';
-import { RendersService } from './renders/renders.service.ts';
-import { CLOCK, FETCH, RUNPOD_RUNTIME_KEY, SpendService } from './spend/spend.service.ts';
+import { endpoint } from './renders/endpoint.client.ts';
+import { RenderJobs } from './renders/render-jobs.ts';
+import { RENDER_JOBS, RendersService } from './renders/renders.service.ts';
 import { VoicesController } from './voices/voices.controller.ts';
-import { VoicesService } from './voices/voices.service.ts';
+import { MODELS_DIR, VoicesService } from './voices/voices.service.ts';
 
 @Module({
   controllers: [
@@ -25,11 +28,25 @@ import { VoicesService } from './voices/voices.service.ts';
     MelodiesService,
     MetricsService,
     RendersService,
-    SpendService,
     VoicesService,
-    { provide: RUNPOD_RUNTIME_KEY, useValue: process.env['RUNPOD_RUNTIME_API_KEY'] },
-    { provide: FETCH, useValue: fetch },
-    { provide: CLOCK, useValue: Date.now },
+    // The deployed models, which `npm run models` fetches; the API reads their manifests.
+    {
+      provide: MODELS_DIR,
+      useValue: process.env['MODELS_DIR'] ?? path.resolve('../model/models'),
+    },
+    {
+      provide: RENDER_JOBS,
+      inject: [MetricsService],
+      // No endpoint configured, no model renders: the voices still convert. The SDK's local
+      // server needs no key.
+      useFactory: (metrics: MetricsService) => {
+        const url = process.env['RUNPOD_ENDPOINT_URL'];
+        if (!url) return null;
+        const client = endpoint(url, process.env['RUNPOD_RUNTIME_API_KEY'], fetch);
+        metrics.watchEndpoint(() => client.health());
+        return new RenderJobs(client, metrics.renderEvents());
+      },
+    },
     { provide: APP_FILTER, useClass: ErrorReportingFilter },
   ],
 })

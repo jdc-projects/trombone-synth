@@ -11,6 +11,7 @@ locals {
       writable      = ["/tmp", "/repo/apps/web/.next/cache"]
       sentry_target = "javascript-nextjs"
       secret_env    = {}
+      env           = {}
     }
     api = {
       image         = var.api_image
@@ -21,6 +22,7 @@ locals {
       # Environment variable to key of the runpod secret.
       # checkov:skip=CKV_SECRET_6:names a key of the Kubernetes secret, not a secret
       secret_env = { RUNPOD_RUNTIME_API_KEY = "runtime-api-key" }
+      env        = { RUNPOD_ENDPOINT_URL = "https://api.runpod.ai/v2/${runpod_serverless_endpoint.worker.id}" }
     }
   }
 

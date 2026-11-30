@@ -1,11 +1,29 @@
-import { errorSchema, renderSchema, type Render, type VoiceId } from '@trombone-synth/contracts';
+import {
+  errorSchema,
+  renderJobSchema,
+  renderSchema,
+  type Render,
+  type RenderJob,
+  type VoiceId,
+} from '@trombone-synth/contracts';
 
 import { renderRequest, type Choice } from './choice';
 
-/** The API read the request and refused the melody, saying why. */
+/** The API read the request and refused it, saying why: a bad melody, or a limit. */
 export class RenderRefused extends Error {}
 
-/** Ask the API for the curves a voice's model would receive for the chosen melody. */
+/** Refusals whose message is meant for the person asking. */
+const EXPLAINED = new Set([422, 429, 503]);
+
+async function refusal(response: Response): Promise<RenderRefused> {
+  const { message } = errorSchema.parse(await response.json());
+  return new RenderRefused([message].flat().join(' '));
+}
+
+/**
+ * Ask the API for the curves a voice's model receives for the chosen melody, which also starts
+ * the model's render when the voice has a deployed model.
+ */
 export async function requestRender(
   choice: Choice,
   voice: VoiceId,
@@ -17,10 +35,18 @@ export async function requestRender(
     body: JSON.stringify(renderRequest(choice, voice)),
     signal,
   });
-  if (response.status === 422) {
-    const { message } = errorSchema.parse(await response.json());
-    throw new RenderRefused([message].flat().join(' '));
-  }
+  if (EXPLAINED.has(response.status)) throw await refusal(response);
   if (!response.ok) throw new Error(`Render request failed: ${String(response.status)}`);
   return renderSchema.parse(await response.json());
+}
+
+/** A render's progress. */
+export async function renderProgress(id: string, signal: AbortSignal): Promise<RenderJob> {
+  const response = await fetch(`/api/v1/renders/${encodeURIComponent(id)}`, { signal });
+  if (!response.ok) throw new Error(`Render status failed: ${String(response.status)}`);
+  return renderJobSchema.parse(await response.json());
+}
+
+export function renderAudioUrl(id: string): string {
+  return `/api/v1/renders/${encodeURIComponent(id)}/audio`;
 }

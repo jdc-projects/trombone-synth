@@ -72,9 +72,9 @@ merely stopped by the process ending.
    10 GB host volume, which outlives a container restart and is deleted with the pod.
 3. A scheduled workflow, every 15 minutes, terminates project pods (named
    `trombone-synth-train-*`) past their deadline. The v2 API has no pod expiry to add.
-4. Balance and overrun alerts ([observability](../operations/observability.md)).
+4. The same workflow fails when the balance drops below the [thresholds](../operations/budget.md#thresholds).
 
-The reaper and alerts run on the homelab, so the final bound is the prepaid balance: automatic
+The reaper runs on the homelab, so the final bound is the prepaid balance: automatic
 top-up stays off.
 
 Each run records settings, GPU, duration, cost and result.

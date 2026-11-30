@@ -37,11 +37,21 @@ scenarios:
           url: /api/v1/melodies/slide-showcase/midi
           expect:
             - statusCode: 200
+      # The stack serves the untrained fixture model, so this renders on the local worker. Every
+      # user asks for the same render, which is shared while it runs and cached once done.
       - post:
           url: /api/v1/renders
           json:
             voice: professional
             melody: slide-showcase
+          capture:
+            - json: $.job.id
+              as: job
+          expect:
+            - statusCode: 202
+            - contentType: json
+      - get:
+          url: /api/v1/renders/{{ job }}
           expect:
             - statusCode: 200
-            - contentType: json
+            - hasProperty: status

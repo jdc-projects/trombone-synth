@@ -14,4 +14,56 @@ describe('MetricsService', () => {
     expect(text).toContain(`http_request_duration_seconds_sum{${labels}} 0.25`);
     expect(text).toContain('process_cpu_seconds_total');
   });
+
+  it('reports the endpoint workers, asking at most once a minute', async () => {
+    const service = new MetricsService();
+    let asked = 0;
+    let now = 0;
+    service.watchEndpoint(
+      () => {
+        asked += 1;
+        return Promise.resolve({ workers: { idle: 1, running: 2 }, jobs: { inQueue: 3 } });
+      },
+      () => now,
+    );
+
+    const text = await service.registry.metrics();
+    expect(text).toContain('runpod_endpoint_workers{state="idle"} 1');
+    expect(text).toContain('runpod_endpoint_workers{state="running"} 2');
+    expect(text).toContain('runpod_endpoint_jobs{state="inQueue"} 3');
+    await service.registry.metrics();
+    expect(asked).toBe(1);
+    now = 60_000;
+    await service.registry.metrics();
+    expect(asked).toBe(2);
+  });
+
+  it('reports no workers when the endpoint cannot be read', async () => {
+    const service = new MetricsService();
+    service.watchEndpoint(() => Promise.reject(new Error('down')));
+
+    expect(await service.registry.metrics()).not.toContain('runpod_endpoint_workers{');
+  });
+
+  it('records renders, refusals and their timings', async () => {
+    const service = new MetricsService();
+    const events = service.renderEvents();
+    events.started('professional');
+    events.cached('professional');
+    events.coldStart('professional');
+    events.refused('daily');
+    events.finished('professional', 'completed', {
+      status: 'COMPLETED',
+      delayTime: 30_000,
+      executionTime: 2500,
+    });
+
+    const text = await service.registry.metrics();
+    expect(text).toContain('renders_total{voice="professional",outcome="completed"} 1');
+    expect(text).toContain('renders_total{voice="professional",outcome="cached"} 1');
+    expect(text).toContain('renders_refused_total{reason="daily"} 1');
+    expect(text).toContain('render_cold_starts_total{voice="professional"} 1');
+    expect(text).toContain('render_queue_seconds_sum{voice="professional"} 30');
+    expect(text).toContain('render_inference_seconds_sum{voice="professional"} 2.5');
+  });
 });

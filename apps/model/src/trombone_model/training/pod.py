@@ -53,12 +53,12 @@ def plan(runs: Path, environment: dict[str, str]) -> Release:
         raise RuntimeError(f"Expected one run in {runs}, found {len(folders)}")
     folder = folders[0]
     record: dict[str, Any] = json.loads((folder / "run.json").read_text())
-    tag = record["tag"]
+    # The launcher looks for `<tag><suffix>` and `<tag><suffix>-partial-…`, in that order.
+    suffix = environment.get("TROMBONE_SUFFIX", "")
+    tag = record["tag"] + suffix
     partial = not record["complete"] and not record["smoke"]
     if partial:
         tag += f"-partial-{environment['TROMBONE_LAUNCHED_AT'].split('.')[0]}"
-    suffix = environment.get("TROMBONE_SUFFIX", "")
-    tag += suffix
     record |= {
         "releaseTag": tag,
         "trigger": environment["TROMBONE_TRIGGER"],
@@ -103,7 +103,10 @@ def publish(
                 return existing.json()["html_url"]
             # A repeated smoke or dev run replaces its last release.
             client.delete(existing.json()["url"]).raise_for_status()
-            client.delete(f"{GITHUB_API}/repos/{repository}/git/refs/tags/{release.tag}")
+            # The tag must go too, or the new release would keep pointing at the old commit.
+            deleted = client.delete(f"{GITHUB_API}/repos/{repository}/git/refs/tags/{release.tag}")
+            if deleted.status_code not in (204, 404, 422):
+                deleted.raise_for_status()
         elif existing.status_code != 404:
             existing.raise_for_status()
 
@@ -120,22 +123,31 @@ def publish(
         )
         created.raise_for_status()
         draft = created.json()
-        for name, content_type in ASSETS.items():
-            content = (
-                json.dumps(release.record, indent=2, allow_nan=False).encode() + b"\n"
-                if name == "run.json"
-                else (release.folder / name).read_bytes()
-            )
-            uploaded = client.post(
-                f"{GITHUB_UPLOADS}/repos/{repository}/releases/{draft['id']}/assets",
-                params={"name": name},
-                headers={"Content-Type": content_type},
-                content=content,
-            )
-            uploaded.raise_for_status()
+        try:
+            _attach(client, release, repository, draft["id"])
+        except httpx.HTTPError:
+            # A half-made draft would never be found or replaced, so it goes.
+            client.delete(draft["url"])
+            raise
         published = client.patch(draft["url"], json={"draft": False})
         published.raise_for_status()
         return published.json()["html_url"]
+
+
+def _attach(client: httpx.Client, release: Release, repository: str, draft: int) -> None:
+    for name, content_type in ASSETS.items():
+        content = (
+            json.dumps(release.record, indent=2, allow_nan=False).encode() + b"\n"
+            if name == "run.json"
+            else (release.folder / name).read_bytes()
+        )
+        uploaded = client.post(
+            f"{GITHUB_UPLOADS}/repos/{repository}/releases/{draft}/assets",
+            params={"name": name},
+            headers={"Content-Type": content_type},
+            content=content,
+        )
+        uploaded.raise_for_status()
 
 
 def main(arguments: list[str], environment: dict[str, str]) -> None:

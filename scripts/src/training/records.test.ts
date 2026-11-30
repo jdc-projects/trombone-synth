@@ -11,6 +11,7 @@ function release(overrides: Partial<Release> = {}): Release {
     tag_name: TAG,
     prerelease: false,
     draft: false,
+    published_at: null,
     html_url: 'https://github.com/r',
     assets: [
       { name: 'model.safetensors', digest: digest('a'), url: 'u' },

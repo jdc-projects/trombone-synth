@@ -24,10 +24,15 @@ export async function reap(
   log: (line: string) => void,
 ): Promise<string[]> {
   const late = (await runpod.pods()).filter((pod) => overdue(pod, now));
+  const failures: string[] = [];
   for (const pod of late) {
     log(`Terminating ${pod.name} (${pod.id}), due by ${new Date(deadline(pod)).toISOString()}`);
-    await runpod.terminate(pod.id);
+    // One pod that cannot be terminated must not keep the others billing.
+    await runpod.terminate(pod.id).catch((error: unknown) => {
+      failures.push(`${pod.id}: ${(error as Error).message}`);
+    });
   }
   if (late.length === 0) log('No overdue pods');
+  if (failures.length > 0) throw new Error(`Could not terminate ${failures.join('; ')}`);
   return late.map((pod) => pod.id);
 }

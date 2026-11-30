@@ -77,6 +77,10 @@ def test_smoke_and_dev_runs_are_prereleases(tmp_path: Path) -> None:
     dev = pod.plan(runs(tmp_path / "b"), ENVIRONMENT | {"TROMBONE_SUFFIX": "-dev-1234567"})
     assert dev.tag == "model-professional-abc-dev-1234567"
     assert dev.prerelease
+    partial = pod.plan(
+        runs(tmp_path / "c", complete=False), ENVIRONMENT | {"TROMBONE_SUFFIX": "-dev-1234567"}
+    )
+    assert partial.tag == "model-professional-abc-dev-1234567-partial-1764470000"
 
 
 def test_needs_exactly_one_run(tmp_path: Path) -> None:
@@ -87,9 +91,11 @@ def test_needs_exactly_one_run(tmp_path: Path) -> None:
 class GitHub:
     """A fake of the release endpoints used, recording every request."""
 
-    def __init__(self, existing: bool = False) -> None:
+    def __init__(self, existing: bool = False, upload: int = 201, tag_delete: int = 204) -> None:
         self.requests: list[httpx.Request] = []
         self.existing = existing
+        self.upload = upload
+        self.tag_delete = tag_delete
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -101,7 +107,9 @@ class GitHub:
             return httpx.Response(201, json=release)
         if method == "PATCH":
             return httpx.Response(200, json=release | {"html_url": "new"})
-        return httpx.Response(204 if method == "DELETE" else 201)
+        if method == "DELETE":
+            return httpx.Response(self.tag_delete if "/git/refs/" in path else 204)
+        return httpx.Response(self.upload)
 
     def calls(self) -> list[str]:
         return [f"{request.method} {request.url.path}" for request in self.requests]
@@ -173,3 +181,19 @@ def test_the_command_line(
     assert capsys.readouterr().out.split() == ["0.3", "url"]
     with pytest.raises(SystemExit):
         pod.main([], ENVIRONMENT)
+
+
+def test_removes_its_draft_when_an_upload_fails(tmp_path: Path) -> None:
+    github = GitHub(upload=500)
+    release = pod.plan(runs(tmp_path), ENVIRONMENT)
+    with pytest.raises(httpx.HTTPStatusError):
+        pod.publish(release, "owner/repo", "token", httpx.MockTransport(github))
+    assert github.calls()[-1] == "DELETE /repos/owner/repo/releases/7"
+
+
+def test_stops_when_an_old_tag_cannot_be_removed(tmp_path: Path) -> None:
+    github = GitHub(existing=True, tag_delete=403)
+    release = pod.plan(runs(tmp_path, tag="model-professional-abc-smoke", smoke=True), ENVIRONMENT)
+    with pytest.raises(httpx.HTTPStatusError):
+        pod.publish(release, "owner/repo", "token", httpx.MockTransport(github))
+    assert not any(call.startswith("POST") for call in github.calls())

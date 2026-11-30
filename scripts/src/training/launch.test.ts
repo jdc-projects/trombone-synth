@@ -28,8 +28,9 @@ function pod(overrides: Partial<Pod> = {}): Pod {
   };
 }
 
-function release(tag = TAG): Release {
+function release(tag = TAG, publishedAt = NOW + 60_000): Release {
   return {
+    published_at: new Date(publishedAt).toISOString(),
     tag_name: tag,
     prerelease: false,
     draft: false,
@@ -54,7 +55,12 @@ function fake(
     existing?: Release;
     pods?: Pod[];
     capacity?: string[];
-    createError?: RunpodError;
+    /** Thrown by successive creates before one succeeds. */
+    createErrors?: Error[];
+    /** Pods listed once a create has failed, as when Runpod made the pod but the answer was lost. */
+    podsAfterFailure?: Pod[];
+    /** Errors thrown by successive polls before they answer. */
+    pollErrors?: Error[];
     /** What the pod looks like on each poll; undefined once it has gone. */
     polls?: (Pod | undefined)[];
     published?: Release[];
@@ -65,13 +71,27 @@ function fake(
   const terminated: string[] = [];
   const lines: string[] = [];
   const polls = [...(options.polls ?? [undefined])];
+  const createErrors = [...(options.createErrors ?? [])];
+  const pollErrors = [...(options.pollErrors ?? [])];
+  let createFailed = false;
   let now = NOW;
   const runpod: Runpod = {
     balance: () => Promise.resolve(options.balance ?? 200),
-    pods: () => Promise.resolve(options.pods ?? []),
-    pod: () => Promise.resolve(polls.length > 1 ? polls.shift() : polls[0]),
+    pods: () =>
+      Promise.resolve(
+        createFailed && options.podsAfterFailure ? options.podsAfterFailure : (options.pods ?? []),
+      ),
+    pod: () => {
+      const error = pollErrors.shift();
+      if (error) return Promise.reject(error);
+      return Promise.resolve(polls.length > 1 ? polls.shift() : polls[0]);
+    },
     createPod: (body) => {
-      if (options.createError) return Promise.reject(options.createError);
+      const error = createErrors.shift();
+      if (error) {
+        createFailed = true;
+        return Promise.reject(error);
+      }
       if (!(options.capacity ?? [body.gpu.id]).includes(body.gpu.id)) {
         return Promise.reject(new RunpodError(400, 'no capacity'));
       }
@@ -231,7 +251,7 @@ describe('launch', () => {
   });
 
   it('stops at once when Runpod refuses for another reason', async () => {
-    const run = fake({ createError: new RunpodError(402, 'Insufficient balance') });
+    const run = fake({ createErrors: [new RunpodError(402, 'Insufficient balance')] });
 
     await expect(launch(run.launcher, FULL)).rejects.toThrow(/402/);
   });
@@ -264,5 +284,77 @@ describe('launch', () => {
 
     expect(outcome.kind).toBe('failed');
     expect(run.terminated).toEqual(['pod1']);
+  });
+
+  it('ignores an older release with the same tag', async () => {
+    const run = fake({ polls: [undefined], published: [release(`${TAG}-smoke`, NOW - 60_000)] });
+    const outcome = await launch(run.launcher, { ...FULL, smoke: true, wait: true });
+
+    expect(outcome).toMatchObject({ kind: 'failed', reason: 'pod pod1 ended without publishing' });
+  });
+
+  it('finds the partial release of a dev run', async () => {
+    const partial = release(`${TAG}-dev-ddddddd-partial-1764496800`);
+    const run = fake({ polls: [undefined], published: [partial] });
+    const outcome = await launch(run.launcher, { ...FULL, dev: true, wait: true });
+
+    expect(outcome).toMatchObject({ kind: 'published', tag: partial.tag_name });
+  });
+
+  it('estimates what a failed run cost', async () => {
+    const run = fake({ polls: [pod(), undefined] });
+    const outcome = await launch(run.launcher, { ...FULL, wait: true });
+
+    expect(outcome.kind === 'failed' && outcome.costUsd).toBeCloseTo((0.69 * 60_000) / 3_600_000);
+  });
+
+  it('keeps watching through a passing API failure', async () => {
+    const run = fake({
+      pollErrors: [new Error('socket hang up')],
+      polls: [undefined],
+      published: [release()],
+    });
+
+    expect((await launch(run.launcher, { ...FULL, wait: true })).kind).toBe('published');
+    expect(run.lines).toContain('Still waiting: socket hang up');
+  });
+
+  it('moves to the next GPU when one is refused', async () => {
+    const run = fake({ createErrors: [new RunpodError(403, 'no access to this pool')] });
+
+    await launch(run.launcher, FULL);
+    expect(run.created.map((body) => body.gpu.id)).toEqual([KINDS.full.gpus[1]]);
+  });
+
+  it('retries a rate limit or server error on the same GPU', async () => {
+    const run = fake({
+      createErrors: [new RunpodError(429, 'slow down'), new RunpodError(503, 'busy')],
+    });
+
+    await launch(run.launcher, FULL);
+    expect(run.created.map((body) => body.gpu.id)).toEqual([KINDS.full.gpus[0]]);
+  });
+
+  it('recovers a pod Runpod created although the answer was lost', async () => {
+    const run = fake({
+      createErrors: [new Error('timeout')],
+      podsAfterFailure: [pod({ id: 'made' })],
+    });
+    const outcome = await launch(run.launcher, FULL);
+
+    expect(outcome).toMatchObject({ kind: 'launched', pod: { id: 'made' } });
+    expect(run.created).toEqual([]);
+  });
+
+  it('pushes no dev snapshot when a check refuses', async () => {
+    let snapshots = 0;
+    const run = fake({ balance: 10 });
+    run.launcher.git.snapshot = () => {
+      snapshots += 1;
+      return { commit: 'd'.repeat(40), branch: 'b' };
+    };
+
+    await expect(launch(run.launcher, { ...FULL, dev: true })).rejects.toThrow(Refusal);
+    expect(snapshots).toBe(0);
   });
 });

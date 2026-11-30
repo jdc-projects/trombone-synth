@@ -26,7 +26,10 @@ the narrowest scope the provider allows.
 
 The release token runs on rented hardware and can push to unprotected branches, and `trunk`
 deploys with cluster credentials. Keep it short-lived, and protect `trunk` as soon as the plan
-allows.
+allows. On the pod, installing and training run with both credentials removed from their
+environment; only the clone, the price lookup, publishing and termination see them. Code running
+as root on the pod could still read them from its first process, so a compromised dependency is
+the residual risk.
 
 ## Repository
 

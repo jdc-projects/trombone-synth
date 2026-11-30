@@ -8,8 +8,9 @@ on:
 
 permissions: {}
 
+# One group per release: a shared group would cancel a queued release, and its record be lost.
 concurrency:
-  group: model-release
+  group: model-release-${{ github.event.release.id }}
   cancel-in-progress: false
 
 jobs:
@@ -28,32 +29,37 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          # Release runs publish records, so they never restore a cache another run could poison.
+          package-manager-cache: false
       - run: npm ci
       - name: Update the records
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           GITHUB_TOKEN: ${{ github.token }}
-          RUNPOD_TRAINING_API_KEY: ${{ secrets.RUNPOD_TRAINING_API_KEY }}
+          # Only the balance is read, which the runtime key may do.
+          RUNPOD_RUNTIME_API_KEY: ${{ secrets.RUNPOD_RUNTIME_API_KEY }}
         run: node --conditions=trombone-source scripts/src/model-release.ts
       - name: Raise the pull request
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           RELEASE_URL: ${{ github.event.release.html_url }}
+          # Smoke and dev tags are reused, so the release id keeps each branch new.
+          RELEASE_ID: ${{ github.event.release.id }}
           # A pull request opened with GITHUB_TOKEN would not run CI.
           GH_TOKEN: ${{ secrets.LOCKFILE_GITHUB_TOKEN }}
         run: |
-          branch="model-release/$RELEASE_TAG"
-          remote="https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          branch="model-release/$RELEASE_TAG-$RELEASE_ID"
+          # The token reaches git through gh's credential helper, never a command line.
+          gh auth setup-git
           git switch --create "$branch"
           git add docs/logs models.lock.json
           git -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit --message "Record $RELEASE_TAG"
-          git push "$remote" "$branch"
+          git push "https://github.com/$GITHUB_REPOSITORY.git" "$branch"
           gh pr create --base trunk --head "$branch" --title "Record $RELEASE_TAG" \
             --body "Records [$RELEASE_TAG]($RELEASE_URL) in the logs, and in models.lock.json if it is deployable and was started from GitHub Actions."
           # A --dev run's snapshot branch has served its purpose.
-          if [[ $RELEASE_TAG =~ -dev-([0-9a-f]{7})$ ]]; then
-            git push "$remote" --delete "train/dev-${BASH_REMATCH[1]}" || true
+          if [[ $RELEASE_TAG =~ -dev-([0-9a-f]{7})(-partial-[0-9]+)?$ ]]; then
+            git push "https://github.com/$GITHUB_REPOSITORY.git" --delete "train/dev-${BASH_REMATCH[1]}" || true
           fi

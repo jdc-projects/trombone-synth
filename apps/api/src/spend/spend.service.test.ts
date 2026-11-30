@@ -75,6 +75,16 @@ describe('SpendService', () => {
     expect(text).not.toMatch(/^runpod_training_pods{/m);
   });
 
+  it('leaves out an answer of the wrong shape and still serves the scrape', async () => {
+    const fetcher = (() => Promise.resolve(Response.json({ unexpected: true }))) as typeof fetch;
+    const metrics = new MetricsService();
+    new SpendService(metrics, 'key', fetcher, () => NOW);
+    const text = await metrics.registry.metrics();
+
+    expect(text).toContain('process_cpu_seconds_total');
+    expect(text).not.toMatch(/^runpod_/m);
+  });
+
   it('reports nothing without a key', async () => {
     const { service, metrics, calls } = setup({ key: undefined });
 

@@ -9,13 +9,17 @@ rules throughout. How it works: [training](../specs/architecture/training.md).
 
 1. `npm run runpod:balance`. Refuse to continue below $150.
 2. Smoke run first, from a clean, pushed commit: `npm run train:professional -- --smoke`, or the
-   **Train** workflow with _smoke_ ticked. Add `--dev` to try uncommitted changes.
+   **Train** workflow with _smoke_ ticked. Add `--dev` to try uncommitted changes. Run from a
+   branch that is not yet merged, the reaper workflow is not running, so run locally, where the
+   command waits and terminates an overrunning pod itself.
 3. When it publishes, check the release and that the pod is gone (Runpod console, or
    `npm run runpod:reap`, which reports overdue pods).
 4. Full run: the same without `--smoke`. Locally the command waits (up to 4 h) and updates
    `models.lock.json`; from the workflow, the lockfile arrives as a pull request.
 5. Merge the pull request that records the release, which brings the cost and experiment logs up
-   to date.
+   to date. A run that fails publishes nothing: the waiting command logs its estimated cost in
+   `docs/logs/cost-log.md` for you to commit; for one started from the workflow, add the row by
+   hand from the balance before and after.
 
 ## Validation
 

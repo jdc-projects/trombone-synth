@@ -30,7 +30,7 @@ export function deployable(release: Release): boolean {
   return !release.prerelease && lockedModelSchema.shape.tag.safeParse(release.tag_name).success;
 }
 
-export function locked(release: Release): LockedModel {
+function locked(release: Release): LockedModel {
   const digest = (name: string) => {
     const found = release.assets.find((asset) => asset.name === name)?.digest;
     if (!found) throw new Error(`${release.tag_name} has no digest for ${name}`);

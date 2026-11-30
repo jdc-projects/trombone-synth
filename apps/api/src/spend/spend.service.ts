@@ -89,13 +89,18 @@ export class SpendService {
       if (!response.ok) throw new Error(`Runpod answered ${response.status.toString()}`);
       return response.json();
     };
-    const [balance, pods] = await Promise.allSettled([
-      get('/v2/billing/balance') as Promise<{ balanceAmount: number }>,
-      get('/v2/pods') as Promise<{ pods: Pod[] }>,
+    const [balance, pods] = await Promise.allSettled<
+      [Promise<{ balanceAmount?: unknown }>, Promise<{ pods?: Pod[] }>]
+    >([
+      get('/v2/billing/balance') as Promise<{ balanceAmount?: unknown }>,
+      get('/v2/pods') as Promise<{ pods?: Pod[] }>,
     ]);
+    // Anything unexpected leaves its figure absent, never breaks the whole scrape.
     const spend: Spend = {};
-    if (balance.status === 'fulfilled') spend.balanceUsd = balance.value.balanceAmount;
-    if (pods.status === 'fulfilled') {
+    if (balance.status === 'fulfilled' && typeof balance.value.balanceAmount === 'number') {
+      spend.balanceUsd = balance.value.balanceAmount;
+    }
+    if (pods.status === 'fulfilled' && Array.isArray(pods.value.pods)) {
       const ours = pods.value.pods.filter(
         (pod) => pod.name.startsWith(POD_PREFIX) && pod.status !== 'TERMINATED',
       );

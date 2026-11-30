@@ -20,7 +20,7 @@ import { github } from './github.ts';
 import { repoRoot } from './repo.ts';
 import { runpod } from './runpod.ts';
 import { launch, Refusal, type Git, type Launcher, type Model } from './training/launch.ts';
-import { deployable, lock } from './training/records.ts';
+import { deployable, lock, logCost } from './training/records.ts';
 
 loadEnv();
 const { values, positionals } = parseArgs({
@@ -118,6 +118,15 @@ for (const model of models) {
     if (outcome.kind === 'failed') {
       console.error(`${model}: ${outcome.reason}`);
       failed = true;
+      // No release will record this run's cost, so it is logged here, to be committed.
+      const costLog = path.join(repoRoot, 'docs/logs/cost-log.md');
+      const balance = await launcher.runpod.balance();
+      const step = `Failed ${outcome.tag} (estimated)`;
+      writeFileSync(
+        costLog,
+        logCost(readFileSync(costLog, 'utf8'), step, outcome.costUsd, balance, new Date()),
+      );
+      console.error(`Logged an estimated $${outcome.costUsd.toFixed(2)} in docs/logs/cost-log.md`);
     } else if (outcome.kind === 'published' && deployable(outcome.release)) {
       const current = modelsLockSchema.parse(JSON.parse(readFileSync(lockfile, 'utf8')));
       writeFileSync(

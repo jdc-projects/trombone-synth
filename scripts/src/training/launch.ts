@@ -58,6 +58,8 @@ export interface Git {
 export interface Launcher {
   runpod: Runpod;
   github: GitHub;
+  /** GitHub as the pod will see it, with the release token. */
+  releaseGitHub: GitHub;
   git: Git;
   /** The release tag a run would publish, from the model's own code (`--tag`). */
   tag(model: Model, smoke: boolean): string;
@@ -178,6 +180,12 @@ export async function launch(launcher: Launcher, request: Request): Promise<Outc
     throw new Refusal(`${name} is already running (${running.map((pod) => pod.id).join(', ')})`);
   }
 
+  // The pod fetches the commit and publishes with this token; without access it would fail
+  // only after the GPU was paid for.
+  if (!(await launcher.releaseGitHub.readable())) {
+    throw new Refusal(`RELEASE_GITHUB_TOKEN cannot see ${launcher.repository}`);
+  }
+
   // Only once every check has passed, so a refused run leaves no branch behind.
   let commit = launcher.git.head();
   let suffix = '';
@@ -260,7 +268,13 @@ async function wait(
     try {
       const current = await launcher.runpod.pod(pod.id);
       if (!current || current.status === 'TERMINATED') {
-        const release = find(await launcher.github.releases(), tag, launchedAt);
+        // The pod is gone, so nothing more can bill: an unreadable release list ends the wait.
+        const releases = await launcher.github.releases().catch((error: unknown) => {
+          throw new Refusal(
+            `pod ${pod.id} ended; its release cannot be read: ${(error as Error).message}`,
+          );
+        });
+        const release = find(releases, tag, launchedAt);
         if (release) {
           launcher.log(`Published ${release.html_url}`);
           return { kind: 'published', tag: release.tag_name, release };
@@ -268,6 +282,7 @@ async function wait(
         return failed(`pod ${pod.id} ended without publishing`);
       }
     } catch (error) {
+      if (error instanceof Refusal) return failed(error.message);
       // A passing API failure must not end the watch, which is what terminates an overrun.
       launcher.log(`Still waiting: ${(error as Error).message}`);
     }

@@ -64,6 +64,7 @@ function fake(
     /** What the pod looks like on each poll; undefined once it has gone. */
     polls?: (Pod | undefined)[];
     published?: Release[];
+    releaseReadable?: boolean;
   } = {},
 ): Fake {
   const created: CreatePod[] = [];
@@ -112,10 +113,12 @@ function fake(
       Promise.resolve(options.existing?.tag_name === tag ? options.existing : undefined),
     releases: () => Promise.resolve(options.published ?? []),
     asset: () => Promise.resolve(Buffer.from('')),
+    readable: () => Promise.resolve(options.releaseReadable ?? true),
   };
   const launcher: Launcher = {
     runpod,
     github,
+    releaseGitHub: github,
     git: {
       changes: () => options.changes ?? [],
       pushed: () => options.pushed ?? true,
@@ -356,5 +359,24 @@ describe('launch', () => {
 
     await expect(launch(run.launcher, { ...FULL, dev: true })).rejects.toThrow(Refusal);
     expect(snapshots).toBe(0);
+  });
+
+  it('refuses before paying when the release token cannot see the repository', async () => {
+    const run = fake({ releaseReadable: false });
+
+    await expect(launch(run.launcher, FULL)).rejects.toThrow(/cannot see owner\/repo/);
+    expect(run.created).toEqual([]);
+    expect(run.secrets.size).toBe(0);
+  });
+
+  it('ends the wait when the pod is gone and its release cannot be read', async () => {
+    const run = fake({ polls: [undefined] });
+    run.launcher.github.releases = () => Promise.reject(new Error('GitHub answered 404'));
+    const outcome = await launch(run.launcher, { ...FULL, wait: true });
+
+    expect(outcome.kind === 'failed' && outcome.reason).toMatch(
+      /cannot be read: GitHub answered 404/,
+    );
+    expect(run.terminated).toEqual([]);
   });
 });

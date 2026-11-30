@@ -55,6 +55,19 @@ Asynchronous `run` + `status` lets the app explain cold starts instead of holdin
 
 Model weights are baked into the worker image, so a cold start downloads nothing extra.
 
+### Measured
+
+A 60 s melody on the GPU endpoint, 2026-11-30, `model-professional-3d31f3fe4ca214fc` on an RTX
+A4500:
+
+| Render | Time before the render starts | Render | Cost (at $0.58 an hour)                                    |
+| ------ | ----------------------------- | ------ | ---------------------------------------------------------- |
+| Cold   | 10–25 s                       | 1.6 s  | about $0.007 (start, render and the 30 s idle timeout)     |
+| Warm   | 0.1 s                         | 0.9 s  | about $0.00015, when it follows another within the timeout |
+
+A worker on a host that has never pulled the image (the first after a deploy) waits several minutes
+more for the ~7 GB image. At the daily cap of 100 renders, serving costs at most about $0.70 a day.
+
 ## Locally and in CI
 
 The Runpod SDK's local server runs the same handler for development and tests (`npm run dev`

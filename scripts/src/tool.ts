@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { startImage } from './image-start.ts';
@@ -128,22 +128,49 @@ async function runOpengrep(): Promise<void> {
   ]);
 }
 
-const trivyPolicy = [
-  '--exit-code=1',
-  '--severity=HIGH,CRITICAL',
-  '--ignore-unfixed',
-  '--cache-dir=.cache/trivy',
-];
+const severity = ['--exit-code=1', '--severity=HIGH,CRITICAL', '--ignore-unfixed'];
+const trivyPolicy = [...severity, '--cache-dir=.cache/trivy'];
 
-/** Check and scan a locally built image; also the gate before anything is pushed. */
+/**
+ * Check and scan a locally built image; also the gate before anything is pushed. Trivy scans the
+ * image's filesystem from inside a container of it, so the image is never exported: the worker's
+ * is about 7 GB, more than a runner's workspace holds. Trivy is one static binary, which a volume
+ * carries in.
+ */
 async function scanImage(tag: string): Promise<void> {
   if (!tag) throw new Error('Name the image to scan.');
   await startImage(tag);
-  await mkdir(cache, { recursive: true });
-  const archive = `.cache/tools/${tag.replaceAll(/[^\w.-]/g, '_')}.tar`;
-  run('docker', ['save', '--output', archive, tag]);
-  inContainer(images.trivy, ['image', '--input', archive, ...trivyPolicy]);
-  await rm(archive);
+  const binary = 'trombone-synth-trivy';
+  run('docker', [
+    'run',
+    '--rm',
+    '--volume',
+    `${binary}:/out`,
+    '--entrypoint',
+    'cp',
+    images.trivy,
+    '/usr/local/bin/trivy',
+    '/out/trivy',
+  ]);
+  await mkdir(path.join(repoRoot, '.cache/trivy'), { recursive: true });
+  run('docker', [
+    'run',
+    '--rm',
+    '--user=0',
+    '--volume',
+    `${binary}:/trivy:ro`,
+    '--volume',
+    `${path.join(repoRoot, '.cache/trivy')}:/trivy-cache`,
+    '--entrypoint',
+    '/trivy/trivy',
+    tag,
+    'rootfs',
+    '--scanners=vuln',
+    '--skip-dirs=/proc,/sys,/dev,/trivy,/trivy-cache',
+    ...severity,
+    '--cache-dir=/trivy-cache',
+    '/',
+  ]);
 }
 
 async function runTrivy(): Promise<void> {

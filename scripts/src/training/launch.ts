@@ -53,6 +53,8 @@ export interface Git {
   head(): string;
   /** Commits the working tree on top of HEAD and pushes it to a temporary branch. */
   snapshot(): { commit: string; branch: string };
+  /** Deletes a snapshot branch that no release will clean up. */
+  discard(branch: string): void;
 }
 
 export interface Launcher {
@@ -143,19 +145,16 @@ async function create(
   throw new Refusal(`No GPU could be placed. Last answer: ${last}`);
 }
 
-/** Checks every rule, then starts the pod; with `wait`, also waits for its release. */
-export async function launch(launcher: Launcher, request: Request): Promise<Outcome> {
-  const { model, smoke, dev } = request;
-  const kind = smoke ? KINDS.smoke : KINDS.full;
-
-  if (!dev) {
-    const changes = launcher.git.changes();
-    if (changes.length > 0) {
-      throw new Refusal(`Commit or stash first (or use --dev): ${changes.join(', ')}`);
-    }
-    if (!launcher.git.pushed()) throw new Refusal('Push this commit first (or use --dev)');
+/** The tree must be committed and pushed, unless `--dev` snapshots it. */
+function checkTree(launcher: Launcher): void {
+  const changes = launcher.git.changes();
+  if (changes.length > 0) {
+    throw new Refusal(`Commit or stash first (or use --dev): ${changes.join(', ')}`);
   }
+  if (!launcher.git.pushed()) throw new Refusal('Push this commit first (or use --dev)');
+}
 
+async function checkBalance(launcher: Launcher): Promise<void> {
   const balance = await launcher.runpod.balance();
   if (balance < BALANCE_FLOOR) {
     throw new Refusal(
@@ -163,6 +162,76 @@ export async function launch(launcher: Launcher, request: Request): Promise<Outc
     );
   }
   launcher.log(`Balance $${balance.toFixed(2)}`);
+}
+
+/** One run per model at a time, and a release token the pod can actually use. */
+async function checkPod(launcher: Launcher, name: string): Promise<void> {
+  const running = (await launcher.runpod.pods()).filter(
+    (pod) => pod.name === name && pod.status !== 'TERMINATED',
+  );
+  if (running.length > 0) {
+    throw new Refusal(`${name} is already running (${running.map((pod) => pod.id).join(', ')})`);
+  }
+  // The pod fetches the commit and publishes with this token; without access it would fail
+  // only after the GPU was paid for.
+  if (!(await launcher.releaseGitHub.readable())) {
+    throw new Refusal(`RELEASE_GITHUB_TOKEN cannot see ${launcher.repository}`);
+  }
+}
+
+interface Source {
+  commit: string;
+  suffix: string;
+  branch?: string;
+}
+
+/** The commit to train: HEAD, or for `--dev` a pushed snapshot of the working tree. */
+function source(launcher: Launcher, dev: boolean): Source {
+  if (!dev) return { commit: launcher.git.head(), suffix: '' };
+  const { commit, branch } = launcher.git.snapshot();
+  launcher.log(`Pushed the working tree to ${branch}`);
+  return { commit, branch, suffix: `-dev-${commit.slice(0, 7)}` };
+}
+
+const seconds = (ms: number) => Math.floor(ms / 1000).toString();
+
+function podBody(
+  launcher: Launcher,
+  request: Request,
+  from: Source,
+  times: { launchedAt: number; deadline: number; stopAt: number },
+): (gpu: string) => CreatePod {
+  return (gpu) => ({
+    name: podName(request.model, request.smoke),
+    image: IMAGE,
+    gpu: { id: gpu, count: 1, minCudaVersion: MIN_CUDA },
+    cloud: 'SECURE',
+    disk: 40,
+    mounts: { persistent: { size: 10, path: '/state' } },
+    env: {
+      TROMBONE_DEADLINE: seconds(times.deadline),
+      TROMBONE_STOP_AT: seconds(times.stopAt),
+      TROMBONE_LAUNCHED_AT: seconds(times.launchedAt),
+      TROMBONE_MODEL: request.model,
+      TROMBONE_SMOKE: request.smoke ? '1' : '0',
+      TROMBONE_SUFFIX: from.suffix,
+      TROMBONE_TRIGGER: request.trigger,
+      TROMBONE_COMMIT: from.commit,
+      TROMBONE_REPOSITORY: launcher.repository,
+      RELEASE_GITHUB_TOKEN: secretReference(SECRETS.release),
+      TROMBONE_TERMINATE_KEY: secretReference(SECRETS.terminate),
+    },
+    entrypoint: ['bash', '-c'],
+    cmd: [launcher.bootstrap],
+  });
+}
+
+/** Checks every rule, then starts the pod; with `wait`, also waits for its release. */
+export async function launch(launcher: Launcher, request: Request): Promise<Outcome> {
+  const { model, smoke, dev } = request;
+  const kind = smoke ? KINDS.smoke : KINDS.full;
+  if (!dev) checkTree(launcher);
+  await checkBalance(launcher);
 
   const base = launcher.tag(model, smoke);
   // A full run with the same code, config and data has nothing new to learn. Smoke and dev runs
@@ -171,31 +240,11 @@ export async function launch(launcher: Launcher, request: Request): Promise<Outc
     launcher.log(`${base} is already published; nothing to do`);
     return { kind: 'exists', tag: base };
   }
-
-  const name = podName(model, smoke);
-  const running = (await launcher.runpod.pods()).filter(
-    (pod) => pod.name === name && pod.status !== 'TERMINATED',
-  );
-  if (running.length > 0) {
-    throw new Refusal(`${name} is already running (${running.map((pod) => pod.id).join(', ')})`);
-  }
-
-  // The pod fetches the commit and publishes with this token; without access it would fail
-  // only after the GPU was paid for.
-  if (!(await launcher.releaseGitHub.readable())) {
-    throw new Refusal(`RELEASE_GITHUB_TOKEN cannot see ${launcher.repository}`);
-  }
+  await checkPod(launcher, podName(model, smoke));
 
   // Only once every check has passed, so a refused run leaves no branch behind.
-  let commit = launcher.git.head();
-  let suffix = '';
-  if (dev) {
-    const snapshot = launcher.git.snapshot();
-    commit = snapshot.commit;
-    suffix = `-dev-${commit.slice(0, 7)}`;
-    launcher.log(`Pushed the working tree to ${snapshot.branch}`);
-  }
-  const tag = base + suffix;
+  const from = source(launcher, dev);
+  const tag = base + from.suffix;
 
   // Secrets, so the pod's readable environment shows placeholders and never the values.
   await launcher.runpod.putSecret(SECRETS.release, launcher.releaseToken);
@@ -203,36 +252,17 @@ export async function launch(launcher: Launcher, request: Request): Promise<Outc
 
   const launchedAt = launcher.now();
   const deadline = launchedAt + kind.deadlineMs;
-  const seconds = (ms: number) => Math.floor(ms / 1000).toString();
-  const pod = await create(launcher, kind.gpus, (gpu) => ({
-    name,
-    image: IMAGE,
-    gpu: { id: gpu, count: 1, minCudaVersion: MIN_CUDA },
-    cloud: 'SECURE',
-    disk: 40,
-    mounts: { persistent: { size: 10, path: '/state' } },
-    env: {
-      TROMBONE_DEADLINE: seconds(deadline),
-      TROMBONE_STOP_AT: seconds(deadline - kind.reserveMs),
-      TROMBONE_LAUNCHED_AT: seconds(launchedAt),
-      TROMBONE_MODEL: model,
-      TROMBONE_SMOKE: smoke ? '1' : '0',
-      TROMBONE_SUFFIX: suffix,
-      TROMBONE_TRIGGER: request.trigger,
-      TROMBONE_COMMIT: commit,
-      TROMBONE_REPOSITORY: launcher.repository,
-      RELEASE_GITHUB_TOKEN: secretReference(SECRETS.release),
-      TROMBONE_TERMINATE_KEY: secretReference(SECRETS.terminate),
-    },
-    entrypoint: ['bash', '-c'],
-    cmd: [launcher.bootstrap],
-  }));
+  const times = { launchedAt, deadline, stopAt: deadline - kind.reserveMs };
+  const pod = await create(launcher, kind.gpus, podBody(launcher, request, from, times));
   launcher.log(
     `Started pod ${pod.id} on ${pod.gpu?.id ?? 'a GPU'} at $${pod.cost.toString()}/h; ` +
       `it terminates itself by ${new Date(deadline).toISOString()}`,
   );
   if (!request.wait) return { kind: 'launched', tag, pod };
-  return wait(launcher, pod, tag, launchedAt, deadline);
+  const outcome = await wait(launcher, pod, tag, launchedAt, deadline);
+  // A published dev run's branch is deleted by the release workflow; a failed one's is not.
+  if (outcome.kind === 'failed' && from.branch) launcher.git.discard(from.branch);
+  return outcome;
 }
 
 /** This run's release: its own tag, or the partial one a deadline leaves, published since launch. */

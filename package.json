@@ -25,6 +25,8 @@
     "clean": "node scripts/src/clean.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "data": "run-s data:*",
+    "data:professional": "npm run data:professional -w @trombone-synth/model",
     "generate": "run-s generate:*",
     "generate:openapi": "turbo run generate:openapi && turbo run generate:types && prettier --write packages/contracts/generated",
     "generate:library": "turbo run generate:library",

@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "enum": ["professional", "open", "cup", "harmon"]
+    },
+    "lowestNote": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 127
+    },
+    "highestNote": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 127
+    },
+    "loudnessDb": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "type": "number",
+          "minimum": -160,
+          "maximum": 20
+        },
+        "max": {
+          "type": "number",
+          "minimum": -160,
+          "maximum": 20
+        }
+      },
+      "required": ["min", "max"],
+      "additionalProperties": false
+    },
+    "silenceDb": {
+      "type": "number",
+      "minimum": -160,
+      "maximum": 20
+    },
+    "attack": {
+      "type": "object",
+      "properties": {
+        "seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 2
+        },
+        "progress": {
+          "minItems": 2,
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 2
+          }
+        }
+      },
+      "required": ["seconds", "progress"],
+      "additionalProperties": false
+    },
+    "release": {
+      "type": "object",
+      "properties": {
+        "seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 2
+        },
+        "progress": {
+          "minItems": 2,
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 2
+          }
+        }
+      },
+      "required": ["seconds", "progress"],
+      "additionalProperties": false
+    },
+    "transitions": {
+      "type": "object",
+      "properties": {
+        "slurred": {
+          "type": "object",
+          "properties": {
+            "seconds": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 2
+            },
+            "progress": {
+              "minItems": 2,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 2
+              }
+            }
+          },
+          "required": ["seconds", "progress"],
+          "additionalProperties": false
+        },
+        "tongued": {
+          "type": "object",
+          "properties": {
+            "seconds": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 2
+            },
+            "progress": {
+              "minItems": 2,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 2
+              }
+            },
+            "gapSeconds": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5
+            }
+          },
+          "required": ["seconds", "progress", "gapSeconds"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["slurred", "tongued"],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "id",
+    "lowestNote",
+    "highestNote",
+    "loudnessDb",
+    "silenceDb",
+    "attack",
+    "release",
+    "transitions"
+  ],
+  "additionalProperties": false
+}

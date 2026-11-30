@@ -160,15 +160,24 @@ describe('perform', () => {
     expect(loudnessDb[Math.round(59.8 * 250)]).toBe(-10);
   });
 
-  it('converts a melody packed with bends and expression changes quickly', () => {
-    const count = 85_000;
+  it('reads a melody packed with bends and expression changes a few times, not once a frame', () => {
+    // Counting reads rather than timing keeps the test the same on every machine.
+    let reads = 0;
+    const counted = <T extends object>(items: T[]) =>
+      new Proxy(items, {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) reads += 1;
+          return Reflect.get(target, key, receiver) as unknown;
+        },
+      });
+    const count = 20_000;
     const changes = Array.from({ length: count }, (_, index) => index * (44 / count));
-    const bends = changes.map((time, index) => ({ time, semitones: index % 2 }));
-    const expression = changes.map((time, index) => ({ time, value: index % 128 }));
-    const begun = performance.now();
+    const bends = counted(changes.map((time, index) => ({ time, semitones: index % 2 })));
+    const expression = counted(changes.map((time, index) => ({ time, value: index % 128 })));
     perform(melody([at(0, 44, 57)], { bends, expression }), VOICE);
 
-    expect(performance.now() - begun).toBeLessThan(500);
+    // About 11,000 frames: a search per frame is under a million reads, a scan per frame 100 million.
+    expect(reads).toBeLessThan(1_000_000);
   });
 
   it('refuses a melody with no notes', () => {

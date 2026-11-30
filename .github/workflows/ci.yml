@@ -75,16 +75,16 @@ jobs:
             echo "Attempt $attempt did not finish; retrying"
           done
           exit 1
-      - name: Match PyTorch to the runner's CPU
-        # The homelab's Xeons have no AVX2, and PyTorch's AVX2 kernels die there with an illegal
-        # instruction (exit 132), so they use its plain kernels instead.
+      - name: Match MKL to the runner's CPU
+        # The homelab's Xeons have AVX but no AVX2. When several threads call PyTorch's MKL at
+        # once (a large torch.exp), MKL now and then runs an AVX2 path there and dies with an
+        # illegal instruction (exit 132): 1-2 in 40 runs, and none in 40 with MKL capped at AVX.
         run: |
           grep -m1 'model name' /proc/cpuinfo
           if ! grep -q -w avx2 /proc/cpuinfo; then
-            echo 'No AVX2: PyTorch uses its default kernels'
-            echo 'ATEN_CPU_CAPABILITY=default' >> "$GITHUB_ENV"
+            echo 'No AVX2: MKL is capped at AVX'
+            echo 'MKL_ENABLE_INSTRUCTIONS=AVX' >> "$GITHUB_ENV"
           fi
-      - run: bash scripts/diagnose-sigill.sh
       - run: npm run test:web
       - run: npm run test:e2e
       - run: npm run test:load

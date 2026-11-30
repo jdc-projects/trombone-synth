@@ -4,8 +4,12 @@ version = "0.0.0"
 requires-python = ">=3.13,<3.14"
 license = "GPL-3.0-only"
 dependencies = [
+  "httpx>=0.29,<0.30",
   "jsonschema>=4,<5",
+  "librosa>=1,<2",
+  "numpy>=2,<3",
   "runpod>=2,<3",
+  "soundfile>=0.14,<0.15",
 ]
 
 [dependency-groups]
@@ -40,5 +44,6 @@ reportMissingTypeStubs = false
 reportUnknownMemberType = false
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 filterwarnings = ["error"]
 addopts = "--cov=trombone_model --cov-report=term-missing --cov-fail-under=90"

@@ -7,7 +7,8 @@
     "setup:python": "uv sync --locked",
     "lint": "uv run --locked ruff check && uv run --locked ruff format --check",
     "typecheck": "uv run --locked pyright",
-    "test:python": "uv run --locked pytest"
+    "test:python": "uv run --locked pytest",
+    "data:professional": "uv run --locked python -m trombone_model.data professional"
   },
   "dependencies": {
     "@trombone-synth/contracts": "*"

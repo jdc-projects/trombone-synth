@@ -4,6 +4,7 @@ import openapiTS, { astToString } from 'openapi-typescript';
 import { z } from 'zod';
 
 import { inferenceRequestSchema } from '../src/inference.ts';
+import { voiceManifestSchema } from '../src/manifest.ts';
 
 export const generatedDir = new URL('../generated/', import.meta.url);
 
@@ -17,5 +18,7 @@ export async function renderContracts(): Promise<Record<string, string>> {
     // The Python worker validates against this, so the contract has one source.
     'inference-request.schema.json': `${JSON.stringify(z.toJSONSchema(inferenceRequestSchema), null, 2)}\n`,
     'openapi.d.ts': astToString(await openapiTS(openapi)),
+    // The data pipeline checks the voice statistics it measures against this.
+    'voice-manifest.schema.json': `${JSON.stringify(z.toJSONSchema(voiceManifestSchema), null, 2)}\n`,
   };
 }

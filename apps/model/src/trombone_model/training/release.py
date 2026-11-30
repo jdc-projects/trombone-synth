@@ -45,9 +45,21 @@ def commit() -> str:
     ).stdout.strip()
 
 
+def _refinements(voice: dict[str, Any]) -> str | None:
+    """The contract's rules that JSON Schema cannot carry (`voiceManifestSchema` refinements)."""
+    if voice["highestNote"] - voice["lowestNote"] < 12:
+        return "the range must span at least an octave"
+    loudness = voice["loudnessDb"]
+    if not voice["silenceDb"] < loudness["min"] < loudness["max"]:
+        return "silence must be below the loudness range, which must not be empty"
+    return None
+
+
 def manifest(
     config: Config, dataset: dict[str, Any], hashes: dict[str, str], sha: str
 ) -> dict[str, Any]:
+    if len(config.voices) != 1:
+        raise ValueError("Each voice needs its own statistics, which datasets do not yet measure")
     measured = {key: value for key, value in dataset["statistics"].items() if key != "examples"}
     document: dict[str, Any] = {
         "schemaVersion": 1,
@@ -56,43 +68,47 @@ def manifest(
         "frameRate": features.FRAME_RATE,
         **hashes,
         "commit": sha,
-        # One voice's statistics per dataset until Model A measures each voice separately.
-        "voices": [{"id": voice, **measured} for voice in config.voices],
+        "voices": [{"id": config.voices[0], **measured}],
     }
     validator = Draft202012Validator(json.loads(MANIFEST_SCHEMA.read_text()))
     errors = [error.message for error in validator.iter_errors(document)]
+    errors += [error for voice in document["voices"] if (error := _refinements(voice))]
     if errors:
         raise ValueError(f"The manifest breaks its contract: {errors[0]}")
     return document
 
 
-def _cents(made: np.ndarray[Any, Any], wanted: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
-    return 1200 * np.abs(np.log2(made / wanted))
+# A render quieter than this has no pitch worth comparing, whatever the tracker says.
+AUDIBLE_DB = -80.0
 
 
-def resynthesis(voice: Voice, takes: list[Take]) -> dict[str, float]:
+def _median(values: list[np.ndarray[Any, Any]]) -> float | None:
+    joined = np.concatenate(values)
+    return round(float(np.median(joined)), 2) if joined.size else None
+
+
+def resynthesis(voice: Voice, takes: list[Take]) -> dict[str, float | None]:
     """
     How closely the validation takes come back when the model renders their own curves: pitch in
-    cents and loudness in dB, over the frames both the original and the render are voiced.
+    cents where both are voiced and the render audible, and loudness in dB where the original is
+    voiced. None when no frame qualifies.
     """
     cents: list[np.ndarray[Any, Any]] = []
     decibels: list[np.ndarray[Any, Any]] = []
     for take in takes:
         voice_id = voice.config.voices[take.voice]
-        rendered = weights.render(
-            voice, voice_id, take.f0_hz.astype(np.float64), take.loudness_db.astype(np.float64)
+        f0, loudness = take.f0_hz.astype(np.float64), take.loudness_db.astype(np.float64)
+        rendered = features.extract(
+            weights.render(voice, voice_id, f0, loudness)[: len(take.audio)]
         )
-        table = features.extract(rendered[: len(take.audio)])
-        original = features.extract(take.audio.astype(np.float64))
-        both = table["voiced"] & original["voiced"]
-        cents.append(_cents(table["f0Hz"][both], original["f0Hz"][both]))
-        decibels.append(np.abs(table["loudnessDb"] - original["loudnessDb"])[original["voiced"]])
-    pitch, loudness = np.concatenate(cents), np.concatenate(decibels)
+        frames = min(len(rendered), len(take.voiced))
+        made, voiced = rendered[:frames], take.voiced[:frames]
+        both = voiced & made["voiced"] & (made["loudnessDb"] > AUDIBLE_DB)
+        cents.append(1200 * np.abs(np.log2(made["f0Hz"][both] / f0[:frames][both])))
+        decibels.append(np.abs(made["loudnessDb"] - loudness[:frames])[voiced])
     return {
-        "pitchErrorCentsMedian": round(float(np.median(pitch)), 2) if pitch.size else float("nan"),
-        "loudnessErrorDbMedian": round(float(np.median(loudness)), 2)
-        if loudness.size
-        else float("nan"),
+        "pitchErrorCentsMedian": _median(cents),
+        "loudnessErrorDbMedian": _median(decibels),
     }
 
 
@@ -104,5 +120,5 @@ def write(
 ) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     weights.save(voice, folder / "model.safetensors")
-    (folder / "manifest.json").write_text(json.dumps(manifest_document, indent=2) + "\n")
-    (folder / "run.json").write_text(json.dumps(run, indent=2) + "\n")
+    for name, document in (("manifest.json", manifest_document), ("run.json", run)):
+        (folder / name).write_text(json.dumps(document, indent=2, allow_nan=False) + "\n")

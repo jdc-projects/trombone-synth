@@ -37,7 +37,13 @@ def scaled_sigmoid(x: Tensor) -> Tensor:
     return 2 * torch.sigmoid(x) ** math.log(10) + 1e-7
 
 
-def harmonic(f0: Tensor, amplitude: Tensor, distribution: Tensor) -> Tensor:
+# Harmonics are summed a second at a time: a whole 60 s melody at once would need gigabytes.
+CHUNK_FRAMES = 250
+
+
+def harmonic(
+    f0: Tensor, amplitude: Tensor, distribution: Tensor, chunk_frames: int = CHUNK_FRAMES
+) -> Tensor:
     """
     A sum of harmonics of `f0` [batch, frames] Hz, with an overall `amplitude` [batch, frames] and
     a relative `distribution` [batch, frames, harmonics]. Harmonics at or above Nyquist are
@@ -47,29 +53,43 @@ def harmonic(f0: Tensor, amplitude: Tensor, distribution: Tensor) -> Tensor:
     numbers = torch.arange(1, count + 1, device=f0.device, dtype=f0.dtype)
     audible = (f0[..., None] * numbers < NYQUIST).to(distribution.dtype)
     shares = distribution * audible
-    shares = shares / shares.sum(-1, keepdim=True).clamp_min(1e-7)
+    controls = amplitude[..., None] * shares / shares.sum(-1, keepdim=True).clamp_min(1e-7)
     f0_audio = upsample(f0[..., None])[..., 0]
-    amplitudes = upsample(amplitude[..., None] * shares)
-    amplitudes = amplitudes * (f0_audio[..., None] * numbers < NYQUIST)
     # Phase accumulates over the whole melody, so it is summed in double precision and wrapped
     # before the harmonic numbers multiply its rounding error.
     cycles = torch.cumsum(f0_audio.double() / SAMPLE_RATE, dim=1)
     cycles = torch.remainder(cycles - cycles[:, :1], 1.0)
-    phases = torch.remainder(cycles[..., None] * numbers.double(), 1.0).to(amplitudes.dtype)
-    return (amplitudes * torch.sin(2 * math.pi * phases)).sum(-1)
+    pieces: list[Tensor] = []
+    frames = f0.shape[1]
+    for first in range(0, frames - 1, chunk_frames):
+        last = min(first + chunk_frames, frames - 1)
+        span = slice(HOP * first, HOP * last)
+        # Interpolation between frame centres is local, so each piece matches the whole.
+        amplitudes = upsample(controls[:, first : last + 1])
+        amplitudes = amplitudes * (f0_audio[:, span, None] * numbers < NYQUIST)
+        phases = torch.remainder(cycles[:, span, None] * numbers.double(), 1.0)
+        pieces.append((amplitudes * torch.sin(2 * math.pi * phases.to(amplitudes.dtype))).sum(-1))
+    return torch.cat(pieces, 1)
+
+
+def noise_filters(magnitudes: Tensor) -> Tensor:
+    """
+    Linear-phase impulse responses, symmetric about their centre tap, with the magnitude response
+    `magnitudes` [..., bands], bands spread evenly from 0 Hz to Nyquist.
+    """
+    taps = 2 * (magnitudes.shape[-1] - 1)
+    impulse: Tensor = _fft.irfft(torch.complex(magnitudes, torch.zeros_like(magnitudes)), n=taps)
+    # A periodic window is symmetric about the centre tap too, so the filter stays linear-phase.
+    return torch.roll(impulse, taps // 2, dims=-1) * torch.hann_window(
+        taps, periodic=True, device=magnitudes.device, dtype=magnitudes.dtype
+    )
 
 
 def filtered_noise(magnitudes: Tensor, generator: torch.Generator | None = None) -> Tensor:
-    """
-    White noise shaped frame by frame by linear-phase filters whose magnitude response is
-    `magnitudes` [batch, frames, bands], bands spread evenly from 0 Hz to Nyquist.
-    """
+    """White noise shaped frame by frame by `noise_filters(magnitudes)` [batch, frames, bands]."""
     batch, frames, bands = magnitudes.shape
     taps = 2 * (bands - 1)
-    impulse: Tensor = _fft.irfft(torch.complex(magnitudes, torch.zeros_like(magnitudes)), n=taps)
-    impulse = torch.roll(impulse, taps // 2, dims=-1) * torch.hann_window(
-        taps, periodic=False, device=magnitudes.device, dtype=magnitudes.dtype
-    )
+    impulse = noise_filters(magnitudes)
     noise = (
         torch.rand(
             batch,

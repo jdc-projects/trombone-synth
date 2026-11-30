@@ -2,15 +2,16 @@
 
 Each successful training run publishes a GitHub Release tagged
 `model-<professional|mine>-<hash>`: the first 16 hex digits of the SHA-256 of the code, config
-and data hashes. The code hash covers `apps/model/src`, `pyproject.toml` and `uv.lock`; the config
-hash, the config file; the data hash is the [dataset's](features.md#splits). The weights file
-carries the config it was trained with, so it loads on its own.
+and data hashes. The code hash covers the Python files under `apps/model/src`, `pyproject.toml`
+and `uv.lock`; the config hash, the config file; the data hash is the
+[dataset's](features.md#splits). A smoke run's tag ends in `-smoke`, so it never stands in for a
+full run. The weights file carries the config it was trained with, so it loads on its own.
 
-| Asset               | Content                                                                  |
-| ------------------- | ------------------------------------------------------------------------ |
-| `model.safetensors` | Weights                                                                  |
-| `manifest.json`     | Everything a consumer needs (below)                                      |
-| `run.json`          | Settings, GPU, duration, cost, metrics, commit, data file list and split |
+| Asset               | Content                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `model.safetensors` | Weights                                                                                                        |
+| `manifest.json`     | Everything a consumer needs (below)                                                                            |
+| `run.json`          | Settings, GPU, duration and cost from launch, metrics, whether all steps ran, commit, data file list and split |
 
 ## Manifest
 

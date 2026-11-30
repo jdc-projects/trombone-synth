@@ -37,20 +37,34 @@ class Progress:
     stopped: str = "finished"
 
 
-def _device() -> torch.device:
-    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+def choose_device(wanted: str = "auto") -> torch.device:
+    """`cuda` refuses to fall back, so a paid GPU run never trains on its CPU by mistake."""
+    if wanted == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA was required but is not available")
+    if wanted == "auto":
+        wanted = "cuda" if torch.cuda.is_available() else "cpu"
+    return torch.device(wanted)
 
 
-def _loss(voice: Voice, loss: nn.Module, batch: Batch) -> Tensor:
-    made = voice(batch.f0_hz, batch.loudness_db, batch.voice)
+def _loss(
+    voice: Voice, loss: nn.Module, batch: Batch, generator: torch.Generator | None = None
+) -> Tensor:
+    made = voice(batch.f0_hz, batch.loudness_db, batch.voice, generator)
     value: Tensor = loss(made[:, None], batch.audio[:, None])
     return value
 
 
 @torch.no_grad()
-def validate(voice: Voice, loss: nn.Module, batches: list[Batch], device: torch.device) -> float:
+def validate(
+    voice: Voice, loss: nn.Module, batches: list[Batch], device: torch.device, seed: int = 0
+) -> float:
+    """The same excerpts and the same noise every time, so validation losses compare exactly."""
     voice.eval()
-    total = sum(float(_loss(voice, loss, batch.to(device))) * len(batch.voice) for batch in batches)
+    generator = torch.Generator(device).manual_seed(seed)
+    total = sum(
+        float(_loss(voice, loss, batch.to(device), generator)) * len(batch.voice)
+        for batch in batches
+    )
     voice.train()
     return total / max(1, sum(len(batch.voice) for batch in batches))
 
@@ -62,13 +76,14 @@ def train(
     checkpoint: Path,
     stop_at: float = float("inf"),
     log: Callable[[str], None] = print,
+    on: torch.device | None = None,
 ) -> tuple[Voice, Progress]:
     """
     Trains for `config.training.steps`, continuing from `checkpoint` if it exists, and stops early
     at the wall-clock time `stop_at` so there is time left to publish what was learned.
     """
     settings = config.training
-    device = _device()
+    device = on or choose_device()
     torch.manual_seed(config.seed)
     voice = Voice(config).to(device)
     loss = spectral_loss(config.loss).to(device)
@@ -86,6 +101,8 @@ def train(
         schedule.load_state_dict(saved["schedule"])
         generator.bit_generator.state = saved["generator"]
         torch.set_rng_state(saved["torch"].cpu())
+        if "cuda" in saved:  # pragma: no cover - tests run without a GPU
+            torch.cuda.set_rng_state_all([state.cpu() for state in saved["cuda"]])
         progress = Progress(**saved["progress"])
         log(f"Resumed at step {progress.step}")
 
@@ -95,7 +112,7 @@ def train(
 
     def save() -> None:
         progress.seconds = time.monotonic() - started
-        state = {
+        state: dict[str, Any] = {
             "config": config.to_dict(),
             "voice": voice.state_dict(),
             "optimiser": optimiser.state_dict(),
@@ -104,6 +121,8 @@ def train(
             "torch": torch.get_rng_state(),
             "progress": asdict(progress),
         }
+        if device.type == "cuda":  # pragma: no cover - tests run without a GPU
+            state["cuda"] = torch.cuda.get_rng_state_all()
         checkpoint.parent.mkdir(parents=True, exist_ok=True)
         torch.save(state, checkpoint.with_suffix(".tmp"))
         checkpoint.with_suffix(".tmp").replace(checkpoint)

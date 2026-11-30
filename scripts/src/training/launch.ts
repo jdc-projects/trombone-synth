@@ -27,7 +27,13 @@ const MINUTE = 60_000;
 export const KINDS = {
   smoke: {
     // The cheapest GPUs first: a smoke run proves the path, not the model.
-    gpus: ['NVIDIA RTX A4000', 'NVIDIA RTX A4500', 'NVIDIA RTX A5000', 'NVIDIA GeForce RTX 3090'],
+    gpus: [
+      'NVIDIA RTX A4500',
+      'NVIDIA RTX A5000',
+      'NVIDIA RTX 2000 Ada Generation',
+      'NVIDIA RTX A4000',
+      'NVIDIA GeForce RTX 3090',
+    ],
     deadlineMs: 20 * MINUTE,
     // Left after training for the resynthesis metrics and publishing.
     reserveMs: 4 * MINUTE,

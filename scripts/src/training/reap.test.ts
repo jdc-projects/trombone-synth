@@ -57,6 +57,22 @@ describe('reap', () => {
     expect(deadline(bare)).toBe(Date.parse(bare.createdAt) + 4 * 3_600_000);
   });
 
+  it('carries on past a pod it cannot terminate, then fails', async () => {
+    const late = { env: { TROMBONE_DEADLINE: String(NOW / 1000 - 600) } };
+    const terminated: string[] = [];
+    const runpod = {
+      pods: () => Promise.resolve([pod({ id: 'stuck', ...late }), pod({ id: 'next', ...late })]),
+      terminate: (id: string) => {
+        if (id === 'stuck') return Promise.reject(new Error('Runpod answered 409'));
+        terminated.push(id);
+        return Promise.resolve();
+      },
+    } as unknown as Runpod;
+
+    await expect(reap(runpod, NOW, () => undefined)).rejects.toThrow('stuck: Runpod answered 409');
+    expect(terminated).toEqual(['next']);
+  });
+
   it('says when there was nothing to do', async () => {
     const lines: string[] = [];
     await reap(fake([pod()]).runpod, NOW, (line) => lines.push(line));

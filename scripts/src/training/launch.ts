@@ -3,19 +3,19 @@
  * effects arrives in `Launcher`, so the rules can be tested against fakes.
  */
 import type { GitHub, Release } from '../github.ts';
-import { RunpodError, secretReference, type Pod, type Runpod } from '../runpod.ts';
+import { RunpodError, secretReference, type CreatePod, type Pod, type Runpod } from '../runpod.ts';
 
 export type Model = 'professional' | 'mine';
-export type Trigger = 'local' | 'actions';
+type Trigger = 'local' | 'actions';
 
 /** Every project pod's name starts with this, so the reaper and the metrics can find them. */
 export const POD_PREFIX = 'trombone-synth-train-';
 /** Training refuses to start below this balance in USD (docs/specs/operations/budget.md). */
 export const BALANCE_FLOOR = 150;
 // The stock image whose CUDA and PyTorch match the locked build; Runpod hosts often cache it.
-export const IMAGE =
+const IMAGE =
   'runpod/pytorch:2.2.0-cu1320-torch2150-ubuntu2404@sha256:be2b1487f7e8bf5f9d5c1f8cabbf62538d69e14093378ccc89febfc5ff678e65';
-export const MIN_CUDA = '13.2';
+const MIN_CUDA = '13.2';
 export const SECRETS = {
   release: 'trombone-synth-release-token',
   terminate: 'trombone-synth-training-key',
@@ -72,11 +72,12 @@ export interface Request {
   trigger: Trigger;
 }
 
-export type Outcome =
+type Outcome =
   | { kind: 'exists'; tag: string }
   | { kind: 'launched'; tag: string; pod: Pod }
   | { kind: 'published'; tag: string; release: Release }
-  | { kind: 'failed'; tag: string; reason: string };
+  /** `costUsd` estimates what the pod billed, as no release records it. */
+  | { kind: 'failed'; tag: string; reason: string; costUsd: number };
 
 export class Refusal extends Error {}
 
@@ -84,17 +85,52 @@ export function podName(model: Model, smoke: boolean): string {
   return `${POD_PREFIX}${model}${smoke ? '-smoke' : ''}`;
 }
 
-async function create(launcher: Launcher, gpus: readonly string[], body: (gpu: string) => object) {
+const RETRIES = 3;
+
+/**
+ * What to do after a failed create, following Runpod's advice: 400 (which includes no capacity)
+ * and 403 move to the next GPU, 429, 5xx and network failures are retried, anything else stops.
+ */
+function next(error: unknown): 'next-gpu' | 'retry' | 'stop' {
+  const status = error instanceof RunpodError ? error.status : undefined;
+  if (status === 400 || status === 403) return 'next-gpu';
+  if (status === undefined || status === 429 || status >= 500) return 'retry';
+  return 'stop';
+}
+
+/** A pod Runpod may have created although its answer was lost, so it is never left unknown. */
+async function made(launcher: Launcher, name: string): Promise<Pod | undefined> {
+  const pods = await launcher.runpod.pods().catch(() => []);
+  return pods.find((pod) => pod.name === name && pod.status !== 'TERMINATED');
+}
+
+/** The pod, or why this GPU cannot have it. */
+async function createOn(launcher: Launcher, body: CreatePod): Promise<Pod | string> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await launcher.runpod.createPod(body);
+    } catch (error) {
+      const action = next(error);
+      if (action === 'next-gpu') return (error as Error).message;
+      const pod = await made(launcher, body.name);
+      if (pod) return pod;
+      if (action === 'stop' || attempt === RETRIES) throw error;
+      await launcher.sleep(attempt * 10_000);
+    }
+  }
+}
+
+async function create(
+  launcher: Launcher,
+  gpus: readonly string[],
+  body: (gpu: string) => CreatePod,
+): Promise<Pod> {
   let last = '';
   for (const gpu of gpus) {
-    try {
-      return await launcher.runpod.createPod(body(gpu) as Parameters<Runpod['createPod']>[0]);
-    } catch (error) {
-      // 400 is also how Runpod reports no capacity, so the next GPU may still place.
-      if (!(error instanceof RunpodError) || error.status !== 400) throw error;
-      last = error.message;
-      launcher.log(`${gpu}: ${last}`);
-    }
+    const result = await createOn(launcher, body(gpu));
+    if (typeof result !== 'string') return result;
+    last = result;
+    launcher.log(`${gpu}: ${last}`);
   }
   throw new Refusal(`No GPU could be placed. Last answer: ${last}`);
 }
@@ -104,20 +140,12 @@ export async function launch(launcher: Launcher, request: Request): Promise<Outc
   const { model, smoke, dev } = request;
   const kind = smoke ? KINDS.smoke : KINDS.full;
 
-  let commit: string;
-  let suffix = '';
-  if (dev) {
-    const snapshot = launcher.git.snapshot();
-    commit = snapshot.commit;
-    suffix = `-dev-${commit.slice(0, 7)}`;
-    launcher.log(`Pushed the working tree to ${snapshot.branch}`);
-  } else {
+  if (!dev) {
     const changes = launcher.git.changes();
     if (changes.length > 0) {
       throw new Refusal(`Commit or stash first (or use --dev): ${changes.join(', ')}`);
     }
     if (!launcher.git.pushed()) throw new Refusal('Push this commit first (or use --dev)');
-    commit = launcher.git.head();
   }
 
   const balance = await launcher.runpod.balance();
@@ -128,12 +156,12 @@ export async function launch(launcher: Launcher, request: Request): Promise<Outc
   }
   launcher.log(`Balance $${balance.toFixed(2)}`);
 
-  const tag = launcher.tag(model, smoke) + suffix;
+  const base = launcher.tag(model, smoke);
   // A full run with the same code, config and data has nothing new to learn. Smoke and dev runs
   // prove the path and replace their last release, so they always run.
-  if (!smoke && !dev && (await launcher.github.release(tag))) {
-    launcher.log(`${tag} is already published; nothing to do`);
-    return { kind: 'exists', tag };
+  if (!smoke && !dev && (await launcher.github.release(base))) {
+    launcher.log(`${base} is already published; nothing to do`);
+    return { kind: 'exists', tag: base };
   }
 
   const name = podName(model, smoke);
@@ -143,6 +171,17 @@ export async function launch(launcher: Launcher, request: Request): Promise<Outc
   if (running.length > 0) {
     throw new Refusal(`${name} is already running (${running.map((pod) => pod.id).join(', ')})`);
   }
+
+  // Only once every check has passed, so a refused run leaves no branch behind.
+  let commit = launcher.git.head();
+  let suffix = '';
+  if (dev) {
+    const snapshot = launcher.git.snapshot();
+    commit = snapshot.commit;
+    suffix = `-dev-${commit.slice(0, 7)}`;
+    launcher.log(`Pushed the working tree to ${snapshot.branch}`);
+  }
+  const tag = base + suffix;
 
   // Secrets, so the pod's readable environment shows placeholders and never the values.
   await launcher.runpod.putSecret(SECRETS.release, launcher.releaseToken);
@@ -179,14 +218,16 @@ export async function launch(launcher: Launcher, request: Request): Promise<Outc
       `it terminates itself by ${new Date(deadline).toISOString()}`,
   );
   if (!request.wait) return { kind: 'launched', tag, pod };
-  return wait(launcher, pod, tag, deadline);
+  return wait(launcher, pod, tag, launchedAt, deadline);
 }
 
-/** A release for `tag`: the run's own, or the partial one a deadline leaves. */
-function find(releases: Release[], tag: string): Release | undefined {
+/** This run's release: its own tag, or the partial one a deadline leaves, published since launch. */
+function find(releases: Release[], tag: string, launchedAt: number): Release | undefined {
   return releases.find(
     (release) =>
       !release.draft &&
+      release.published_at !== null &&
+      Date.parse(release.published_at) >= launchedAt &&
       (release.tag_name === tag || release.tag_name.startsWith(`${tag}-partial-`)),
   );
 }
@@ -195,22 +236,38 @@ const POLL_MS = 30_000;
 // Past the deadline, the pod has had time to terminate itself and the reaper to run.
 const GRACE_MS = 5 * MINUTE;
 
-async function wait(launcher: Launcher, pod: Pod, tag: string, deadline: number): Promise<Outcome> {
+async function wait(
+  launcher: Launcher,
+  pod: Pod,
+  tag: string,
+  launchedAt: number,
+  deadline: number,
+): Promise<Outcome> {
+  const failed = (reason: string): Outcome => ({
+    kind: 'failed',
+    tag,
+    reason,
+    costUsd: (pod.cost * (launcher.now() - launchedAt)) / 3_600_000,
+  });
   for (;;) {
     await launcher.sleep(POLL_MS);
-    const current = await launcher.runpod.pod(pod.id);
-    const gone = !current || current.status === 'TERMINATED';
-    if (gone) {
-      const release = find(await launcher.github.releases(), tag);
-      if (release) {
-        launcher.log(`Published ${release.html_url}`);
-        return { kind: 'published', tag: release.tag_name, release };
+    try {
+      const current = await launcher.runpod.pod(pod.id);
+      if (!current || current.status === 'TERMINATED') {
+        const release = find(await launcher.github.releases(), tag, launchedAt);
+        if (release) {
+          launcher.log(`Published ${release.html_url}`);
+          return { kind: 'published', tag: release.tag_name, release };
+        }
+        return failed(`pod ${pod.id} ended without publishing`);
       }
-      return { kind: 'failed', tag, reason: `pod ${pod.id} ended without publishing` };
+    } catch (error) {
+      // A passing API failure must not end the watch, which is what terminates an overrun.
+      launcher.log(`Still waiting: ${(error as Error).message}`);
     }
     if (launcher.now() > deadline + GRACE_MS) {
       await launcher.runpod.terminate(pod.id);
-      return { kind: 'failed', tag, reason: `pod ${pod.id} overran its deadline; terminated` };
+      return failed(`pod ${pod.id} overran its deadline; terminated`);
     }
   }
 }

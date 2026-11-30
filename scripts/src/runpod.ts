@@ -3,7 +3,7 @@
  * https://api.runpod.io/v2/openapi.json; only the fields used are typed.
  */
 
-export const RUNPOD_API = 'https://api.runpod.io';
+const RUNPOD_API = 'https://api.runpod.io';
 
 export interface Pod {
   id: string;

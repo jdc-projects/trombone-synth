@@ -18,10 +18,10 @@ if (( count <= ${FAILURES:-0} )); then echo 500; else echo 204; fi
 """
 
 GIT = """#!/usr/bin/env bash
-if [[ " $* " == *" clone "* ]]; then
-  target="${@: -1}"
-  mkdir -p "$target/apps/model/pod"
-  cp "$FAKE_TRAIN" "$target/apps/model/pod/train.sh"
+echo "git $*" >> "$GIT_CALLS"
+if [[ " $* " == *" fetch "* ]]; then
+  mkdir -p apps/model/pod
+  cp "$FAKE_TRAIN" apps/model/pod/train.sh
 fi
 """
 
@@ -36,6 +36,7 @@ def pod(tmp_path: Path) -> dict[str, str]:
     return {
         "PATH": f"{bin_}:{os.environ['PATH']}",
         "CALLS": str(tmp_path / "calls"),
+        "GIT_CALLS": str(tmp_path / "git-calls"),
         "FAKE_TRAIN": str(tmp_path / "train.sh"),
         "TROMBONE_STATE": str(tmp_path / "state"),
         "TROMBONE_WORK": str(tmp_path / "work"),
@@ -82,6 +83,9 @@ def test_terminates_after_success(pod: dict[str, str]) -> None:
     (call,) = terminations(pod)
     assert call.endswith("https://api.runpod.io/v2/pods/pod1")
     assert "Bearer pod-key" in call
+    git = Path(pod["GIT_CALLS"]).read_text().splitlines()
+    assert any("fetch --quiet --depth=1" in line and line.endswith("c" * 40) for line in git)
+    assert git[-1] == "git checkout --quiet --detach FETCH_HEAD"
 
 
 def test_terminates_after_failure(pod: dict[str, str]) -> None:

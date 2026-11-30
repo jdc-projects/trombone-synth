@@ -19,6 +19,7 @@ locals {
       writable      = ["/tmp"]
       sentry_target = "node-nestjs"
       # Environment variable to key of the runpod secret.
+      # checkov:skip=CKV_SECRET_6:names a key of the Kubernetes secret, not a secret
       secret_env = { RUNPOD_RUNTIME_API_KEY = "runtime-api-key" }
     }
   }

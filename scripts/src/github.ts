@@ -1,6 +1,6 @@
 /** The GitHub release calls the training scripts make. */
 
-export interface Asset {
+interface Asset {
   name: string;
   /** `sha256:<hex>`, computed by GitHub on upload. */
   digest: string | null;
@@ -11,6 +11,7 @@ export interface Release {
   tag_name: string;
   prerelease: boolean;
   draft: boolean;
+  published_at: string | null;
   html_url: string;
   assets: Asset[];
 }

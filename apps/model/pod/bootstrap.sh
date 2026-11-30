@@ -58,11 +58,14 @@ fi
 # Everything else runs under one hard limit, ending at the absolute deadline. It runs in the
 # background so that a signal interrupts `wait` here at once.
 timeout --kill-after=30 $((TROMBONE_DEADLINE - now)) bash -euo pipefail -c '
+  # Only the commit itself, with the credential given to these git commands alone: the
+  # repository is private, and the commit may be on any branch.
   auth=$(printf "x-access-token:%s" "$RELEASE_GITHUB_TOKEN" | base64 | tr -d "\n")
-  git -c http.extraHeader="Authorization: Basic $auth" clone --quiet --filter=blob:none \
-    "https://github.com/$TROMBONE_REPOSITORY.git" "$0"
-  cd "$0"
-  git checkout --quiet --detach "$TROMBONE_COMMIT"
+  mkdir -p "$0" && cd "$0"
+  git init --quiet
+  git -c http.extraHeader="Authorization: Basic $auth" fetch --quiet --depth=1 \
+    "https://github.com/$TROMBONE_REPOSITORY.git" "$TROMBONE_COMMIT"
+  git checkout --quiet --detach FETCH_HEAD
   exec bash apps/model/pod/train.sh
 ' "$work" &
 child=$!

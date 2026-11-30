@@ -43,8 +43,9 @@ groups:
           summary: The API cannot read the Runpod balance, so spend is not being watched.
       - alert: TromboneSynthTrainingPodOverrunning
         expr: runpod_training_pods_overdue{namespace="${namespace}", job="${api_job}"} > 0
-        for: 5m
+        # Longer than the reaper's grace and its 15-minute schedule, so firing means it failed.
+        for: 20m
         labels:
           severity: critical
         annotations:
-          summary: A training pod has outlived its deadline and is still billing; the reaper has not removed it.
+          summary: A training pod has outlived its deadline by 20 minutes and is still billing; the reaper has not removed it.

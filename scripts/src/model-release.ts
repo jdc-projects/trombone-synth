@@ -3,7 +3,7 @@
  * to the experiment and cost logs and, for a deployable run started from GitHub Actions, point
  * models.lock.json at it. The workflow raises the pull request.
  *
- *   RELEASE_TAG=<tag> GITHUB_REPOSITORY=<owner/name> GITHUB_TOKEN=… RUNPOD_TRAINING_API_KEY=… \
+ *   RELEASE_TAG=<tag> GITHUB_REPOSITORY=<owner/name> GITHUB_TOKEN=… RUNPOD_RUNTIME_API_KEY=… \
  *     model-release.ts
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ const release = await releases.release(tag);
 const asset = release?.assets.find((candidate) => candidate.name === 'run.json');
 if (!release || !asset) throw new Error(`${tag} has no run.json`);
 const run = JSON.parse((await releases.asset(asset)).toString('utf8')) as RunRecord;
-const balance = await runpod(required('RUNPOD_TRAINING_API_KEY')).balance();
+const balance = await runpod(required('RUNPOD_RUNTIME_API_KEY')).balance();
 const now = new Date();
 
 function update(file: string, change: (text: string) => string): void {

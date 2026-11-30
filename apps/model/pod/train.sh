@@ -18,9 +18,13 @@ curl -fsSL -o /tmp/uv.tar.gz \
 echo "$uv_sha256  /tmp/uv.tar.gz" | sha256sum -c --quiet
 tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1
 
+# Installing and training run third-party code, which gets no credentials: only the price and
+# publish steps below are given them.
+without_credentials() { env -u RELEASE_GITHUB_TOKEN -u TROMBONE_TERMINATE_KEY -u RUNPOD_API_KEY "$@"; }
+
 cd apps/model
 log 'installing the locked environment with the CUDA build of PyTorch'
-uv sync --locked --no-default-groups --group cuda
+without_credentials uv sync --locked --no-default-groups --group cuda
 # Every later command uses that environment as it is: a plain `uv run` would restore the CPU build.
 export UV_NO_SYNC=1
 
@@ -28,7 +32,7 @@ smoke=()
 [[ $TROMBONE_SMOKE == 1 ]] && smoke=(--smoke)
 price=$(uv run python -m trombone_model.training.pod price)
 log "training at \$$price an hour"
-uv run python -m trombone_model.training "$TROMBONE_MODEL" "${smoke[@]}" \
+without_credentials uv run python -m trombone_model.training "$TROMBONE_MODEL" "${smoke[@]}" \
   --device cuda --out /work/runs \
   --stop-at "$TROMBONE_STOP_AT" --launched-at "$TROMBONE_LAUNCHED_AT" \
   --price-per-hour "$price" --commit "$TROMBONE_COMMIT"

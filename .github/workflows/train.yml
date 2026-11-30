@@ -3,6 +3,7 @@ name: Train
 # Starts a training pod and exits; the pod publishes a release, and the model release workflow
 # turns it into a pull request. See docs/specs/architecture/training.md.
 on:
+  # checkov:skip=CKV_GHA_7:the training spec requires a model selector; inputs reach the launcher only as validated arguments
   workflow_dispatch:
     inputs:
       model:
@@ -37,12 +38,13 @@ jobs:
       - name: Launch
         env:
           MODEL: ${{ inputs.model }}
-          SMOKE: ${{ inputs.smoke && '--smoke' || '' }}
+          SMOKE: ${{ inputs.smoke }}
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_GITHUB_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN }}
           RUNPOD_TRAINING_API_KEY: ${{ secrets.RUNPOD_TRAINING_API_KEY }}
-        # SMOKE is deliberately unquoted: it is one flag or nothing.
         run: |
           script=train
           [[ $MODEL == all ]] || script="train:$MODEL"
-          npm run "$script" -- $SMOKE --no-wait
+          flags=(--no-wait)
+          [[ $SMOKE == true ]] && flags+=(--smoke)
+          npm run "$script" -- "${flags[@]}"

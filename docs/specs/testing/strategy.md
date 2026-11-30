@@ -41,3 +41,7 @@ Git hooks format and scan for secrets on commit, and run every gate on push.
 
 All of format, build, lint, typecheck, tests and security scans pass locally (`npm run check`)
 before a pull request, and again in CI. Warnings fail; exceptions are targeted and explained.
+`npm run check` runs in CI's order: it removes build output and runs the suites that need no
+build first, as on a fresh checkout, so a test that passes only against a stale build fails
+locally too. Tests never assert wall-clock time, which varies by machine; they count work
+instead.

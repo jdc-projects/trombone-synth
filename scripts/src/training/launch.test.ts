@@ -45,6 +45,7 @@ interface Fake {
   secrets: Map<string, string>;
   terminated: string[];
   lines: string[];
+  discarded: string[];
 }
 
 function fake(
@@ -71,6 +72,7 @@ function fake(
   const secrets = new Map<string, string>();
   const terminated: string[] = [];
   const lines: string[] = [];
+  const discarded: string[] = [];
   const polls = [...(options.polls ?? [undefined])];
   const createErrors = [...(options.createErrors ?? [])];
   const pollErrors = [...(options.pollErrors ?? [])];
@@ -124,6 +126,7 @@ function fake(
       pushed: () => options.pushed ?? true,
       head: () => 'c'.repeat(40),
       snapshot: () => ({ commit: 'd'.repeat(40), branch: 'train/dev-ddddddd' }),
+      discard: (branch) => discarded.push(branch),
     },
     tag: (_, smoke) => TAG + (smoke ? '-smoke' : ''),
     bootstrap: 'echo bootstrap',
@@ -137,7 +140,7 @@ function fake(
     },
     log: (line) => lines.push(line),
   };
-  return { launcher, created, secrets, terminated, lines };
+  return { launcher, created, secrets, terminated, lines, discarded };
 }
 
 const FULL: Request = {
@@ -378,5 +381,12 @@ describe('launch', () => {
       /cannot be read: GitHub answered 404/,
     );
     expect(run.terminated).toEqual([]);
+  });
+
+  it('deletes the snapshot branch of a failed dev run', async () => {
+    const run = fake({ polls: [undefined] });
+    await launch(run.launcher, { ...FULL, dev: true, wait: true });
+
+    expect(run.discarded).toEqual(['train/dev-ddddddd']);
   });
 });

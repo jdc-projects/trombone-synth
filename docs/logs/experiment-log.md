@@ -1,4 +1,5 @@
 # Experiment log
 
-| Date | Run / release | Model | Settings | Hardware | Duration | Cost (USD) | Result |
-| ---- | ------------- | ----- | -------- | -------- | -------- | ---------- | ------ |
+| Date       | Run / release                                                                                                                                      | Model        | Settings                                   | Hardware         | Duration | Cost (USD) | Result                                                                                                   |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------------------------------------------ | ---------------- | -------- | ---------- | -------------------------------------------------------------------------------------------------------- |
+| 2026-11-30 | [model-professional-3d31f3fe4ca214fc-smoke](https://github.com/jdc-projects/trombone-synth/releases/tag/model-professional-3d31f3fe4ca214fc-smoke) | professional | 4 steps, batch 2, 0.5 s excerpts, lr 0.001 | NVIDIA RTX A4000 | 6.9 min  | 0.03       | finished; trainLoss 8.203, validationLoss 7.696, pitchErrorCentsMedian 2270, loudnessErrorDbMedian 5.620 |

@@ -72,6 +72,9 @@ const workingTree: Git = {
     git('push', '--quiet', 'origin', `${commit}:refs/heads/${branch}`);
     return { commit, branch };
   },
+  discard: (branch) => {
+    git('push', '--quiet', 'origin', '--delete', branch);
+  },
 };
 
 const releaseToken = required('RELEASE_GITHUB_TOKEN');

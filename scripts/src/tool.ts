@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
-import { chmod, mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { startImage } from './image-start.ts';
@@ -143,6 +143,7 @@ async function scanImage(tag: string): Promise<void> {
   const archive = `.cache/tools/${tag.replaceAll(/[^\w.-]/g, '_')}.tar`;
   run('docker', ['save', '--output', archive, tag]);
   inContainer(images.trivy, ['image', '--input', archive, ...trivyPolicy]);
+  await rm(archive);
 }
 
 async function runTrivy(): Promise<void> {
@@ -153,6 +154,11 @@ async function runTrivy(): Promise<void> {
     const tag = `trombone-synth/${path.basename(path.dirname(dockerfile))}:scan`;
     run('docker', ['build', '--load', '--file', dockerfile, '--tag', tag, '.']);
     await scanImage(tag);
+    // A CI runner's Docker storage is capped (10Gi), and the worker image and its build alone
+    // take about half, so each image and its build cache go before the next is built. Locally
+    // the cache is kept, as it saves downloading PyTorch again.
+    run('docker', ['image', 'rm', tag]);
+    if (process.env['CI']) run('docker', ['builder', 'prune', '--force']);
   }
 }
 

@@ -1,8 +1,18 @@
 # Model
 
-Python package for the training data (`python -m trombone_model.data`), synthesiser, training,
-evaluation and the Runpod worker (`python -m trombone_model.serving`). Run checks from the root
-with `npm run lint`, `typecheck` and `test:python`.
+Python package for the training data (`python -m trombone_model.data`), synthesiser
+(`trombone_model.synth`), training (`python -m trombone_model.training`) and the Runpod worker
+(`python -m trombone_model.serving`). Run checks from the root with `npm run lint`, `typecheck`
+and `test:python`.
+
+Train on this machine, building the dataset first if needed, into `data/runs/<tag>/release/`:
+
+```bash
+npm run fit -w @trombone-synth/model -- professional --smoke   # a few steps; drop --smoke for all
+```
+
+`uv sync` installs PyTorch's CPU build; the training pod installs the CUDA one with
+`uv sync --locked --no-group cpu --group cuda`.
 
 Design: [model](../../docs/specs/architecture/model.md),
 [inference](../../docs/specs/architecture/inference.md),

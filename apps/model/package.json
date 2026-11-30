@@ -8,7 +8,8 @@
     "lint": "uv run --locked ruff check && uv run --locked ruff format --check",
     "typecheck": "uv run --locked pyright",
     "test:python": "uv run --locked pytest",
-    "data:professional": "uv run --locked python -m trombone_model.data professional"
+    "data:professional": "uv run --locked python -m trombone_model.data professional",
+    "fit": "uv run --locked python -m trombone_model.training"
   },
   "dependencies": {
     "@trombone-synth/contracts": "*"

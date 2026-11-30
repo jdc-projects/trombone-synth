@@ -1,0 +1,68 @@
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests import tiny
+from trombone_model.synth.network import Voice
+from trombone_model.training import excerpts, release
+
+HASHES = {"codeHash": "c", "configHash": "f", "dataHash": "d"}
+
+
+def summary(**statistics: Any) -> dict[str, Any]:
+    return {"statistics": tiny.STATISTICS | statistics}
+
+
+def test_the_manifest_meets_its_contract() -> None:
+    document = release.manifest(tiny.config(), summary(), HASHES, "a" * 40)
+    assert document["voices"][0]["id"] == "professional"
+    assert "examples" not in document["voices"][0]
+    assert document["sampleRate"] == 48_000
+    assert document["frameRate"] == 250
+
+
+def test_refuses_a_manifest_that_breaks_its_contract() -> None:
+    with pytest.raises(ValueError, match="breaks its contract"):
+        release.manifest(tiny.config(), summary(), HASHES, "not a commit")
+
+
+def test_the_code_hash_covers_sources_and_the_lock(tmp_path: Path) -> None:
+    (tmp_path / "src/pkg/__pycache__").mkdir(parents=True)
+    (tmp_path / "src/pkg/a.py").write_text("a = 1\n")
+    (tmp_path / "pyproject.toml").write_text("")
+    (tmp_path / "uv.lock").write_text("")
+    first = release.code_hash(tmp_path)
+    (tmp_path / "src/pkg/__pycache__/a.pyc").write_bytes(b"cache")
+    assert release.code_hash(tmp_path) == first
+    (tmp_path / "uv.lock").write_text("changed")
+    assert release.code_hash(tmp_path) != first
+
+
+def test_the_tag_names_the_model_and_its_hashes() -> None:
+    tag = release.release_tag("professional", "c", "f", "d")
+    assert re.fullmatch(r"model-professional-[0-9a-f]{16}", tag)
+    assert release.release_tag("professional", "c", "f", "e") != tag
+
+
+def test_the_commit_is_the_checked_out_one() -> None:
+    assert re.fullmatch(r"[0-9a-f]{40}", release.commit())
+
+
+def test_measures_resynthesis_of_the_validation_takes(tmp_path: Path) -> None:
+    takes = excerpts.load(tiny.dataset(tmp_path), "validation", ("professional",))
+    metrics = release.resynthesis(Voice(tiny.config()).eval(), takes)
+    assert set(metrics) == {"pitchErrorCentsMedian", "loudnessErrorDbMedian"}
+    assert metrics["loudnessErrorDbMedian"] >= 0
+
+
+def test_writes_the_three_assets(tmp_path: Path) -> None:
+    release.write(tmp_path / "out", Voice(tiny.config()), {"m": 1}, {"r": 2})
+    assert sorted(path.name for path in (tmp_path / "out").iterdir()) == [
+        "manifest.json",
+        "model.safetensors",
+        "run.json",
+    ]
+    assert json.loads((tmp_path / "out/run.json").read_text()) == {"r": 2}

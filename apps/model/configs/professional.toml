@@ -1,0 +1,44 @@
+# Model B: the professional voice, from the external samples. Changing anything here changes the
+# config hash, and so the release.
+model = "professional"
+dataset = "professional"
+voices = ["professional"]
+seed = 0
+
+[synth]
+# Enough to reach the Harmon mute's brightness; those above Nyquist are silenced.
+harmonics = 150
+noise_bands = 65
+room_seconds = 0.5
+
+[network]
+hidden = 512
+layers = 3
+recurrent = 512
+# Used only when a model has more than one voice.
+voice_embedding = 16
+
+[loss]
+fft_sizes = [4096, 2048, 1024, 512, 256, 128]
+log_magnitude = 1.0
+linear_magnitude = 1.0
+
+[training]
+steps = 30000
+batch = 16
+excerpt_seconds = 1.0
+learning_rate = 1e-3
+final_learning_rate = 1e-4
+gradient_clip = 3.0
+checkpoint_every = 500
+validate_every = 1000
+log_every = 100
+
+# Overrides [training] for --smoke: the whole path in a few steps.
+[smoke]
+steps = 4
+batch = 2
+excerpt_seconds = 0.5
+checkpoint_every = 2
+validate_every = 4
+log_every = 1

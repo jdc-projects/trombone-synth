@@ -51,4 +51,9 @@ for (const app of apps) {
   const reference = (JSON.parse(digests) as string[]).find((ref) => ref.startsWith(`${image}@`));
   if (!reference) throw new Error(`No pushed digest for ${tag}`);
   appendFileSync(output, `${app}=${reference}\n`);
+
+  // A CI runner's Docker storage is capped (10Gi) and the worker alone takes about half, so each
+  // pushed image and its build cache go before the next is built.
+  run('docker', ['image', 'rm', tag]);
+  if (process.env['CI']) run('docker', ['builder', 'prune', '--force']);
 }

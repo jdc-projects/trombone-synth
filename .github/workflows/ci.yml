@@ -84,6 +84,7 @@ jobs:
             echo 'No AVX2: PyTorch uses its default kernels'
             echo 'ATEN_CPU_CAPABILITY=default' >> "$GITHUB_ENV"
           fi
+      - run: bash scripts/diagnose-sigill.sh
       - run: npm run test:web
       - run: npm run test:e2e
       - run: npm run test:load

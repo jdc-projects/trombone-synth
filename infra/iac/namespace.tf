@@ -22,3 +22,14 @@ resource "kubernetes_secret_v1" "registry" {
     })
   }
 }
+
+resource "kubernetes_secret_v1" "runpod" {
+  metadata {
+    name      = "runpod"
+    namespace = local.namespace
+  }
+
+  data = {
+    "runtime-api-key" = var.runpod_runtime_api_key
+  }
+}

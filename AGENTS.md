@@ -28,6 +28,8 @@ Trombone Synth: MIDI in, trombone audio out. Start with the
 | `npm run lint` · `typecheck` · `test` · `security` | Groups; each member is `<group>:<name>`                  |
 | `npm run generate`                                 | Regenerate OpenAPI and schemas after changing a contract |
 | `npm run data`                                     | Download and prepare training data into `data/`          |
+| `npm run train` (`:professional`, `:mine`)         | Train on a Runpod pod (paid; `--smoke` first)            |
+| `npm run runpod:balance`                           | Runpod credit balance                                    |
 
 Setup: [local development](docs/runbooks/local-development.md).
 

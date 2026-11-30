@@ -198,6 +198,90 @@
       ]
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "id": 8,
+      "type": "timeseries",
+      "title": "Runpod balance (USD)",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "runpod_balance_usd{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}",
+          "legendFormat": "balance",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 150
+              },
+              {
+                "color": "green",
+                "value": 170
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "id": 9,
+      "type": "timeseries",
+      "title": "Training pods",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "runpod_training_pods{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}",
+          "legendFormat": "running",
+          "refId": "A"
+        },
+        {
+          "expr": "runpod_training_pods_overdue{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}",
+          "legendFormat": "past their deadline",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
       "id": 7,
       "type": "logs",
       "title": "Logs",
@@ -207,7 +291,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 32,
         "w": 24,
         "h": 12
       },

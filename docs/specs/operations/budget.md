@@ -26,4 +26,6 @@ Running out is a serious failure. **Aim to spend well under $50.**
   ([training](../architecture/training.md)).
 - Check the balance before paid work and log what each step cost. The README reports the total.
 - Never create other billable Runpod resources (network volumes, persistent pods) without
-  recording why.
+  recording why. Each training pod has a 10 GB host volume, for its restart guard, which goes with
+  the pod ([training](../architecture/training.md#never-leave-a-pod-running)).
+- `npm run runpod:balance` reads the balance.

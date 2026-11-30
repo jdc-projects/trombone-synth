@@ -16,7 +16,11 @@ gets its DSN from the page, so one image works anywhere.
 
 HTTP rate, errors and latency; renders by voice and outcome; queue delay, cold starts and
 inference time; cache hits; notes moved; Runpod balance; endpoint workers and jobs; project pods
-running and their age.
+running and past their deadline.
+
+The api reads the Runpod figures with its runtime key, at most once a minute
+(`runpod_balance_usd`, `runpod_training_pods`, `runpod_training_pods_overdue`); a figure Runpod
+refuses is absent rather than zero, and an absent balance raises its own alert.
 
 ## Dashboard and alerts
 
@@ -28,7 +32,8 @@ Alerts are `PrometheusRule` resources:
 | API down / high error rate | No scrape, or sustained 5xx               |
 | Renders failing            | Failure ratio over threshold              |
 | Balance low                | [Budget thresholds](budget.md#thresholds) |
+| Balance unknown            | No balance reading for 30 minutes         |
 | Workers not scaling down   | Workers present long after the last job   |
-| Training pod overrunning   | Project pod older than its time limit     |
+| Training pod overrunning   | Project pod present past its deadline     |
 
 Every feature adds its own metrics and alerts as part of the same change.

@@ -4,3 +4,4 @@ export * from './melodies.ts';
 export * from './errors.ts';
 export * from './manifest.ts';
 export * from './renders.ts';
+export * from './models-lock.ts';

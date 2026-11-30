@@ -75,15 +75,18 @@ jobs:
             echo "Attempt $attempt did not finish; retrying"
           done
           exit 1
+      - name: Match PyTorch to the runner's CPU
+        # The homelab's Xeons have no AVX2, and PyTorch's AVX2 kernels die there with an illegal
+        # instruction (exit 132), so they use its plain kernels instead.
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          if ! grep -q -w avx2 /proc/cpuinfo; then
+            echo 'No AVX2: PyTorch uses its default kernels'
+            echo 'ATEN_CPU_CAPABILITY=default' >> "$GITHUB_ENV"
+          fi
       - run: npm run test:web
       - run: npm run test:e2e
       - run: npm run test:load
-      - name: Runner CPU
-        # PyTorch's CPU build needs AVX2; an older node fails with an illegal instruction (exit 132).
-        if: failure()
-        run: |
-          grep -m1 'model name' /proc/cpuinfo
-          grep -m1 -o -w -E 'avx2|avx512f' /proc/cpuinfo | sort -u || echo 'No AVX2 or AVX-512'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

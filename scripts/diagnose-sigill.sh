@@ -1,17 +1,13 @@
 #!/usr/bin/env bash
-# Temporary: catch the instruction behind the homelab runners' SIGILL. Never merged.
+# Temporary: does one OpenMP thread stop the SIGILL in MKL's exp? Never merged.
 set -u
-sudo apt-get install -y -qq gdb >/dev/null 2>&1 || { echo "gdb install failed"; exit 0; }
 cd apps/model
 op="import torch; torch.exp(-torch.arange(47999) / 2400.0).sum().item()"
-for i in $(seq 150); do
-  out=$(gdb -q -batch -ex 'set pagination off' -ex run -ex 'info symbol $pc' -ex 'x/4i $pc' \
-    -ex 'bt 25' -ex 'info threads' --args .venv/bin/python -c "$op" 2>&1)
-  if grep -q SIGILL <<<"$out"; then
-    echo "SIGILL on attempt $i"
-    grep -vE '^\[(New|Thread) Thread|Using host libthread|^\[Inferior' <<<"$out" | tail -60
-    grep -m1 'model name' /proc/cpuinfo
-    exit 0
-  fi
+for threads in "" 1; do
+  crashes=0
+  for _ in $(seq 150); do
+    env -u MKL_ENABLE_INSTRUCTIONS ${threads:+OMP_NUM_THREADS=$threads} .venv/bin/python -c "$op" 2>/dev/null
+    [ $? -eq 132 ] && crashes=$((crashes + 1))
+  done
+  echo "OMP_NUM_THREADS=${threads:-unset}: $crashes/150 illegal instructions"
 done
-echo "No SIGILL in 150 attempts under gdb"

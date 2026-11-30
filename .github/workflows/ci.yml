@@ -86,7 +86,7 @@ jobs:
             echo 'MKL_ENABLE_INSTRUCTIONS=AVX' >> "$GITHUB_ENV"
           fi
       - run: bash scripts/diagnose-sigill.sh
-        timeout-minutes: 20
+        timeout-minutes: 28
       - run: npm run test:web
       - run: npm run test:e2e
       - run: npm run test:load

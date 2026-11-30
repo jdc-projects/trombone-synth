@@ -8,11 +8,12 @@ from typing import Any
 import numpy as np
 import pytest
 import soundfile
+import torch
 
 from tests import tiny
 from trombone_model.data.features import HOP
 from trombone_model.serving import fixture
-from trombone_model.serving.handler import flac_base64, load_models, make_handler
+from trombone_model.serving.handler import device, flac_base64, load_models, make_handler
 
 FRAMES = 250
 VALID: dict[str, Any] = {
@@ -82,3 +83,25 @@ def test_the_real_fixture_is_the_professional_model(tmp_path: Path) -> None:
     release = fixture.write(tmp_path)
     assert release.name == "professional"
     assert set(load_models(tmp_path)) == {"professional"}
+
+
+def test_renders_on_the_cpu_when_asked_or_without_a_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.delenv("TROMBONE_DEVICE", raising=False)
+    assert device() == torch.device("cpu")
+    assert device("cpu") == torch.device("cpu")
+
+
+def test_prefers_the_gpu_when_there_is_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.delenv("TROMBONE_DEVICE", raising=False)
+    assert device() == torch.device("cuda")
+
+
+def test_refuses_to_start_when_told_to_use_a_gpu_it_cannot_see(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setenv("TROMBONE_DEVICE", "cuda")
+    with pytest.raises(RuntimeError, match="no usable GPU"):
+        device()

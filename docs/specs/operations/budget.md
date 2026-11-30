@@ -31,4 +31,4 @@ Running out is a serious failure. **Aim to spend well under $50.**
 
 Only training and its workflows read the balance. Serving is bounded instead by the API's
 [render limits](../architecture/api.md#limits-and-protection): at most 100 renders a day, each a
-few seconds of a scale-to-zero CPU worker.
+few seconds of a scale-to-zero GPU worker, plus its idle timeout.

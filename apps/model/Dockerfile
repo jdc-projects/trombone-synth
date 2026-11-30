@@ -12,11 +12,12 @@ RUN apt-get update \
 FROM base AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f /uv /usr/local/bin/uv
 COPY apps/model/pyproject.toml apps/model/uv.lock apps/model/.python-version ./
-# Dependencies first, so a code change does not reinstall them. Serving runs on the CPU build.
-RUN uv sync --locked --no-default-groups --group cpu --no-install-project
+# Dependencies first, so a code change does not reinstall them. Serving renders on a GPU, with
+# PyTorch's CUDA build, whose wheels bring the CUDA libraries; Runpod's hosts supply the driver.
+RUN uv sync --locked --no-default-groups --group cuda --no-install-project
 COPY apps/model/src ./src
 COPY apps/model/configs ./configs
-RUN uv sync --locked --no-default-groups --group cpu
+RUN uv sync --locked --no-default-groups --group cuda
 COPY apps/model/models ./models
 ARG FIXTURE=0
 RUN if [ "$FIXTURE" = 1 ]; then .venv/bin/python -m trombone_model.serving.fixture models; fi

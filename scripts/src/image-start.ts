@@ -67,6 +67,9 @@ function startLockedDown(tag: string, command: string[] = []): string {
     '--user=1000:1000',
     // Sentry starts as it does when deployed; nothing listens at this address.
     '--env=SENTRY_DSN=http://key@127.0.0.1:9/1',
+    // The probe only starts the worker: one thread keeps PyTorch's MKL off the multithreaded path
+    // that dies with an illegal instruction on CPUs without AVX2, like the homelab runners'.
+    '--env=OMP_NUM_THREADS=1',
     '--tmpfs=/tmp',
     '--tmpfs=/repo/apps/web/.next/cache',
     tag,

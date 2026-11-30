@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 import soundfile
+import torch
 from jsonschema import Draft202012Validator
 
 from trombone_model.data.features import SAMPLE_RATE, Audio
@@ -40,13 +41,26 @@ class Model:
     tag: str
 
 
-def load_models(folder: Path = MODELS) -> dict[str, Model]:
+def device(requested: str | None = None) -> torch.device:
+    """
+    Where the models render: `TROMBONE_DEVICE`, else the GPU when there is one. The endpoint asks
+    for `cuda`, so a worker placed without a usable GPU refuses to start rather than render slowly.
+    """
+    requested = requested or os.environ.get("TROMBONE_DEVICE")
+    if requested == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("TROMBONE_DEVICE is cuda, but PyTorch sees no usable GPU.")
+    return torch.device(requested or ("cuda" if torch.cuda.is_available() else "cpu"))
+
+
+def load_models(folder: Path = MODELS, on: torch.device | None = None) -> dict[str, Model]:
     """Each voice's model, from one folder per model release: its weights and its `run.json`."""
+    target = on or device()
     models: dict[str, Model] = {}
     releases = sorted(path for path in folder.glob("*") if (path / "model.safetensors").exists())
     for release in releases:
         record = json.loads((release / "run.json").read_text())
-        model = Model(weights.load_voice(release / "model.safetensors"), record["releaseTag"])
+        voice = weights.load_voice(release / "model.safetensors").to(target)
+        model = Model(voice, record["releaseTag"])
         models |= dict.fromkeys(model.voice.config.voices, model)
     return models
 

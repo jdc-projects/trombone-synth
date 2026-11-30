@@ -19,13 +19,15 @@ resource "runpod_serverless_endpoint" "worker" {
   env = {
     SENTRY_DSN  = data.sentry_key.worker.dsn["public"]
     APP_VERSION = var.release
+    # A worker placed without a usable GPU refuses to start rather than render on the CPU.
+    TROMBONE_DEVICE = "cuda"
   }
 
-  # CPU until the benchmark settles docs/decisions/0011-inference-hardware.md.
-  cpu = [
-    { cpu_type_id = "cpu5c", vcpu_count = 4 },
-    { cpu_type_id = "cpu3c", vcpu_count = 4 },
-  ]
+  # docs/decisions/0017-gpu-inference.md: the 16 GB tier, with the 24 GB tier when it has no
+  # capacity, on hosts whose driver runs the locked CUDA 13.2 build (as for training).
+  gpu_pools        = ["AMPERE_16", "AMPERE_24"]
+  gpu_count        = 1
+  min_cuda_version = "13.2"
 
   # Never any active workers; at most two, which bounds spend.
   workers_min  = 0

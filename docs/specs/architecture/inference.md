@@ -17,7 +17,9 @@ unless it would clip. `modelVersion` is the release tag the weights came from.
 
 The worker (`apps/model/Dockerfile`, `trombone_model.serving`) loads every model in
 `apps/model/models/`, which `npm run models` fills from the lockfile, checking each asset's digest.
-It renders on the CPU build of PyTorch and reports errors, without the request, to Sentry.
+It renders on a GPU with the CUDA build of PyTorch (`TROMBONE_DEVICE=cuda`: a worker placed without
+a usable GPU refuses to start) and reports errors, without the request, to Sentry. Locally and in
+CI it renders on whatever the machine has.
 
 ## Request flow
 
@@ -42,14 +44,14 @@ Asynchronous `run` + `status` lets the app explain cold starts instead of holdin
 
 ## Endpoint settings
 
-| Setting                  | Value                                                                           | Why                                                                |
-| ------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Active (minimum) workers | **0, always**                                                                   | Scale to zero                                                      |
-| Maximum workers          | 2                                                                               | Bounds spend                                                       |
-| Idle timeout             | 30 s                                                                            | Covers a user trying several voices without paying for long idling |
-| Execution timeout        | 120 s                                                                           | Stops a hung request                                               |
-| FlashBoot                | On                                                                              | Shorter cold starts                                                |
-| Hardware                 | The cheapest option that renders a 60 s melody comfortably, chosen by benchmark | Cost                                                               |
+| Setting                  | Value                                                                                                            | Why                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Active (minimum) workers | **0, always**                                                                                                    | Scale to zero                                                      |
+| Maximum workers          | 2                                                                                                                | Bounds spend                                                       |
+| Idle timeout             | 30 s                                                                                                             | Covers a user trying several voices without paying for long idling |
+| Execution timeout        | 120 s                                                                                                            | Stops a hung request                                               |
+| FlashBoot                | On                                                                                                               | Shorter cold starts                                                |
+| Hardware                 | One GPU: the 16 GB tier, else the 24 GB tier; CUDA 13.2 or later ([0017](../../decisions/0017-gpu-inference.md)) | GPU availability is why the app uses Runpod                        |
 
 Model weights are baked into the worker image, so a cold start downloads nothing extra.
 

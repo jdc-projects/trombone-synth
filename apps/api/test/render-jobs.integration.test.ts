@@ -1,0 +1,156 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { renderJobSchema, renderSchema } from '@trombone-synth/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import type { Endpoint, EndpointJob } from '../src/renders/endpoint.client.ts';
+import { LIMITS, RenderJobs } from '../src/renders/render-jobs.ts';
+import { RENDER_JOBS } from '../src/renders/renders.service.ts';
+import { MODELS_DIR } from '../src/voices/voices.service.ts';
+import { createTestApp } from './create-test-app.ts';
+
+function models(): string {
+  const folder = mkdtempSync(path.join(tmpdir(), 'models-'));
+  mkdirSync(path.join(folder, 'professional'));
+  writeFileSync(
+    path.join(folder, 'professional/run.json'),
+    JSON.stringify({ releaseTag: 'model-professional-1', model: 'professional' }),
+  );
+  return folder;
+}
+
+const flac = Buffer.from('fLaC audio').toString('base64');
+
+/** The API with a faked Runpod endpoint, answering each status request in turn. */
+async function api(answers: EndpointJob[]) {
+  const runs: unknown[] = [];
+  const endpoint: Endpoint = {
+    run: (input) => {
+      runs.push(input);
+      return Promise.resolve(`job-${String(runs.length)}`);
+    },
+    status: () => Promise.resolve(answers.length > 1 ? answers.shift() : answers[0]),
+    health: () => Promise.resolve({ workers: { idle: 0, running: 0 } }),
+    cancel: () => Promise.resolve(),
+  };
+  const events = { started() {}, cached() {}, coldStart() {}, finished() {}, refused() {} };
+  const jobs = new RenderJobs(endpoint, events);
+  const app = await createTestApp([
+    [RENDER_JOBS, jobs],
+    [MODELS_DIR, models()],
+  ]);
+  return { app, runs };
+}
+
+let app: NestFastifyApplication | undefined;
+afterEach(async () => {
+  await app?.close();
+});
+
+const start = (target: NestFastifyApplication, melody = 'legato-phrase', voice = 'professional') =>
+  target.inject({ method: 'POST', url: '/api/v1/renders', payload: { voice, melody } });
+
+describe('model renders', () => {
+  it('starts a render, reports a cold start, then serves the FLAC', async () => {
+    const setup = await api([
+      { status: 'IN_QUEUE' },
+      {
+        status: 'COMPLETED',
+        output: { audioFlacBase64: flac, modelVersion: 'model-professional-1' },
+      },
+    ]);
+    app = setup.app;
+    const created = await start(app);
+
+    expect(created.statusCode).toBe(202);
+    const { job } = renderSchema.parse(created.json());
+    expect(job?.status).toBe('queued');
+    expect(setup.runs[0]).toMatchObject({ version: 1, voice: 'professional' });
+
+    const cold = await app.inject({ url: `/api/v1/renders/${job?.id ?? ''}` });
+    expect(renderJobSchema.parse(cold.json()).status).toBe('starting');
+    expect(cold.headers['cache-control']).toBe('no-store');
+
+    await new Promise((resolve) => setTimeout(resolve, LIMITS.pollMs));
+    const done = renderJobSchema.parse(
+      (await app.inject({ url: `/api/v1/renders/${job?.id ?? ''}` })).json(),
+    );
+    expect(done).toMatchObject({ status: 'completed', modelVersion: 'model-professional-1' });
+
+    const audio = await app.inject({ url: `/api/v1/renders/${job?.id ?? ''}/audio` });
+    expect(audio.statusCode).toBe(200);
+    expect(audio.headers['content-type']).toBe('audio/flac');
+    expect(audio.rawPayload.toString()).toBe('fLaC audio');
+  });
+
+  it('serves a repeat from the cache', async () => {
+    const setup = await api([{ status: 'COMPLETED', output: { audioFlacBase64: flac } }]);
+    app = setup.app;
+    const first = renderSchema.parse((await start(app)).json());
+    await app.inject({ url: `/api/v1/renders/${first.job?.id ?? ''}` });
+    const again = renderSchema.parse((await start(app)).json());
+
+    expect(again.job?.status).toBe('completed');
+    expect(setup.runs).toHaveLength(1);
+  });
+
+  it('reports a failed render', async () => {
+    app = (await api([{ status: 'FAILED', error: 'worker crashed' }])).app;
+    const { job } = renderSchema.parse((await start(app)).json());
+    const status = renderJobSchema.parse(
+      (await app.inject({ url: `/api/v1/renders/${job?.id ?? ''}` })).json(),
+    );
+
+    expect(status).toMatchObject({ status: 'failed', error: 'The render failed.' });
+    expect((await app.inject({ url: `/api/v1/renders/${job?.id ?? ''}/audio` })).statusCode).toBe(
+      404,
+    );
+  });
+
+  it('refuses with 429 when one client starts too many', async () => {
+    app = (await api([{ status: 'IN_QUEUE' }])).app;
+    const melodies = [
+      'legato-phrase',
+      'slide-showcase',
+      'b-flat-major-scale',
+      'f-major-arpeggio',
+      'ode-to-joy',
+      'twinkle-twinkle',
+      'frere-jacques',
+    ];
+    const codes: number[] = [];
+    for (const melody of melodies) codes.push((await start(app, melody)).statusCode);
+
+    expect(codes.filter((code) => code === 429).length).toBeGreaterThan(0);
+  });
+
+  it('answers 200 with curves alone for a voice without a model', async () => {
+    app = (await api([])).app;
+    const response = await start(app, 'legato-phrase', 'cup');
+
+    expect(response.statusCode).toBe(200);
+    expect(renderSchema.parse(response.json()).job).toBeNull();
+  });
+
+  it('answers 404 for an unknown render', async () => {
+    app = (await api([])).app;
+
+    expect((await app.inject({ url: '/api/v1/renders/unknown' })).statusCode).toBe(404);
+    expect((await app.inject({ url: '/api/v1/renders/unknown/audio' })).statusCode).toBe(404);
+  });
+
+  it('lists the deployed model version with each voice', async () => {
+    app = (await api([])).app;
+    const { voices } = (await app.inject({ url: '/api/v1/voices' })).json<{
+      voices: { id: string; modelVersion: string | null }[];
+    }>();
+
+    expect(voices.find(({ id }) => id === 'professional')?.modelVersion).toBe(
+      'model-professional-1',
+    );
+    expect(voices.find(({ id }) => id === 'open')?.modelVersion).toBeNull();
+  });
+});

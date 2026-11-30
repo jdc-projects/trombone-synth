@@ -10,6 +10,7 @@ dependencies = [
   "numpy>=2,<3",
   "runpod>=2,<3",
   "safetensors>=0.8,<0.9",
+  "sentry-sdk>=3,<4",
   "soundfile>=0.14,<0.15",
   "auraloss>=0.4,<0.5",
 ]

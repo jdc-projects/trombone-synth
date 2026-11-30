@@ -72,6 +72,15 @@ resource "kubernetes_deployment_v1" "app" {
           }
 
           dynamic "env" {
+            for_each = each.value.env
+
+            content {
+              name  = env.key
+              value = env.value
+            }
+          }
+
+          dynamic "env" {
             for_each = each.value.secret_env
 
             content {

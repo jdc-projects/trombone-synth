@@ -1,6 +1,9 @@
 /** The scheduled backstop: terminate any project pod that outlived its deadline. */
 import type { Pod, Runpod } from '../runpod.ts';
-import { KINDS, POD_PREFIX } from './launch.ts';
+import { BALANCE_FLOOR, KINDS, POD_PREFIX } from './launch.ts';
+
+/** USD: below this the balance needs attention (docs/specs/operations/budget.md#thresholds). */
+const BALANCE_WARNING = 170;
 
 // A pod terminating itself at its deadline is given this long to finish doing so.
 const GRACE_MS = 2 * 60_000;
@@ -35,4 +38,15 @@ export async function reap(
   if (late.length === 0) log('No overdue pods');
   if (failures.length > 0) throw new Error(`Could not terminate ${failures.join('; ')}`);
   return late.map((pod) => pod.id);
+}
+
+/** What is wrong with the balance, if anything, by the budget's thresholds. */
+export function balanceWarning(balance: number): string | undefined {
+  if (balance < BALANCE_FLOOR) {
+    return `Critical: the Runpod balance is $${balance.toFixed(2)}, below $${BALANCE_FLOOR.toString()}; training refuses to start`;
+  }
+  if (balance < BALANCE_WARNING) {
+    return `Warning: the Runpod balance is $${balance.toFixed(2)}, below $${BALANCE_WARNING.toString()}`;
+  }
+  return undefined;
 }

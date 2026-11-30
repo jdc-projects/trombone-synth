@@ -6,8 +6,13 @@ import { Test } from '@nestjs/testing';
 import { configureApp } from '../src/app.ts';
 import { AppModule } from '../src/app.module.ts';
 
-export async function createTestApp(): Promise<NestFastifyApplication> {
-  const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+/** The app as served; `overrides` replace providers by token, for fakes. */
+export async function createTestApp(
+  overrides: [token: symbol, value: unknown][] = [],
+): Promise<NestFastifyApplication> {
+  let builder = Test.createTestingModule({ imports: [AppModule] });
+  for (const [token, value] of overrides) builder = builder.overrideProvider(token).useValue(value);
+  const module = await builder.compile();
   const app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
   configureApp(app);
   await app.init();

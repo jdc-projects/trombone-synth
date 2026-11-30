@@ -10,7 +10,8 @@ import { appendFileSync } from 'node:fs';
 
 import { repoRoot, run } from './repo.ts';
 
-const apps = ['web', 'api'] as const;
+// The model image is the inference worker, with the deployed models baked in.
+const apps = ['web', 'api', 'model'] as const;
 
 function required(name: string): string {
   const value = process.env[name];

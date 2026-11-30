@@ -1,25 +1,90 @@
-"""Validate inference requests against the contract shared with the API."""
+"""
+The inference worker: curves in, audio out (docs/specs/architecture/inference.md). Requests are
+validated against the contract shared with the API; the models are baked into the image.
+"""
 
+import base64
+import io
 import json
+import os
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import soundfile
 from jsonschema import Draft202012Validator
+
+from trombone_model.data.features import SAMPLE_RATE, Audio
+from trombone_model.synth import weights
+from trombone_model.synth.network import Voice
 
 SCHEMA_PATH = (
     Path(__file__).parents[5] / "packages/contracts/generated/inference-request.schema.json"
 )
+MODELS = Path(os.environ.get("TROMBONE_MODELS", "/models"))
+
+type Job = dict[str, Any]
+type Handler = Callable[[Job], dict[str, Any]]
 
 
 def load_validator(path: Path = SCHEMA_PATH) -> Draft202012Validator:
     return Draft202012Validator(json.loads(path.read_text()))
 
 
-def handler(job: dict[str, Any]) -> dict[str, str]:
-    request: Any = job.get("input")
-    errors = [error.message for error in load_validator().iter_errors(request)]
-    if errors:
-        return {"error": f"Invalid request: {errors[0]}"}
-    if len(request["f0Hz"]) != len(request["loudnessDb"]):
-        return {"error": "Invalid request: f0Hz and loudnessDb must be the same length"}
-    return {"error": "No model is loaded"}
+@dataclass(frozen=True)
+class Model:
+    voice: Voice
+    # The release the weights came from, reported with every render.
+    tag: str
+
+
+def load_models(folder: Path = MODELS) -> dict[str, Model]:
+    """Each voice's model, from one folder per model release: its weights and its `run.json`."""
+    models: dict[str, Model] = {}
+    releases = sorted(path for path in folder.glob("*") if (path / "model.safetensors").exists())
+    for release in releases:
+        record = json.loads((release / "run.json").read_text())
+        model = Model(weights.load_voice(release / "model.safetensors"), record["releaseTag"])
+        models |= dict.fromkeys(model.voice.config.voices, model)
+    return models
+
+
+def flac_base64(audio: Audio) -> str:
+    """16-bit FLAC: a 60 s melody stays a few megabytes, within Runpod's payload limits."""
+    buffer = io.BytesIO()
+    peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+    # The model's level is kept unless it would clip.
+    soundfile.write(buffer, audio / max(1.0, peak), SAMPLE_RATE, format="FLAC", subtype="PCM_16")
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def make_handler(
+    models: dict[str, Model], validator: Draft202012Validator | None = None
+) -> Handler:
+    check = validator or load_validator()
+
+    def handle(job: Job) -> dict[str, Any]:
+        request: Any = job.get("input")
+        errors = [error.message for error in check.iter_errors(request)]
+        if errors:
+            return {"error": f"Invalid request: {errors[0]}"}
+        if len(request["f0Hz"]) != len(request["loudnessDb"]):
+            return {"error": "Invalid request: f0Hz and loudnessDb must be the same length"}
+        model = models.get(request["voice"])
+        if model is None:
+            return {"error": f"No model is loaded for the {request['voice']} voice"}
+        audio = weights.render(
+            model.voice,
+            request["voice"],
+            np.asarray(request["f0Hz"], dtype=np.float64),
+            np.asarray(request["loudnessDb"], dtype=np.float64),
+        )
+        return {
+            "audioFlacBase64": flac_base64(audio),
+            "sampleRate": SAMPLE_RATE,
+            "modelVersion": model.tag,
+        }
+
+    return handle

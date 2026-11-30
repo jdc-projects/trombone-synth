@@ -20,6 +20,8 @@ on:
         required: true
       RUNPOD_RUNTIME_API_KEY:
         required: true
+      RUNPOD_DEPLOY_API_KEY:
+        required: true
   workflow_dispatch:
 
 permissions: {}
@@ -39,6 +41,7 @@ jobs:
     outputs:
       web: ${{ steps.release.outputs.web }}
       api: ${{ steps.release.outputs.api }}
+      model: ${{ steps.release.outputs.model }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,6 +50,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      # The worker image bakes in, and the API reads, the models the lockfile names.
+      - name: Fetch the deployed models
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run models
       - name: Log in to the registry
         env:
           REGISTRY_TOKEN: ${{ github.token }}
@@ -78,6 +87,7 @@ jobs:
       TF_VAR_release: ${{ github.sha }}
       TF_VAR_web_image: ${{ needs.images.outputs.web }}
       TF_VAR_api_image: ${{ needs.images.outputs.api }}
+      TF_VAR_worker_image: ${{ needs.images.outputs.model }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -119,6 +129,7 @@ jobs:
           TF_VAR_basic_auth_username: ${{ secrets.BASIC_AUTH_USERNAME }}
           TF_VAR_basic_auth_password: ${{ secrets.BASIC_AUTH_PASSWORD }}
           TF_VAR_runpod_runtime_api_key: ${{ secrets.RUNPOD_RUNTIME_API_KEY }}
+          TF_VAR_runpod_deploy_api_key: ${{ secrets.RUNPOD_DEPLOY_API_KEY }}
         run: |
           tofu -chdir=infra/iac init -input=false
           tofu -chdir=infra/iac apply -input=false -auto-approve -lock-timeout=10m

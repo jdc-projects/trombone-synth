@@ -19,33 +19,26 @@ groups:
           severity: warning
         annotations:
           summary: More than 5% of Trombone Synth API requests are failing.
-      # Budget thresholds: docs/specs/operations/budget.md#thresholds.
-      - alert: TromboneSynthRunpodBalanceLow
-        expr: runpod_balance_usd{namespace="${namespace}", job="${api_job}"} < 170
-        for: 5m
+      - alert: TromboneSynthRendersFailing
+        expr: >-
+          sum(increase(renders_total{namespace="${namespace}", job="${api_job}", outcome="failed"}[30m]))
+          / sum(increase(renders_total{namespace="${namespace}", job="${api_job}", outcome=~"completed|failed"}[30m]))
+          > 0.25
+        for: 10m
         labels:
           severity: warning
         annotations:
-          summary: 'The Runpod balance is below $170: {{ $value | printf "%.2f" }} USD.'
-      - alert: TromboneSynthRunpodBalanceCritical
-        expr: runpod_balance_usd{namespace="${namespace}", job="${api_job}"} < 150
-        for: 5m
+          summary: More than a quarter of model renders are failing.
+      - alert: TromboneSynthWorkersNotScalingDown
+        # Idle workers time out after 30 s, so any left half an hour after the last render are billing.
+        # `unless`, not `== 0`: after a restart no render series exists yet, which must still count
+        # as no renders. Only running and starting workers bill.
+        expr: >-
+          sum(runpod_endpoint_workers{namespace="${namespace}", job="${api_job}", state=~"running|initializing"}) > 0
+          unless on ()
+          sum(increase(renders_total{namespace="${namespace}", job="${api_job}", outcome="started"}[30m])) > 0
+        for: 15m
         labels:
           severity: critical
         annotations:
-          summary: 'The Runpod balance is below $150, so training refuses to start: {{ $value | printf "%.2f" }} USD.'
-      - alert: TromboneSynthRunpodBalanceUnknown
-        expr: absent(runpod_balance_usd{namespace="${namespace}", job="${api_job}"})
-        for: 30m
-        labels:
-          severity: warning
-        annotations:
-          summary: The API cannot read the Runpod balance, so spend is not being watched.
-      - alert: TromboneSynthTrainingPodOverrunning
-        expr: runpod_training_pods_overdue{namespace="${namespace}", job="${api_job}"} > 0
-        # Longer than the reaper's grace and its 15-minute schedule, so firing means it failed.
-        for: 20m
-        labels:
-          severity: critical
-        annotations:
-          summary: A training pod has outlived its deadline by 20 minutes and is still billing; the reaper has not removed it.
+          summary: The inference endpoint still has workers half an hour after the last render.

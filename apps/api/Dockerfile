@@ -24,6 +24,8 @@ COPY --from=build /repo/apps/api/package.json ./apps/api/package.json
 # Versions that clash with the workspace root are installed beside the app.
 COPY --from=build /repo/apps/api/node_modules ./apps/api/node_modules
 COPY --from=build /repo/apps/api/dist ./apps/api/dist
+# The deployed models, as `npm run models` fetched them: the API reads their manifests.
+COPY apps/model/models ./apps/model/models
 USER 1000
 WORKDIR /repo/apps/api
 EXPOSE 3001

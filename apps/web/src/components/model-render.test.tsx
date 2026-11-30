@@ -25,7 +25,7 @@ describe('ModelRender', () => {
   });
 
   it('asks for a library melody by id and shows the curves', async () => {
-    const fetch = respond({ curves, notesMoved: 0, notesClamped: 0 });
+    const fetch = respond({ curves, notesMoved: 0, notesClamped: 0, job: null });
     vi.stubGlobal('fetch', fetch);
 
     renderWithQueries(<ModelRender choice={library} voice="cup" />);
@@ -55,7 +55,7 @@ describe('ModelRender', () => {
       '2 notes moved by octaves to fit this voice’s range. 2 notes still did not fit, so held at its edge.',
     ],
   ])('reports %d moved and %d clamped', async (notesMoved, notesClamped, notice) => {
-    vi.stubGlobal('fetch', respond({ curves, notesMoved, notesClamped }));
+    vi.stubGlobal('fetch', respond({ curves, notesMoved, notesClamped, job: null }));
 
     renderWithQueries(<ModelRender choice={upload} voice="professional" />);
 
@@ -63,7 +63,7 @@ describe('ModelRender', () => {
   });
 
   it('sends an upload as base64', async () => {
-    const fetch = respond({ curves, notesMoved: 0, notesClamped: 0 });
+    const fetch = respond({ curves, notesMoved: 0, notesClamped: 0, job: null });
     vi.stubGlobal('fetch', fetch);
 
     renderWithQueries(<ModelRender choice={upload} voice="professional" />);
@@ -91,8 +91,7 @@ describe('ModelRender', () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(new Response(null, { status: 500 }))
-      .mockResolvedValueOnce(new Response(null, { status: 500 }))
-      .mockResolvedValue(Response.json({ curves, notesMoved: 0, notesClamped: 0 }));
+      .mockResolvedValue(Response.json({ curves, notesMoved: 0, notesClamped: 0, job: null }));
     vi.stubGlobal('fetch', fetch);
 
     renderWithQueries(<ModelRender choice={library} voice="open" />);
@@ -103,4 +102,113 @@ describe('ModelRender', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('figure', {}, { timeout: 5000 })).toBeDefined();
   });
+
+  /** The API answering the render, then each progress request in turn. */
+  function api(...progress: unknown[]) {
+    const job = { id: 'j1', status: 'queued', elapsedSeconds: 0 };
+    const fetch = vi.fn((url: string) => {
+      if (url === '/api/v1/renders') {
+        return Promise.resolve(
+          Response.json({ curves, notesMoved: 0, notesClamped: 0, job }, { status: 202 }),
+        );
+      }
+      const next = progress.length > 1 ? progress.shift() : progress[0];
+      return Promise.resolve(Response.json(next));
+    });
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  }
+
+  it('explains a cold start, then plays and offers the model’s audio', async () => {
+    api(
+      { id: 'j1', status: 'starting', elapsedSeconds: 12 },
+      { id: 'j1', status: 'completed', elapsedSeconds: 40, modelVersion: 'model-professional-1' },
+    );
+
+    renderWithQueries(<ModelRender choice={library} voice="professional" />);
+
+    expect(
+      await screen.findByText(/sleeps when nobody is using it/, {}, { timeout: 3000 }),
+    ).toBeDefined();
+    expect(screen.getByText('(12 s)')).toBeDefined();
+    const audio = await screen.findByLabelText('The model’s render', {}, { timeout: 3000 });
+    expect(audio.getAttribute('src')).toBe('/api/v1/renders/j1/audio');
+    expect(
+      screen.getByRole('link', { name: 'Download the audio (FLAC)' }).getAttribute('href'),
+    ).toBe('/api/v1/renders/j1/audio');
+    expect(screen.getByText('Rendered by model-professional-1.')).toBeDefined();
+  });
+
+  it('shows the model rendering', async () => {
+    api({ id: 'j1', status: 'running', elapsedSeconds: 3 });
+
+    renderWithQueries(<ModelRender choice={library} voice="professional" />);
+
+    expect(await screen.findByText('The model is rendering…', {}, { timeout: 3000 })).toBeDefined();
+  });
+
+  it('says why a render failed and starts another on retry', async () => {
+    const fetch = api({
+      id: 'j1',
+      status: 'failed',
+      elapsedSeconds: 5,
+      error: 'No worker became available in time.',
+    });
+
+    renderWithQueries(<ModelRender choice={library} voice="professional" />);
+
+    expect((await screen.findByRole('alert', {}, { timeout: 3000 })).textContent).toBe(
+      'The model could not render this melody: No worker became available in time.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await vi.waitFor(() => {
+      expect(fetch.mock.calls.filter(([url]) => url === '/api/v1/renders')).toHaveLength(2);
+    });
+  });
+
+  it('passes on why rendering is paused', async () => {
+    vi.stubGlobal(
+      'fetch',
+      respond(
+        { statusCode: 503, message: 'Rendering is paused to protect the demo’s budget.' },
+        503,
+      ),
+    );
+
+    renderWithQueries(<ModelRender choice={library} voice="professional" />);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'This melody cannot be rendered: Rendering is paused to protect the demo’s budget.',
+    );
+  });
+
+  it('stops asking and offers a retry when the render is lost', async () => {
+    const fetch = vi.fn((url: string) =>
+      Promise.resolve(
+        url === '/api/v1/renders'
+          ? Response.json(
+              {
+                curves,
+                notesMoved: 0,
+                notesClamped: 0,
+                job: { id: 'j1', status: 'queued', elapsedSeconds: 0 },
+              },
+              { status: 202 },
+            )
+          : new Response(null, { status: 404 }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetch);
+
+    renderWithQueries(<ModelRender choice={library} voice="professional" />);
+
+    expect(
+      (await screen.findByText(/Lost track of this render/, {}, { timeout: 8000 })).getAttribute(
+        'role',
+      ),
+    ).toBe('alert');
+    const asked = fetch.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(fetch.mock.calls.length).toBe(asked);
+  }, 15_000);
 });

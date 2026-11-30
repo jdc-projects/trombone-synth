@@ -15,25 +15,28 @@ gets its DSN from the page, so one image works anywhere.
 ## Key metrics
 
 HTTP rate, errors and latency; renders by voice and outcome; queue delay, cold starts and
-inference time; cache hits; notes moved; Runpod balance; endpoint workers and jobs; project pods
-running and past their deadline.
+inference time; cache hits; notes moved; endpoint workers and jobs.
 
-The api reads the Runpod figures with its runtime key, at most once a minute
-(`runpod_balance_usd`, `runpod_training_pods`, `runpod_training_pods_overdue`); a figure Runpod
-refuses is absent rather than zero, and an absent balance raises its own alert.
+Render metrics: `renders_total` by voice and outcome (started, cached, completed, failed),
+`renders_refused_total` by limit, `render_cold_starts_total`, `render_queue_seconds` and
+`render_inference_seconds` (Runpod's own delay and execution times), `notes_moved_total`, and
+`runpod_endpoint_workers` and `runpod_endpoint_jobs` by state, from the endpoint's health.
+
+The Runpod balance and training pods are watched by the reaper workflow with the training key,
+not the api: every 15 minutes it terminates overdue pods, writes the balance to its summary, and
+fails below the [budget thresholds](budget.md#thresholds), which GitHub reports.
 
 ## Dashboard and alerts
 
 One Grafana dashboard (`GrafanaDashboard` resource) covering service health, rendering and spend.
 Alerts are `PrometheusRule` resources:
 
-| Alert                      | Condition                                 |
-| -------------------------- | ----------------------------------------- |
-| API down / high error rate | No scrape, or sustained 5xx               |
-| Renders failing            | Failure ratio over threshold              |
-| Balance low                | [Budget thresholds](budget.md#thresholds) |
-| Balance unknown            | No balance reading for 30 minutes         |
-| Workers not scaling down   | Workers present long after the last job   |
-| Training pod overrunning   | Project pod present past its deadline     |
+| Alert                      | Condition                               |
+| -------------------------- | --------------------------------------- |
+| API down / high error rate | No scrape, or sustained 5xx             |
+| Renders failing            | Failure ratio over threshold            |
+| Workers not scaling down   | Workers present long after the last job |
 
 Every feature adds its own metrics and alerts as part of the same change.
+
+Balance and overrunning training pods are reported by the reaper workflow failing, above.

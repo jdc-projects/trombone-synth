@@ -1,4 +1,6 @@
 import {
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
@@ -8,22 +10,65 @@ import {
   FRAME_RATE_HZ,
   MAX_MELODY_SECONDS,
   type Render,
+  type RenderJob,
   type RenderRequest,
 } from '@trombone-synth/contracts';
 import { MidiError, parseMelody, perform } from '@trombone-synth/performance';
 
 import { MelodiesService } from '../melodies/melodies.service.ts';
+import { MetricsService } from '../metrics/metrics.service.ts';
 import { VoicesService } from '../voices/voices.service.ts';
+import { RenderJobs, RenderRefusal } from './render-jobs.ts';
+
+export const RENDER_JOBS = Symbol('RENDER_JOBS');
 
 @Injectable()
 export class RendersService {
   constructor(
     @Inject(MelodiesService) private readonly melodies: MelodiesService,
     @Inject(VoicesService) private readonly voices: VoicesService,
+    @Inject(RENDER_JOBS) private readonly jobs: RenderJobs | null,
+    @Inject(MetricsService) private readonly metrics: MetricsService,
   ) {}
 
-  /** The curves a render sends to the model, from a library melody or an upload. */
-  render(request: RenderRequest): Render {
+  /**
+   * The curves a render sends to the model, from a library melody or an upload, and the model's
+   * render of them when the voice has a deployed model.
+   */
+  async render(request: RenderRequest, client: string): Promise<Render> {
+    const prepared = this.curves(request);
+    this.metrics.observeNotesMoved(request.voice, prepared.notesMoved);
+    const version = this.voices.modelVersion(request.voice);
+    if (!version || !this.jobs) return { ...prepared, job: null };
+    const { f0Hz, loudnessDb } = prepared.curves;
+    try {
+      const job = await this.jobs.start(
+        { version: 1, voice: request.voice, f0Hz, loudnessDb },
+        version,
+        client,
+      );
+      return { ...prepared, job };
+    } catch (error) {
+      if (!(error instanceof RenderRefusal)) throw error;
+      const status =
+        error.reason === 'rate' ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.SERVICE_UNAVAILABLE;
+      throw new HttpException(error.message, status);
+    }
+  }
+
+  async status(id: string): Promise<RenderJob> {
+    const job = await this.jobs?.status(id);
+    if (!job) throw new NotFoundException('No such render');
+    return job;
+  }
+
+  audio(id: string): Buffer {
+    const audio = this.jobs?.audio(id);
+    if (!audio) throw new NotFoundException('No audio for this render');
+    return audio;
+  }
+
+  private curves(request: RenderRequest): Omit<Render, 'job'> {
     const bytes =
       'melody' in request
         ? this.melodies.midi(request.melody)

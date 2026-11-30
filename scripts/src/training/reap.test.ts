@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Pod, Runpod } from '../runpod.ts';
-import { deadline, overdue, reap } from './reap.ts';
+import { balanceWarning, deadline, overdue, reap } from './reap.ts';
 
 const NOW = Date.parse('2026-11-30T10:00:00Z');
 
@@ -78,5 +78,11 @@ describe('reap', () => {
     await reap(fake([pod()]).runpod, NOW, (line) => lines.push(line));
 
     expect(lines).toEqual(['No overdue pods']);
+  });
+
+  it('warns below $170 and is critical below $150', () => {
+    expect(balanceWarning(180)).toBeUndefined();
+    expect(balanceWarning(169.99)).toMatch(/^Warning: .*\$169\.99/);
+    expect(balanceWarning(149)).toMatch(/^Critical: .*training refuses to start/);
   });
 });

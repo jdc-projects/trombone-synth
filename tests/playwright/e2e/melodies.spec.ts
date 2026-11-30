@@ -69,7 +69,8 @@ test('shows the curves for a library melody, slides intact, without leaving the 
   await page.getByRole('radio', { name: /Slide showcase/ }).check();
   await page.getByRole('radio', { name: 'Professional model' }).check();
 
-  await expect(page.getByRole('main').getByRole('status')).toHaveText(
+  // The first status is the notes notice; the model's progress has its own.
+  await expect(page.getByRole('main').getByRole('status').first()).toHaveText(
     'Every note is within this voice’s range.',
   );
   await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();

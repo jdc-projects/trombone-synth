@@ -11,8 +11,13 @@ model and returns audio.
 | Output    | `audioFlacBase64`, `sampleRate`, `modelVersion`                           |
 | Error     | `error` (message)                                                         |
 
-The input schema is generated from `packages/contracts` and used by both sides. FLAC keeps the
-response within Runpod's payload limits.
+The input schema is generated from `packages/contracts` and used by both sides. 16-bit FLAC keeps
+the response within Runpod's payload limits (10 MB for `/run`), and the model's level is kept
+unless it would clip. `modelVersion` is the release tag the weights came from.
+
+The worker (`apps/model/Dockerfile`, `trombone_model.serving`) loads every model in
+`apps/model/models/`, which `npm run models` fills from the lockfile, checking each asset's digest.
+It renders on the CPU build of PyTorch and reports errors, without the request, to Sentry.
 
 ## Request flow
 
@@ -47,4 +52,11 @@ Asynchronous `run` + `status` lets the app explain cold starts instead of holdin
 | Hardware                 | The cheapest option that renders a 60 s melody comfortably, chosen by benchmark | Cost                                                               |
 
 Model weights are baked into the worker image, so a cold start downloads nothing extra.
-The Runpod SDK's local server runs the same handler for development and tests.
+
+## Locally and in CI
+
+The Runpod SDK's local server runs the same handler for development and tests (`npm run dev`
+starts it on port 3002 beside the other apps). With no trained model, `npm run models -- --fixture`
+writes an untrained stand-in, which the e2e and load tests use. The local server differs from
+Runpod in two ways the API allows for: `status` is a POST that runs the job, and a job is
+forgotten once its result has been read. Nothing in CI calls a paid service.

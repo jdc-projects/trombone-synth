@@ -18,20 +18,22 @@ pipes; the OpenAPI document is generated from the same schemas.
 | `GET /metrics`                                 | Prometheus scrape; not routed by the edge                  |
 
 `POST /api/v1/renders` takes JSON: a `voice` and either a library `melody` id or an uploaded file
-as `midiBase64` ([why](../../decisions/0016-midi-upload.md)). It answers `202` with the job id,
-the [curves](performance-conversion.md) sent to the model and the numbers of notes moved and
-clamped. A malformed request answers `400`, an unknown melody `404`, and a file that is not a
-readable melody or is too long `422`, saying why. Status is one of `queued`, `starting`,
-`running`, `completed`, `failed`.
+as `midiBase64` ([why](../../decisions/0016-midi-upload.md)). It answers `202` with the job, the
+[curves](performance-conversion.md) sent to the model and the numbers of notes moved and
+clamped; for a voice with no deployed model, `200` with the curves and no job. A malformed
+request answers `400`, an unknown melody `404`, and a file that is not a readable melody or is
+too long `422`, saying why; a limit answers `429` or `503`, also saying why. Status is one of
+`queued`, `starting` (queued with no worker ready: a cold start), `running`, `completed`, `failed`.
+A job still queued after 10 minutes is cancelled.
 
 ## Limits and protection
 
-| Concern | Rule                                                                                                              |
-| ------- | ----------------------------------------------------------------------------------------------------------------- |
-| Upload  | MIDI only, at most 256 KiB, melody at most 60 s                                                                   |
-| Rate    | Per-client limit on render creation                                                                               |
-| Spend   | Daily render cap; renders refused when the Runpod balance is below the floor in [budget](../operations/budget.md) |
-| Repeats | Identical renders (melody, voice, model version) are served from cache without calling the endpoint               |
+| Concern | Rule                                                                                                          |
+| ------- | ------------------------------------------------------------------------------------------------------------- |
+| Upload  | MIDI only, at most 256 KiB, melody at most 60 s                                                               |
+| Rate    | 6 endpoint renders a minute per client (the address the edge appends to `X-Forwarded-For`)                    |
+| Spend   | 100 endpoint renders a UTC day, which bounds serving spend; the API never reads the Runpod balance            |
+| Repeats | Identical renders (curves, voice, model version) are shared while running and served from a 64 MB cache after |
 
 The API is stateless apart from that cache and in-flight job metadata, so it runs as one replica.
 Uploaded files are not persisted. The Runpod key never reaches the browser.

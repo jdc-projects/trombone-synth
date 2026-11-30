@@ -1,5 +1,6 @@
 /**
- * Check a deployment through the edge: closed without credentials, working with them.
+ * Check a deployment through the edge: closed without credentials, working with them, and, when
+ * the professional model is deployed, rendering the shortest library melody end to end.
  *
  *   SMOKE_URL=https://... BASIC_AUTH_USERNAME=... BASIC_AUTH_PASSWORD=... smoke.ts
  */
@@ -70,6 +71,90 @@ export async function smokeUntilPassing(
   return [...failures, ...(await smoke(target, (check) => !check.authorised))];
 }
 
+interface Fetched {
+  status: number;
+  json(): Promise<unknown>;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+/**
+ * Renders the shortest library melody in the professional voice and fetches its audio, allowing
+ * for a cold start, and checks the worker rendered with the model the API reports, so a deploy
+ * that left the old model running fails. Skipped while that voice has no deployed model. One render
+ * costs a fraction of a cent.
+ */
+type Call = (path: string, init?: RequestInit) => Promise<Fetched>;
+
+async function read<T>(call: Call, path: string): Promise<T> {
+  return (await (await call(path)).json()) as T;
+}
+
+/** The shortest library melody, to keep the smoke render cheap. */
+async function shortestMelody(call: Call): Promise<string | undefined> {
+  const { melodies } = await read<{ melodies: { id: string; durationSeconds: number }[] }>(
+    call,
+    '/api/v1/melodies',
+  );
+  return [...melodies].sort((a, b) => a.durationSeconds - b.durationSeconds)[0]?.id;
+}
+
+/** What is wrong with a finished render, if anything. */
+async function checkFinished(call: Call, id: string, deployed: string, modelVersion?: string) {
+  if (modelVersion !== deployed) {
+    return [`render: made by ${modelVersion ?? 'an unknown model'}, not ${deployed}`];
+  }
+  const audio = await call(`/api/v1/renders/${id}/audio`);
+  const head = Buffer.from(await audio.arrayBuffer())
+    .subarray(0, 4)
+    .toString();
+  return audio.status === 200 && head === 'fLaC' ? [] : ['render: the audio is not FLAC'];
+}
+
+export async function smokeRender(
+  { baseUrl, username, password }: Target,
+  options: {
+    pollMs?: number;
+    attempts?: number;
+    fetcher?: (url: URL, init?: RequestInit) => Promise<Fetched>;
+  } = {},
+): Promise<string[]> {
+  const { pollMs = 5000, attempts = 72, fetcher = fetch } = options;
+  const authorization = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
+  const call: Call = (path, init = {}) =>
+    fetcher(new URL(path, baseUrl), {
+      ...init,
+      headers: { authorization, 'content-type': 'application/json' },
+      signal: AbortSignal.timeout(30_000),
+    });
+  const { voices } = await read<{ voices: { id: string; modelVersion: string | null }[] }>(
+    call,
+    '/api/v1/voices',
+  );
+  const deployed = voices.find(({ id }) => id === 'professional')?.modelVersion;
+  if (!deployed) return [];
+  const melody = await shortestMelody(call);
+  if (!melody) return ['render: the library is empty'];
+  const started = await call('/api/v1/renders', {
+    method: 'POST',
+    body: JSON.stringify({ voice: 'professional', melody }),
+  });
+  if (started.status !== 202) return [`render: expected 202, got ${String(started.status)}`];
+  const { job } = (await started.json()) as { job: { id: string } };
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const progress = await read<{ status: string; error?: string; modelVersion?: string }>(
+      call,
+      `/api/v1/renders/${job.id}`,
+    );
+    if (progress.status === 'failed')
+      return [`render: failed: ${progress.error ?? 'no reason given'}`];
+    if (progress.status === 'completed') {
+      return checkFinished(call, job.id, deployed, progress.modelVersion);
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+  return ['render: not finished in six minutes'];
+}
+
 if (import.meta.main) {
   const { SMOKE_URL, BASIC_AUTH_USERNAME, BASIC_AUTH_PASSWORD } = process.env;
   if (!SMOKE_URL || !BASIC_AUTH_USERNAME || !BASIC_AUTH_PASSWORD) {
@@ -79,6 +164,13 @@ if (import.meta.main) {
     { baseUrl: SMOKE_URL, username: BASIC_AUTH_USERNAME, password: BASIC_AUTH_PASSWORD },
     12,
     5000,
+  );
+  failures.push(
+    ...(await smokeRender({
+      baseUrl: SMOKE_URL,
+      username: BASIC_AUTH_USERNAME,
+      password: BASIC_AUTH_PASSWORD,
+    })),
   );
   if (failures.length > 0) {
     console.error(failures.join('\n'));

@@ -34,3 +34,7 @@ cluster.yml
 .kubeconfig
 
 .DS_Store
+
+# Deployed model releases, fetched for the worker image from models.lock.json
+/apps/model/models/*
+!/apps/model/models/.gitkeep

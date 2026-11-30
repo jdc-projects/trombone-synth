@@ -50,7 +50,14 @@ const apps = spawn('npx', ['turbo', 'run', mode, filter], {
   stdio: 'inherit',
   // Servers must accept connections from the proxy container. Kubernetes sets HOSTNAME to the pod
   // name, which Next.js would otherwise bind to.
-  env: { ...process.env, HOSTNAME: '0.0.0.0' },
+  env: {
+    ...process.env,
+    HOSTNAME: '0.0.0.0',
+    // The API renders on the worker that `turbo run dev|start` serves locally, both reading the
+    // same models: apps/model/models unless MODELS_DIR (the e2e fixture) says otherwise.
+    RUNPOD_ENDPOINT_URL: process.env['RUNPOD_ENDPOINT_URL'] ?? 'http://localhost:3002',
+    ...(process.env['MODELS_DIR'] ? { TROMBONE_MODELS: process.env['MODELS_DIR'] } : {}),
+  },
   // Its own process group, so every child server can be stopped together.
   detached: true,
 });

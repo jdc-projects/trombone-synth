@@ -1,17 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
-import { healthUrl, waitUntil } from './image-start.ts';
+import { startFor, waitUntil } from './image-start.ts';
 
-describe('healthUrl', () => {
+describe('startFor', () => {
   it.each([
     ['ghcr.io/owner/repo/api:abc123', 'http://127.0.0.1:3001/api/v1/health'],
     ['trombone-synth/web:scan', 'http://127.0.0.1:3000/'],
-  ])('knows how to probe %s', (tag, url) => {
-    expect(healthUrl(tag)).toBe(url);
+  ])('probes %s over HTTP with its own command', (tag, url) => {
+    const { probe, command } = startFor(tag);
+
+    expect(probe.join(' ')).toContain(url);
+    expect(command).toBeUndefined();
+  });
+
+  it('starts the worker on the SDK’s local server, which it can probe', () => {
+    const { probe, command } = startFor('ghcr.io/owner/repo/model:abc123');
+
+    expect(command?.slice(-2)).toEqual(['-m', 'trombone_model.serving.local']);
+    expect(probe.join(' ')).toContain('http://127.0.0.1:3002/docs');
   });
 
   it('refuses an image it cannot check, rather than skipping it', () => {
-    expect(() => healthUrl('trombone-synth/worker:scan')).toThrow('No health URL');
+    expect(() => startFor('trombone-synth/worker:scan')).toThrow('No health check');
   });
 });
 

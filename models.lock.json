@@ -1,7 +1,14 @@
 {
   "version": 1,
   "models": {
-    "professional": null,
+    "professional": {
+      "tag": "model-professional-3d31f3fe4ca214fc",
+      "assets": {
+        "model.safetensors": "sha256:f2ad31ca328ee1c3934ebf4ed949d760d14b33f7494a6306556dba5dfd09dbe5",
+        "manifest.json": "sha256:3e58083dc70bf8f518e1e1ccecca86aef502db09dfdc003caf9279d2ee5c6d74",
+        "run.json": "sha256:05be168f95500006e9eb5efea3ae79cc12ba3c34058444843ca50b7a89708df1"
+      }
+    },
     "mine": null
   }
 }

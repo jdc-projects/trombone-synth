@@ -85,6 +85,8 @@ jobs:
             echo 'No AVX2: MKL is capped at AVX'
             echo 'MKL_ENABLE_INSTRUCTIONS=AVX' >> "$GITHUB_ENV"
           fi
+      - run: bash scripts/diagnose-sigill.sh
+        timeout-minutes: 20
       - run: npm run test:web
       - run: npm run test:e2e
       - run: npm run test:load

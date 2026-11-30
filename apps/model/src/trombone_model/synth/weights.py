@@ -38,9 +38,12 @@ def render(voice: Voice, voice_id: str, f0_hz: Curve, loudness_db: Curve) -> Aud
     One melody's audio, `HOP` samples per frame: the last frame is held for one more hop, so the
     audio covers every frame it was given.
     """
-    f0 = torch.as_tensor(np.append(f0_hz, f0_hz[-1]), dtype=torch.float32)[None]
-    loudness = torch.as_tensor(np.append(loudness_db, loudness_db[-1]), dtype=torch.float32)[None]
-    index = torch.tensor([voice.voice_index(voice_id)])
-    generator = torch.Generator().manual_seed(0)
+    device = next(voice.parameters()).device
+    f0 = torch.as_tensor(np.append(f0_hz, f0_hz[-1]), dtype=torch.float32, device=device)[None]
+    loudness = torch.as_tensor(
+        np.append(loudness_db, loudness_db[-1]), dtype=torch.float32, device=device
+    )[None]
+    index = torch.tensor([voice.voice_index(voice_id)], device=device)
+    generator = torch.Generator(device).manual_seed(0)
     audio = voice(f0, loudness, index, generator)[0]
-    return audio.double().numpy()
+    return audio.double().cpu().numpy()

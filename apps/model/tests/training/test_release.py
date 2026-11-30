@@ -1,9 +1,11 @@
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
+import torch
 
 from tests import tiny
 from trombone_model.synth.network import Voice
@@ -55,7 +57,42 @@ def test_measures_resynthesis_of_the_validation_takes(tmp_path: Path) -> None:
     takes = excerpts.load(tiny.dataset(tmp_path), "validation", ("professional",))
     metrics = release.resynthesis(Voice(tiny.config()).eval(), takes)
     assert set(metrics) == {"pitchErrorCentsMedian", "loudnessErrorDbMedian"}
-    assert metrics["loudnessErrorDbMedian"] >= 0
+    assert (metrics["loudnessErrorDbMedian"] or 0) > 0
+
+
+def test_has_no_pitch_error_for_a_silent_render(tmp_path: Path) -> None:
+    takes = excerpts.load(tiny.dataset(tmp_path), "validation", ("professional",))
+    voice = Voice(tiny.config()).eval()
+    with torch.no_grad():
+        voice.decoder.controls.bias.fill_(-30.0)
+        voice.decoder.controls.weight.zero_()
+    assert release.resynthesis(voice, takes)["pitchErrorCentsMedian"] is None
+
+
+@pytest.mark.parametrize(
+    ("statistics", "message"),
+    [
+        ({"highestNote": 50}, "at least an octave"),
+        ({"silenceDb": -40.0}, "below the loudness range"),
+        ({"loudnessDb": {"min": -8.0, "max": -8.0}}, "must not be empty"),
+    ],
+)
+def test_checks_the_rules_json_schema_cannot_carry(
+    statistics: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        release.manifest(tiny.config(), summary(**statistics), HASHES, "a" * 40)
+
+
+def test_refuses_to_share_one_voice_statistics_among_several() -> None:
+    config = replace(tiny.config(), voices=("open", "cup"))
+    with pytest.raises(ValueError, match="its own statistics"):
+        release.manifest(config, summary(), HASHES, "a" * 40)
+
+
+def test_never_writes_json_that_others_cannot_parse(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="Out of range float"):
+        release.write(tmp_path, Voice(tiny.config()), {}, {"loss": float("nan")})
 
 
 def test_writes_the_three_assets(tmp_path: Path) -> None:

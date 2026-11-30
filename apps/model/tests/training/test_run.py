@@ -1,4 +1,5 @@
 import json
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -51,7 +52,30 @@ def test_a_smoke_run_uses_its_own_steps_and_folder(tmp_path: Path) -> None:
     assert record["smoke"]
     assert record["steps"] == 2
     assert record["costUsd"] is None
-    assert folder.parent.name.endswith("-smoke")
+    assert folder.parent.name == record["tag"]
+    assert record["tag"].endswith("-smoke")
+    assert record["complete"]
+    assert run.plan(options(tmp_path, smoke=True)).tag == record["tag"]
+    assert run.plan(options(tmp_path)).tag == record["tag"].removesuffix("-smoke")
+
+
+def test_costs_the_whole_run_from_its_launch(tmp_path: Path) -> None:
+    tiny.dataset(tmp_path / "data")
+    launched = time.time() - 3600
+    folder = run.run(
+        options(tmp_path, price_per_hour=0.5, launched_at=launched), log=lambda _: None
+    )
+    record = json.loads((folder / "run.json").read_text())
+    assert record["durationSeconds"] >= 3600
+    assert record["costUsd"] >= 0.5
+
+
+def test_a_run_stopped_by_its_deadline_is_not_complete(tmp_path: Path) -> None:
+    tiny.dataset(tmp_path / "data")
+    folder = run.run(options(tmp_path, stop_at=time.time()), log=lambda _: None)
+    record = json.loads((folder / "run.json").read_text())
+    assert not record["complete"]
+    assert record["result"].startswith("deadline")
 
 
 def test_builds_the_dataset_when_it_is_missing(
@@ -68,6 +92,11 @@ def test_builds_the_dataset_when_it_is_missing(
     run.prepared("tiny", tmp_path, lambda _: None)
     run.prepared("tiny", tmp_path, lambda _: None)
     assert built == ["tiny"]
+
+
+def test_refuses_a_dataset_that_cannot_be_built_yet(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="no mine dataset"):
+        run.prepared("mine", tmp_path, lambda _: None)
 
 
 def test_refuses_a_config_for_another_model(tmp_path: Path) -> None:

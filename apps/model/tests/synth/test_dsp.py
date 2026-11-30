@@ -126,3 +126,23 @@ def test_a_room_echoes_within_the_audio_length() -> None:
     assert float(wet[0]) == pytest.approx(1)
     assert float(wet[100]) == pytest.approx(0.5)
     assert wet[1:100].abs().max() < 1e-5
+
+
+def test_synthesising_in_pieces_matches_all_at_once() -> None:
+    frames = 601
+    f0 = torch.linspace(100.0, 900.0, frames)[None]
+    amplitude = torch.rand(1, frames, generator=torch.Generator().manual_seed(1))
+    distribution = torch.rand(1, frames, 40, generator=torch.Generator().manual_seed(2))
+    whole = dsp.harmonic(f0, amplitude, distribution, chunk_frames=frames)
+    pieces = dsp.harmonic(f0, amplitude, distribution, chunk_frames=7)
+    # Only float32 rounding of the interpolation differs.
+    assert torch.allclose(whole, pieces, atol=1e-4)
+
+
+def test_noise_filters_are_linear_phase() -> None:
+    # Smooth responses, which the window keeps; it only blurs sharp ones.
+    magnitudes = torch.stack([torch.linspace(1, 0, 65), torch.linspace(0.2, 1, 65) ** 2])
+    impulse = dsp.noise_filters(magnitudes)
+    assert torch.allclose(impulse[:, 1:64], impulse[:, 65:].flip(-1), atol=1e-7)
+    response = np.abs(np.fft.rfft(np.roll(impulse.numpy(), -64, axis=-1)))
+    np.testing.assert_allclose(response[:, 1:-1], magnitudes.numpy()[:, 1:-1], atol=0.02)

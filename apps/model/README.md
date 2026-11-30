@@ -11,8 +11,10 @@ Train on this machine, building the dataset first if needed, into `data/runs/<ta
 npm run fit -w @trombone-synth/model -- professional --smoke   # a few steps; drop --smoke for all
 ```
 
-`uv sync` installs PyTorch's CPU build; the training pod installs the CUDA one with
-`uv sync --locked --no-group cpu --group cuda`.
+`uv sync` installs PyTorch's CPU build. The training pod installs the CUDA one with
+`uv sync --locked --no-group cpu --group cuda` and then runs with `uv run --no-sync` and
+`--device cuda`: a plain `uv run` would put the CPU build back, and `--device cuda` fails rather
+than train on the CPU. `--tag` prints the release tag a run would publish, without training.
 
 Design: [model](../../docs/specs/architecture/model.md),
 [inference](../../docs/specs/architecture/inference.md),

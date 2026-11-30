@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from tests import tiny
+from trombone_model.synth.network import Voice
 from trombone_model.training import excerpts, loop
 from trombone_model.training.excerpts import Take
 
@@ -25,7 +26,7 @@ def quiet(_: str) -> None:
 
 def test_overfits_a_single_short_note(tmp_path: Path, takes: tuple[list[Take], list[Take]]) -> None:
     note = takes[0][:1]
-    config = tiny.config(steps=150, validate_every=150, log_every=10, checkpoint_every=1000)
+    config = tiny.config(steps=150, validate_every=150, log_every=1, checkpoint_every=1000)
     _, progress = loop.train(config, note, note, tmp_path / "checkpoint.pt", log=quiet)
     losses = [record["trainLoss"] for record in progress.history if "trainLoss" in record]
     assert np.mean(losses[-3:]) < 0.5 * losses[0]
@@ -78,3 +79,23 @@ def test_stops_at_the_deadline_and_still_validates(
     assert progress.stopped == "deadline after 0 of 4 steps"
     assert "validationLoss" in progress.history[-1]
     assert (tmp_path / "checkpoint.pt").exists()
+
+
+def test_validation_is_the_same_every_time_and_leaves_training_noise_alone(
+    takes: tuple[list[Take], list[Take]],
+) -> None:
+    voice = Voice(tiny.config())
+    loss = loop.spectral_loss(tiny.config().loss)
+    batches = excerpts.tile(takes[1], excerpts.frames(0.2), 2)
+    before = torch.get_rng_state()
+    first = loop.validate(voice, loss, batches, torch.device("cpu"))
+    assert loop.validate(voice, loss, batches, torch.device("cpu")) == first
+    assert torch.equal(torch.get_rng_state(), before)
+
+
+def test_a_required_gpu_is_never_replaced_by_the_cpu(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    with pytest.raises(RuntimeError, match="CUDA was required"):
+        loop.choose_device("cuda")
+    assert loop.choose_device().type == "cpu"
+    assert loop.choose_device("cpu").type == "cpu"

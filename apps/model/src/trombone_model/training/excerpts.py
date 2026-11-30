@@ -23,6 +23,7 @@ class Take:
     audio: Floats
     f0_hz: Floats
     loudness_db: Floats
+    voiced: npt.NDArray[np.bool_]
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,7 @@ def load(folder: Path, split: str, voices: tuple[str, ...]) -> list[Take]:
                 audio.load(folder / "audio" / f"{file['id']}.flac").astype(np.float32),
                 table["f0Hz"].astype(np.float32),
                 table["loudnessDb"].astype(np.float32),
+                table["voiced"],
             )
         )
     return takes

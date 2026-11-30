@@ -13,7 +13,7 @@ import torch
 from trombone_model.data import dataset
 from trombone_model.data.sources import DATASETS
 from trombone_model.synth import config as settings
-from trombone_model.synth.config import ModelName
+from trombone_model.synth.config import Config, ModelName
 from trombone_model.training import excerpts, loop, release
 
 
@@ -26,7 +26,18 @@ class Options:
     config_file: Path | None = None
     stop_at: float = float("inf")
     price_per_hour: float | None = None
+    # When the run was launched (Unix time), so its cost covers setup as well as training.
+    launched_at: float | None = None
     commit: str | None = None
+    device: str = "auto"
+
+
+@dataclass(frozen=True)
+class Plan:
+    config: Config
+    summary: dict[str, Any]
+    hashes: dict[str, str]
+    tag: str
 
 
 def _hardware() -> str:
@@ -39,14 +50,18 @@ def prepared(name: str, data: Path, log: Callable[[str], None]) -> dict[str, Any
     """The dataset's summary, building the dataset first if it is not there."""
     summary = data / name / "dataset.json"
     if not summary.exists():
+        if name not in DATASETS:
+            raise ValueError(f"There is no {name} dataset to build yet")
         log(f"Building the {name} dataset")
         dataset.build(name, DATASETS[name], data)
     return json.loads(summary.read_text())
 
 
-def run(options: Options, log: Callable[[str], None] = print) -> Path:
-    """Trains and writes `<out>/<tag>/`, returning that folder."""
-    began = time.monotonic()
+def plan(options: Options, log: Callable[[str], None] = print) -> Plan:
+    """
+    What a run would produce and its tag. A smoke run's settings differ from the file's, so its
+    tag says so and can never stand in for the full run.
+    """
     file = options.config_file or settings.path(options.model)
     config = settings.load(file, options.smoke)
     if config.model != options.model:
@@ -57,26 +72,39 @@ def run(options: Options, log: Callable[[str], None] = print) -> Path:
         "configHash": settings.config_hash(file),
         "dataHash": summary["dataHash"],
     }
-    tag = release.release_tag(config.model, *hashes.values())
+    tag = release.release_tag(config.model, *hashes.values()) + ("-smoke" if options.smoke else "")
+    return Plan(config, summary, hashes, tag)
+
+
+def run(options: Options, log: Callable[[str], None] = print) -> Path:
+    """Trains and writes `<out>/<tag>/release/`, returning that folder."""
+    began = time.time()
+    on = loop.choose_device(options.device)
+    planned = plan(options, log)
+    config, summary, hashes, tag = planned.config, planned.summary, planned.hashes, planned.tag
     sha = options.commit or release.commit()
     document = release.manifest(config, summary, hashes, sha)
 
     folder = options.data / config.dataset
     train_takes = excerpts.load(folder, "train", config.voices)
     validation_takes = excerpts.load(folder, "validation", config.voices)
-    work = options.out / f"{tag}{'-smoke' if options.smoke else ''}"
+    work = options.out / tag
     voice, progress = loop.train(
-        config, train_takes, validation_takes, work / "checkpoint.pt", options.stop_at, log
+        config, train_takes, validation_takes, work / "checkpoint.pt", options.stop_at, log, on
     )
     # The latest of each loss: the final validation has no training loss beside it.
-    metrics = {key: value for record in progress.history for key, value in record.items()}
+    metrics: dict[str, Any] = {
+        key: value for record in progress.history for key, value in record.items()
+    }
     metrics.pop("step", None)
     metrics |= release.resynthesis(voice, validation_takes)
-    seconds = round(time.monotonic() - began, 1)
+    seconds = round(time.time() - (options.launched_at or began), 1)
     run_record = {
         "tag": tag,
         "model": config.model,
         "smoke": options.smoke,
+        # A run stopped by its deadline is kept for listening but is not the finished model.
+        "complete": progress.step == config.training.steps,
         "settings": config.to_dict(),
         "hardware": _hardware(),
         "torch": torch.__version__,

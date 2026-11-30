@@ -91,3 +91,10 @@ def test_saves_24_bit_flac_that_loads_back(tmp_path: Path) -> None:
     info = sf.info(str(tmp_path / "nested" / "take.flac"))
     assert (info.samplerate, info.subtype, info.format) == (SAMPLE_RATE, "PCM_24", "FLAC")
     assert load(tmp_path / "nested" / "take.flac") == pytest.approx(audio, abs=1e-6)
+
+
+def test_an_offset_does_not_read_as_sound() -> None:
+    note = tone(220, 0.25)
+    trimmed = trim(0.01 + np.concatenate([silence(0.5), note, silence(0.7)]))
+    assert len(trimmed) <= len(note) + 2 * PADDING + SAMPLE_RATE // 25
+    assert len(find_notes(0.01 + notes([0.5, 0.5], 0.0), 2)) == 2

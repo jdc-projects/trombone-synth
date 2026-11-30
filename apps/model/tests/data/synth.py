@@ -14,6 +14,30 @@ def tone(hz: float, seconds: float, amplitude: float = 0.5, ramp: float = 0.02) 
     return amplitude * fade * wave / 1.5
 
 
+def melody(steps: list[tuple[float | None, float]], amplitude: float = 0.5) -> Audio:
+    """
+    (MIDI note, seconds) steps played without a break, the pitch sliding over 20 ms between
+    them; a None note is a rest.
+    """
+    track = np.concatenate(
+        [
+            np.full(round(seconds * SAMPLE_RATE), np.nan if midi is None else hz(midi))
+            for midi, seconds in steps
+        ]
+    )
+    sounding = ~np.isnan(track)
+    glide = SAMPLE_RATE // 50
+    held = np.interp(np.arange(len(track)), np.flatnonzero(sounding), track[sounding])
+    smooth = np.convolve(
+        np.pad(held, glide // 2, mode="edge"), np.ones(glide) / glide, mode="valid"
+    )[: len(track)]
+    phase = 2 * np.pi * np.cumsum(smooth) / SAMPLE_RATE
+    edges = np.convolve(
+        sounding.astype(np.float64), np.ones(SAMPLE_RATE // 100) / (SAMPLE_RATE // 100), mode="same"
+    )
+    return amplitude * edges * sum(np.sin(k * phase) / k for k in (1, 2, 3)) / 1.5
+
+
 def silence(seconds: float, noise: float = 0.0) -> Audio:
     generator = np.random.default_rng(0)
     return noise * generator.standard_normal(round(seconds * SAMPLE_RATE))

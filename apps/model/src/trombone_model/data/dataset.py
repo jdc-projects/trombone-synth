@@ -7,13 +7,16 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from jsonschema import Draft202012Validator
 
 from trombone_model.data import audio, download, features, splits, statistics
 from trombone_model.data.features import SAMPLE_RATE, Audio
 from trombone_model.data.sources import Source
 
 REPOSITORY = Path(__file__).parents[5]
+# Ignored by git and Docker, so the samples are never committed or baked into an image.
 DATA = REPOSITORY / "data"
+VOICE_SCHEMA = REPOSITORY / "packages/contracts/generated/voice-manifest.schema.json"
 
 
 @dataclass(frozen=True)
@@ -62,8 +65,20 @@ def _prepare(source: Source, raw: Path, members: list[str]) -> list[_Prepared]:
             )
             for name, piece, note in pieces
         ]
+    ids = [item.id for item in found]
+    if len(set(ids)) < len(ids):
+        raise ValueError(f"Two files of {source.name} would be stored under the same name")
     levelled = audio.normalise([item.audio for item in found])
     return [replace(item, audio=piece) for item, piece in zip(found, levelled, strict=True)]
+
+
+def _checked(measured: dict[str, Any]) -> dict[str, Any]:
+    voice = {key: value for key, value in measured.items() if key != "examples"}
+    validator = Draft202012Validator(json.loads(VOICE_SCHEMA.read_text()))
+    errors = [error.message for error in validator.iter_errors({"id": "professional", **voice})]
+    if errors:
+        raise statistics.StatisticsError(f"Breaks the voice manifest contract: {errors[0]}")
+    return measured
 
 
 def build(name: str, sources: tuple[Source, ...], data: Path = DATA) -> dict[str, Any]:
@@ -71,8 +86,12 @@ def build(name: str, sources: tuple[Source, ...], data: Path = DATA) -> dict[str
     Downloads, prepares and measures every source into `data/<name>/`, replacing what was there,
     and returns the summary also written to its `dataset.json`.
     """
+    inside = data.resolve().is_relative_to(REPOSITORY.resolve())
+    if inside and not data.resolve().is_relative_to(DATA.resolve()):
+        raise ValueError(f"Inside the repository, data may only go under {DATA}")
     out = data / name
-    shutil.rmtree(out, ignore_errors=True)
+    if out.exists():
+        shutil.rmtree(out)
     files: list[dict[str, Any]] = []
     items: list[statistics.Item] = []
     totals: dict[str, Any] = {}
@@ -94,7 +113,8 @@ def build(name: str, sources: tuple[Source, ...], data: Path = DATA) -> dict[str
             feature_path = out / "features" / f"{item.id}.npy"
             feature_path.parent.mkdir(parents=True, exist_ok=True)
             np.save(feature_path, table)
-            split = splits.assign(item.id)
+            # By recording: the notes cut from one file train or validate together.
+            split = splits.assign(f"{item.source}/{item.member}")
             files.append(
                 {
                     "id": item.id,
@@ -130,7 +150,7 @@ def build(name: str, sources: tuple[Source, ...], data: Path = DATA) -> dict[str
             split: sum(file["split"] == split for file in files)
             for split in ("train", "validation")
         },
-        "statistics": statistics.measure(items),
+        "statistics": _checked(statistics.measure(items)),
         "files": sorted(files, key=lambda file: file["id"]),
     }
     (out / "dataset.json").write_text(json.dumps(summary, indent=2) + "\n")

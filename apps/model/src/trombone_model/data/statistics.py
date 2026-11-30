@@ -51,7 +51,7 @@ class Item:
         return 1200 * np.log2(np.asarray(self.features["f0Hz"], dtype=np.float64) / 440) + 6900
 
 
-def _shape(curves: list[Curve]) -> dict[str, Any] | None:
+def _shape(curves: list[Curve]) -> dict[str, Any] | None:  # None when seen too rarely
     """The typical change: its median length, and the median progress at evenly spaced moments."""
     if len(curves) < FEWEST_EXAMPLES:
         return None
@@ -131,16 +131,21 @@ def _transitions(items: list[Item]) -> _Transitions:
         for (start, last, before), (first, end, after) in itertools.pairwise(plateaus):
             if round(before / 100) == round(after / 100):
                 continue
-            level = min(np.median(loudness[start : last + 1]), np.median(loudness[first : end + 1]))
+            held = float(np.median(loudness[start : last + 1]))
+            level = min(held, float(np.median(loudness[first : end + 1])))
             dip = np.flatnonzero(loudness[last + 1 : first] < level - DIP_DB)
             span = slice(last, first + 1)
             if not len(dip):
                 bridged = _bridged(cents[span], voiced[span])
                 found.slurred.append(_ends_at_one((bridged - before) / (after - before)))
                 continue
-            found.gaps.append(len(dip) / FRAME_RATE)
             after_dip = last + 2 + int(dip[-1])
             returns = after_dip + int(np.argmax(voiced[after_dip : first + 1]))
+            # As the conversion uses it: from where the sound starts to fall to where it returns.
+            falls = start + int(
+                np.flatnonzero(loudness[start : last + 2 + int(dip[0])] >= held - 1)[-1]
+            )
+            found.gaps.append((returns - falls) / FRAME_RATE)
             onset = (cents[returns : first + 1] - before) / (after - before)
             onset = onset if len(onset) > 1 else np.repeat(onset, 2)
             found.tongued.append(onset + 1 - onset[-1])
@@ -155,19 +160,27 @@ class _Note:
 
 def _named_notes(items: list[Item]) -> tuple[list[_Note], int]:
     """
-    Named single notes on the pitch class of their name, at the octave their audio is in: some
-    Philharmonia names are an octave above the note recorded. Also how many are off their name.
+    Plainly played named single notes on their name or an octave below it, as some Philharmonia
+    names are an octave above the note recorded. Also how many are neither.
     """
     checked: list[_Note] = []
     off = 0
     for item in items:
-        if item.note is None:
+        if item.note is None or item.articulation != "normal":
             continue
         tracked = float(np.median(item.cents[item.voiced])) / 100 if item.voiced.any() else None
-        if tracked is None or abs((tracked - item.note + 6) % 12 - 6) > 0.5:
+        shift = next(
+            (
+                shift
+                for shift in (0, -12)
+                if tracked is not None and abs(tracked - item.note - shift) <= 0.5
+            ),
+            None,
+        )
+        if shift is None:
             off += 1
             continue
-        checked.append(_Note(item, round(tracked)))
+        checked.append(_Note(item, item.note + shift))
     return checked, off
 
 
@@ -191,7 +204,10 @@ def _range(notes: list[_Note]) -> tuple[int, int]:
 
 
 def measure(items: list[Item]) -> dict[str, Any]:
-    """Every statistic, with how many examples each rests on. Shapes too rarely seen are null."""
+    """
+    Every statistic, with how many examples each rests on. Refuses anything the manifest
+    contract would: its JSON Schema cannot express the range and loudness rules.
+    """
     named, off = _named_notes(items)
     lowest, highest = _range(named)
     notes = [note for note in named if lowest <= note.note <= highest]
@@ -206,21 +222,35 @@ def measure(items: list[Item]) -> dict[str, Any]:
         progress = (note.item.loudness - silence) / (level - silence)
         attacks += [curve for curve in [_attack(progress)] if curve is not None]
         releases += [curve for curve in [_release(progress)] if curve is not None]
+    if highest - lowest < 12:
+        raise StatisticsError(
+            "The range is under an octave, so not every note can be moved into it"
+        )
+    if min(levels) >= max(levels):
+        raise StatisticsError("Every note is equally loud, so there is no loudness range")
     transitions = _transitions(items)
-    tongued = _shape(transitions.tongued)
-    if tongued is not None:
-        # The shortest gaps players leave, not the rests between detached notes.
-        gap = float(np.percentile(transitions.gaps, 10))
-        tongued["gapSeconds"] = round(min(gap, LONGEST_GAP_SECONDS), 4)
+    shapes = {
+        "attack": _shape(attacks),
+        "release": _shape(releases),
+        "slurred": _shape(transitions.slurred),
+        "tongued": _shape(transitions.tongued),
+    }
+    missing = [name for name, shape in shapes.items() if shape is None]
+    if missing:
+        raise StatisticsError(f"Too few examples to measure: {', '.join(missing)}")
+    tongued: dict[str, Any] = shapes["tongued"] or {}
+    # The shortest gaps players leave, not the rests between detached notes.
+    gap = float(np.percentile(transitions.gaps, 10))
+    tongued["gapSeconds"] = round(min(gap, LONGEST_GAP_SECONDS), 4)
 
     return {
         "lowestNote": lowest,
         "highestNote": highest,
         "loudnessDb": {"min": round(min(levels), 2), "max": round(max(levels), 2)},
         "silenceDb": round(silence, 2),
-        "attack": _shape(attacks),
-        "release": _shape(releases),
-        "transitions": {"slurred": _shape(transitions.slurred), "tongued": tongued},
+        "attack": shapes["attack"],
+        "release": shapes["release"],
+        "transitions": {"slurred": shapes["slurred"], "tongued": tongued},
         "examples": {
             "notes": len(notes),
             "outsideTheRange": len(named) - len(notes),

@@ -42,7 +42,9 @@ def save(path: Path, audio: Audio) -> None:
 
 
 def _levels(audio: Audio) -> npt.NDArray[np.float64]:
-    rms: Any = librosa.feature.rms(y=audio, frame_length=4 * LEVEL_HOP, hop_length=LEVEL_HOP)
+    # An offset would read as sound throughout.
+    centred = audio - audio.mean()
+    rms: Any = librosa.feature.rms(y=centred, frame_length=4 * LEVEL_HOP, hop_length=LEVEL_HOP)
     with np.errstate(divide="ignore"):
         return 20 * np.log10(np.asarray(rms, dtype=np.float64)[0])
 

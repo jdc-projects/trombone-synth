@@ -115,6 +115,33 @@ describe('RenderJobs', () => {
     expect((await jobs.status(job.id))?.status).toBe('running');
   });
 
+  it('answers others at once while one request waits on Runpod', async () => {
+    let answer: (job: EndpointJob) => void = () => undefined;
+    const endpoint: Endpoint = {
+      run: () => Promise.resolve('job-1'),
+      status: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      health: () => Promise.resolve({ workers: { idle: 1 } }),
+      cancel: () => Promise.resolve(),
+    };
+    const ignore = () => undefined;
+    const events = {
+      started: ignore,
+      cached: ignore,
+      coldStart: ignore,
+      finished: ignore,
+      refused: ignore,
+    };
+    const jobs = new RenderJobs(endpoint, events);
+    const job = await jobs.start(input(), 'v1', 'client');
+    const asking = jobs.status(job.id);
+    expect((await jobs.status(job.id))?.status).toBe('queued');
+    answer({ status: 'COMPLETED', output: { audioFlacBase64: flac } });
+    expect((await asking)?.status).toBe('completed');
+  });
+
   it('asks Runpod at most once a second', async () => {
     const { jobs, calls } = setup({ answers: [{ status: 'IN_PROGRESS' }] });
     const job = await jobs.start(input(), 'v1', 'client');

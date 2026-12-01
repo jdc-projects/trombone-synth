@@ -99,7 +99,8 @@ jobs:
   security:
     name: Security scans
     runs-on: self-hosted
-    timeout-minutes: 30
+    # Building and scanning the CUDA worker image takes most of 30 minutes on the homelab runners.
+    timeout-minutes: 45
     permissions:
       contents: read # check out the code
     steps:

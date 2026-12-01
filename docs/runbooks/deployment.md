@@ -2,7 +2,7 @@
 
 ## Context
 
-Deploys are automatic once CI passes on `trunk`; nothing here is needed to release. Use this to
+Every push to `trunk` deploys; nothing here is needed to release. Use this to
 confirm that monitoring works, or to re-run a deploy.
 
 ## Execution

@@ -12,6 +12,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { buildArgs, cacheImage } from './image-build.ts';
 import { startImage } from './image-start.ts';
 import { repoRoot, run } from './repo.ts';
 import { selectImages } from './scan-images.ts';
@@ -187,20 +188,26 @@ function imagesToScan(all: string[]): string[] {
   return chosen;
 }
 
+/** Build an app's image and scan it, then remove it. */
+async function scanDockerfile(dockerfile: string): Promise<void> {
+  const app = path.basename(path.dirname(dockerfile));
+  const tag = `trombone-synth/${app}:scan`;
+  // CI reuses the deployed image's layers, which the deploy keeps up to date (image-build.ts).
+  const cacheFrom = cacheImage(process.env['IMAGE_CACHE_REPOSITORY'], app);
+  run('docker', buildArgs({ dockerfile, tags: [tag], cacheFrom }));
+  await scanImage(tag);
+  // A CI runner's Docker storage is capped (10Gi), and the worker image and its build alone
+  // take about half, so each image and its build cache go before the next is built. Locally
+  // the cache is kept, as it saves downloading PyTorch again.
+  run('docker', ['image', 'rm', tag]);
+  if (process.env['CI']) run('docker', ['builder', 'prune', '--force']);
+}
+
 async function runTrivy(): Promise<void> {
   for (const lockfile of files('*package-lock.json', '*uv.lock')) {
     inContainer(images.trivy, ['fs', '--scanners=vuln', ...trivyPolicy, lockfile]);
   }
-  for (const dockerfile of imagesToScan(dockerfiles())) {
-    const tag = `trombone-synth/${path.basename(path.dirname(dockerfile))}:scan`;
-    run('docker', ['build', '--load', '--file', dockerfile, '--tag', tag, '.']);
-    await scanImage(tag);
-    // A CI runner's Docker storage is capped (10Gi), and the worker image and its build alone
-    // take about half, so each image and its build cache go before the next is built. Locally
-    // the cache is kept, as it saves downloading PyTorch again.
-    run('docker', ['image', 'rm', tag]);
-    if (process.env['CI']) run('docker', ['builder', 'prune', '--force']);
-  }
+  for (const dockerfile of imagesToScan(dockerfiles())) await scanDockerfile(dockerfile);
 }
 
 const tools = new Map<string, () => void | Promise<void>>(

@@ -9,6 +9,7 @@ import path from 'node:path';
 const SHARED_INPUTS = [
   '.dockerignore',
   'scripts/src/tool.ts',
+  'scripts/src/image-build.ts',
   'scripts/src/image-start.ts',
   'scripts/src/image-inputs.ts',
   'scripts/src/release.ts',

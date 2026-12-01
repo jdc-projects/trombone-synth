@@ -7,10 +7,13 @@ on:
 
 permissions: {}
 
+# On trunk CI runs beside the deploy (deploy.yml), which does not wait for it: the pull request
+# already passed these gates. The trunk run warms the caches pull requests restore, and reports a
+# broken trunk.
 concurrency:
   group: ci-${{ github.ref }}
-  # Trunk runs deploy, so only superseded pull request runs are cancelled.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A superseded run's results are never needed, on a pull request or on trunk.
+  cancel-in-progress: true
 
 jobs:
   static:
@@ -98,6 +101,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read # check out the code
+      packages: read # reuse the deployed images' layers
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,27 +113,17 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - name: Log in to the registry
+        if: github.event_name == 'pull_request'
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
       - run: node --run security
         env:
+          IMAGE_CACHE_REPOSITORY: ghcr.io/${{ github.repository }}
           # Trunk leaves images to the deploy, which builds and scans every one before pushing it;
           # a pull request scans only the images its changes reach.
           SCAN_IMAGES: ${{ github.event_name == 'pull_request' && format('changed:{0}', github.event.pull_request.base.sha) || 'none' }}
-
-  deploy:
-    name: Deploy
-    needs: [static, test, browser, security]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/trunk'
-    uses: ./.github/workflows/deploy.yml
-    permissions:
-      contents: read # check out the code
-      packages: write # push images
-    secrets:
-      BASIC_AUTH_PASSWORD: ${{ secrets.BASIC_AUTH_PASSWORD }}
-      BASIC_AUTH_USERNAME: ${{ secrets.BASIC_AUTH_USERNAME }}
-      K3S_IP_ADDRESS: ${{ secrets.K3S_IP_ADDRESS }}
-      KUBE_CLIENT_CERT_DATA: ${{ secrets.KUBE_CLIENT_CERT_DATA }}
-      KUBE_CLIENT_KEY_DATA: ${{ secrets.KUBE_CLIENT_KEY_DATA }}
-      KUBE_CLUSTER_CA_CERT_DATA: ${{ secrets.KUBE_CLUSTER_CA_CERT_DATA }}
-      PACKAGES_PULL_TOKEN: ${{ secrets.PACKAGES_PULL_TOKEN }}
-      RUNPOD_RUNTIME_API_KEY: ${{ secrets.RUNPOD_RUNTIME_API_KEY }}
-      RUNPOD_DEPLOY_API_KEY: ${{ secrets.RUNPOD_DEPLOY_API_KEY }}
+      - if: always() && github.event_name == 'pull_request'
+        run: docker logout ghcr.io

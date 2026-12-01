@@ -42,6 +42,10 @@ outside contributor's workflow run, protect `trunk`, and audit history for anyth
 Actions are pinned to commit SHAs with least-privilege permissions; tool images and binaries are
 pinned by digest or checksum. Gates: Opengrep, Checkov, Trivy (images and lockfiles), zizmor, Gitleaks.
 
+Every image is built, started and scanned before it is pushed, in the deploy. CI's security job
+scans on its own only the images a pull request's changes reach (`SCAN_IMAGES` in
+`scripts/src/tool.ts`), and none on trunk, where the deploy follows; locally all are scanned.
+
 ## Runbooks
 
 [GitHub setup](../../runbooks/github-setup.md) · [Runpod setup](../../runbooks/runpod-setup.md)

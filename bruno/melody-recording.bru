@@ -1,0 +1,15 @@
+meta {
+  name: Melody recording
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/melodies/low-tide/recordings/cup
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq audio/flac
+}

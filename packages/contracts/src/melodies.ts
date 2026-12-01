@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { voiceIdSchema } from './voices.ts';
+
 export const melodyGroupSchema = z.enum(['generated', 'public-domain', 'test']);
 export type MelodyGroup = z.infer<typeof melodyGroupSchema>;
 
@@ -13,6 +15,8 @@ export const melodySchema = z.object({
   source: z.string(),
   licence: z.string(),
   durationSeconds: z.number().positive().max(60),
+  /** The voices a real recording of the melody can be heard in: test tunes only. */
+  recordings: z.array(voiceIdSchema).max(4),
 });
 export type Melody = z.infer<typeof melodySchema>;
 

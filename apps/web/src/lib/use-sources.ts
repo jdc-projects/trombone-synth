@@ -12,11 +12,13 @@ import {
   modelOutputs,
   modelReadiness,
   problemWith,
+  recordingReadiness,
   readyAudio,
   saveFor,
   statusText,
 } from './listening';
 import { useNotes, useVoices } from './melodies';
+import { fetchRecording } from './recording';
 import {
   isModel,
   loadSoundBank,
@@ -51,7 +53,30 @@ function useBrowserSound(choice: Choice, source: BrowserSource) {
   });
 }
 
-const NO_MODELS = { 'pitch-reference': undefined, 'sampled-trombone': undefined } as const;
+/**
+ * The real recording of a test tune in a voice, fetched only once chosen, and moved to start with
+ * the melody's first note.
+ */
+function useRecording(choice: Choice, voice: VoiceId, wanted: boolean) {
+  const { data: melody } = useNotes(choice);
+  const id = 'melody' in choice ? choice.melody : undefined;
+  return useQuery({
+    queryKey: ['recording', id, voice],
+    queryFn: ({ signal }) => {
+      if (!melody || !id) throw new Error('No melody');
+      return fetchRecording(id, voice, melody.notes[0]?.start ?? 0, signal);
+    },
+    enabled: wanted && melody !== undefined && id !== undefined,
+    retry: 1,
+    staleTime: Infinity,
+  });
+}
+
+const NO_MODELS = {
+  'pitch-reference': undefined,
+  'sampled-trombone': undefined,
+  recording: undefined,
+} as const;
 
 /** The voices whose render has been asked for, and asking for the chosen model's. */
 function useAsked(source: SourceId, voice: VoiceId) {
@@ -63,14 +88,21 @@ function useAsked(source: SourceId, voice: VoiceId) {
 }
 
 /** A saved sound's name: the melody, then the source, or the voice for a model. */
-const fileStem = (choice: Choice, source: SourceId, voice: VoiceId) =>
-  `${choice.name}-${isModel(source) ? voiceOf(source, voice) : source}`;
+function fileStem(choice: Choice, source: SourceId, voice: VoiceId) {
+  if (source === 'recording') return `${choice.name}-recording-${voice}`;
+  return `${choice.name}-${isModel(source) ? voiceOf(source, voice) : source}`;
+}
 
 /**
  * Every source's sound for one melody: the browser's made at once, the models' only when asked
  * for, as each is paid for. Also what the panel shows for the chosen source.
  */
-export function useSources(choice: Choice, source: SourceId, voice: VoiceId) {
+export function useSources(
+  choice: Choice,
+  source: SourceId,
+  voice: VoiceId,
+  recorded: readonly VoiceId[],
+) {
   const notes = useNotes(choice);
   const { data: voices } = useVoices();
   const [asked, ask] = useAsked(source, voice);
@@ -78,6 +110,7 @@ export function useSources(choice: Choice, source: SourceId, voice: VoiceId) {
   const sounds = {
     'pitch-reference': useBrowserSound(choice, 'pitch-reference'),
     'sampled-trombone': useBrowserSound(choice, 'sampled-trombone'),
+    recording: useRecording(choice, voice, source === 'recording' && recorded.includes(voice)),
   };
   const models = {
     professional: useModelRender(choice, 'professional', asked.has('professional')),
@@ -88,6 +121,7 @@ export function useSources(choice: Choice, source: SourceId, voice: VoiceId) {
     'sampled-trombone': undefined,
     professional: isTrained(voices, 'professional'),
     mine: isTrained(voices, voice),
+    recording: undefined,
   };
 
   const readiness: Record<SourceId, Readiness> = {
@@ -95,12 +129,14 @@ export function useSources(choice: Choice, source: SourceId, voice: VoiceId) {
     'sampled-trombone': browserReadiness(sounds['sampled-trombone'], notes.isError),
     professional: modelReadiness(models.professional.state, trained.professional),
     mine: modelReadiness(models.mine.state, trained.mine),
+    recording: recordingReadiness(sounds.recording, source === 'recording'),
   };
   const buffers: Record<SourceId, AudioBuffer | undefined> = {
     'pitch-reference': sounds['pitch-reference'].data,
     'sampled-trombone': sounds['sampled-trombone'].data,
     professional: readyAudio(models.professional.state),
     mine: readyAudio(models.mine.state),
+    recording: sounds.recording.data,
   };
 
   const model = { ...NO_MODELS, ...models }[source];

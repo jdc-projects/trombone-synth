@@ -4,7 +4,7 @@ import { VOICES, type VoiceId } from '@trombone-synth/contracts';
 import { Music } from 'lucide-react';
 import { useState } from 'react';
 
-import { SOURCES, type SourceId } from '../lib/sounds';
+import { inMyVoice, SOURCES, type SourceId } from '../lib/sounds';
 import { TransportContext } from '../lib/use-transport';
 import { useAddress, useChoice, useInView, usePageTransport } from '../lib/use-studio';
 import { DockedPlayer } from './docked-player';
@@ -13,10 +13,10 @@ import { MelodyList } from './melody-list';
 import { Card } from './ui';
 import { Upload } from './upload';
 
-/** The source as the docked player names it, with the voice for my model. */
+/** The source as the docked player names it, with the voice for my model or recording. */
 function sourceLabel(source: SourceId, voice: VoiceId): string {
-  if (source !== 'mine') return SOURCES[source].label;
-  return `${SOURCES.mine.label}, ${VOICES.find(({ id }) => id === voice)?.name ?? voice}`;
+  if (!inMyVoice(source)) return SOURCES[source].label;
+  return `${SOURCES[source].label}, ${VOICES.find(({ id }) => id === voice)?.name ?? voice}`;
 }
 
 function NothingChosen() {
@@ -44,6 +44,14 @@ export function Studio() {
   // The docked player shows only while the main controls are out of view.
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const barInView = useInView(bar);
+  // Only a test tune has a real recording, in the voices it was recorded in.
+  const recorded = library?.recordings ?? [];
+  const source =
+    address.source === 'recording' && recorded.length === 0 ? 'pitch-reference' : address.source;
+  const voice =
+    source === 'recording' && !recorded.includes(address.voice)
+      ? (recorded[0] ?? address.voice)
+      : address.voice;
 
   return (
     <TransportContext value={transport}>
@@ -61,8 +69,9 @@ export function Studio() {
               key={choice.key}
               choice={choice}
               about={library}
-              source={address.source}
-              voice={address.voice}
+              source={source}
+              voice={voice}
+              recorded={recorded}
               onSource={(source) => {
                 setAddress({ source });
               }}
@@ -77,11 +86,7 @@ export function Studio() {
         </section>
       </div>
       {choice && (
-        <DockedPlayer
-          title={choice.title}
-          source={sourceLabel(address.source, address.voice)}
-          hidden={barInView}
-        />
+        <DockedPlayer title={choice.title} source={sourceLabel(source, voice)} hidden={barInView} />
       )}
     </TransportContext>
   );

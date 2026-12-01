@@ -11,6 +11,8 @@
 .generated
 data
 recordings
+# The API serves the test tunes' real recordings.
+!recordings/test
 docs
 **/.env*
 **/.kubeconfig

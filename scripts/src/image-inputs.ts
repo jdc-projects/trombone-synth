@@ -23,6 +23,7 @@ const IMAGE_INPUTS: Record<string, string[]> = {
     'apps/api/',
     'apps/model/models/',
     'models.lock.json',
+    'recordings/test/',
     'packages/',
     'package.json',
     'package-lock.json',

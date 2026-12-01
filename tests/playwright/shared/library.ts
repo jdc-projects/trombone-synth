@@ -10,6 +10,7 @@ const melodies: Melody[] = [
     source: 'Generated',
     licence: 'GPL-3.0-only',
     durationSeconds: 4.28,
+    recordings: [],
   },
   {
     id: 'broken',
@@ -18,6 +19,7 @@ const melodies: Melody[] = [
     source: 'Test',
     licence: 'Test',
     durationSeconds: 1,
+    recordings: [],
   },
 ];
 

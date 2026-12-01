@@ -24,13 +24,16 @@ describe('The address', () => {
     });
   });
 
-  it('writes only what differs from the defaults, and the voice only for my model', () => {
+  it('writes only what differs from the defaults, and the voice only for my voices', () => {
     expect(writeAddress({ melody: undefined, source: 'pitch-reference', voice: 'open' })).toBe('');
     expect(writeAddress({ melody: 'scale', source: 'professional', voice: 'cup' })).toBe(
       '?melody=scale&source=professional',
     );
     expect(writeAddress({ melody: 'scale', source: 'mine', voice: 'cup' })).toBe(
       '?melody=scale&source=mine&voice=cup',
+    );
+    expect(writeAddress({ melody: 'low-tide', source: 'recording', voice: 'harmon' })).toBe(
+      '?melody=low-tide&source=recording&voice=harmon',
     );
   });
 

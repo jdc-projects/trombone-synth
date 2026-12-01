@@ -8,14 +8,18 @@ import { renderSampled, SAMPLE_RATE } from './sampled-audio';
 /** The browser's own sources, which cost nothing to play. */
 export type BrowserSource = 'pitch-reference' | 'sampled-trombone';
 type ModelSource = 'professional' | 'mine';
-export type SourceId = BrowserSource | ModelSource;
+export type SourceId = BrowserSource | ModelSource | 'recording';
 
 export const SOURCE_IDS: readonly SourceId[] = [
   'pitch-reference',
   'sampled-trombone',
   'professional',
   'mine',
+  'recording',
 ];
+
+/** The sources that play in one of my voices, so offer a voice choice. */
+export const inMyVoice = (source: SourceId) => source === 'mine' || source === 'recording';
 
 export const isModel = (source: SourceId): source is ModelSource =>
   source === 'professional' || source === 'mine';
@@ -37,6 +41,11 @@ export const SOURCES: Record<SourceId, { label: string; description: string }> =
   mine: {
     label: 'My model',
     description: 'A model trained on my own playing, open or muted. Played on a GPU.',
+  },
+  recording: {
+    label: 'Real recording',
+    description:
+      'Me playing it, in the same voice. Only the test tunes have one, and no model was trained on them.',
   },
 };
 

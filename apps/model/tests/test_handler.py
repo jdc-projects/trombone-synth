@@ -2,6 +2,7 @@
 
 import base64
 import io
+import json
 from pathlib import Path
 from typing import Any
 
@@ -9,11 +10,13 @@ import numpy as np
 import pytest
 import soundfile
 import torch
+from jsonschema import Draft202012Validator
 
 from tests import tiny
 from trombone_model.data.features import HOP
 from trombone_model.serving import fixture
 from trombone_model.serving.handler import device, flac_base64, load_models, make_handler
+from trombone_model.training.release import MANIFEST_SCHEMA
 
 FRAMES = 250
 VALID: dict[str, Any] = {
@@ -79,10 +82,18 @@ def test_never_clips_and_otherwise_keeps_the_level() -> None:
     assert np.abs(decoded(loud)).max() <= 1.0
 
 
-def test_the_real_fixture_is_the_professional_model(tmp_path: Path) -> None:
-    release = fixture.write(tmp_path)
-    assert release.name == "professional"
-    assert set(load_models(tmp_path)) == {"professional"}
+def test_the_real_fixtures_stand_in_for_both_models(tmp_path: Path) -> None:
+    assert fixture.write(tmp_path).name == "professional"
+    assert fixture.write(tmp_path, fixture.MINE).name == "mine"
+    assert set(load_models(tmp_path)) == {"professional", "open", "cup", "harmon"}
+    assert not (tmp_path / "professional/manifest.json").exists()
+    manifest = json.loads((tmp_path / "mine/manifest.json").read_text())
+    validator = Draft202012Validator(json.loads(MANIFEST_SCHEMA.read_text()))
+    assert list(validator.iter_errors(manifest)) == []
+    ranges = {
+        voice["id"]: (voice["lowestNote"], voice["highestNote"]) for voice in manifest["voices"]
+    }
+    assert ranges == fixture.RANGES
 
 
 def test_renders_on_the_cpu_when_asked_or_without_a_gpu(monkeypatch: pytest.MonkeyPatch) -> None:

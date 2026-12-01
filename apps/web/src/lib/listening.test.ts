@@ -5,6 +5,7 @@ import {
   browserReadiness,
   isTrained,
   modelReadiness,
+  recordingReadiness,
   problemWith,
   saveFor,
   statusText,
@@ -64,6 +65,7 @@ describe('What the listening panel shows', () => {
     const sounds = {
       'pitch-reference': fine,
       'sampled-trombone': { isError: true, error: new SoundBankError('404') },
+      recording: { isError: true, error: new Error('404') },
     };
     expect(problemWith(true, 'pitch-reference', sounds)).toBe('Could not read this melody.');
     expect(problemWith(false, 'pitch-reference', sounds)).toBeUndefined();
@@ -77,6 +79,14 @@ describe('What the listening panel shows', () => {
       }),
     ).toBe('Could not prepare this sound.');
     expect(problemWith(false, 'professional', sounds)).toBeUndefined();
+    expect(problemWith(false, 'recording', sounds)).toBe('Could not load the recording.');
+  });
+
+  it('fetches the recording only once it is chosen', () => {
+    expect(recordingReadiness(fine, false)).toBe('recorded');
+    expect(recordingReadiness(fine, true)).toBe('working');
+    expect(recordingReadiness({ ...fine, data: buffer }, true)).toBe('ready');
+    expect(recordingReadiness({ isError: true, error: new Error('x') }, true)).toBe('failed');
   });
 
   it('announces progress, then the notes moved and the model release', () => {

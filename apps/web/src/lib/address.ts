@@ -1,12 +1,12 @@
 import { VOICES, type VoiceId } from '@trombone-synth/contracts';
 
-import { SOURCE_IDS, type SourceId } from './sounds';
+import { inMyVoice, SOURCE_IDS, type SourceId } from './sounds';
 
 /** The choices kept in the page's address, so they can be shared and survive a reload. */
 export interface Address {
   melody: string | undefined;
   source: SourceId;
-  /** The voice for my model. */
+  /** The voice for my model and my recordings. */
   voice: VoiceId;
 }
 
@@ -34,7 +34,7 @@ export function writeAddress({ melody, source, voice }: Address): string {
   const params = new URLSearchParams();
   if (melody) params.set('melody', melody);
   if (source !== DEFAULT_SOURCE) params.set('source', source);
-  if (source === 'mine' && voice !== DEFAULT_VOICE) params.set('voice', voice);
+  if (inMyVoice(source) && voice !== DEFAULT_VOICE) params.set('voice', voice);
   const query = params.toString();
   return query ? `?${query}` : '';
 }

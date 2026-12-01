@@ -11,11 +11,14 @@ pipes; the OpenAPI document is generated from the same schemas.
 | `GET /api/v1/voices`                           | Voices, with each voice's playable range and model version |
 | `GET /api/v1/melodies`                         | [Library](../data/melody-library.md) entries               |
 | `GET /api/v1/melodies/{id}/midi`               | Library MIDI file                                          |
-| `GET /api/v1/melodies/{id}/recordings/{voice}` | Real recording of a test tune                              |
+| `GET /api/v1/melodies/{id}/recordings/{voice}` | Real recording of a test tune (FLAC, as recorded)          |
 | `POST /api/v1/renders`                         | Start a render from a library id or an uploaded MIDI file  |
 | `GET /api/v1/renders/{id}`                     | Render status                                              |
 | `GET /api/v1/renders/{id}/audio`               | Rendered audio (FLAC)                                      |
 | `GET /metrics`                                 | Prometheus scrape; not routed by the edge                  |
+
+Each melody lists the voices it has a real recording in: my three voices for a test tune, none
+otherwise. The API image carries `recordings/test/` for them.
 
 `POST /api/v1/renders` takes JSON: a `voice` and either a library `melody` id or an uploaded file
 as `midiBase64` ([why](../../decisions/0016-midi-upload.md)). It answers `202` with the job, the

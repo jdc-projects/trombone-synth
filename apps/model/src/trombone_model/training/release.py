@@ -58,9 +58,10 @@ def _refinements(voice: dict[str, Any]) -> str | None:
 def manifest(
     config: Config, dataset: dict[str, Any], hashes: dict[str, str], sha: str
 ) -> dict[str, Any]:
-    if len(config.voices) != 1:
-        raise ValueError("Each voice needs its own statistics, which datasets do not yet measure")
-    measured = {key: value for key, value in dataset["statistics"].items() if key != "examples"}
+    measured: dict[str, Any] = dataset["statistics"]
+    missing = [voice for voice in config.voices if voice not in measured]
+    if missing:
+        raise ValueError(f"The dataset has no statistics for {', '.join(missing)}")
     document: dict[str, Any] = {
         "schemaVersion": 1,
         "model": config.model,
@@ -68,7 +69,13 @@ def manifest(
         "frameRate": features.FRAME_RATE,
         **hashes,
         "commit": sha,
-        "voices": [{"id": config.voices[0], **measured}],
+        "voices": [
+            {
+                "id": voice,
+                **{key: value for key, value in measured[voice].items() if key != "examples"},
+            }
+            for voice in config.voices
+        ],
     }
     validator = Draft202012Validator(json.loads(MANIFEST_SCHEMA.read_text()))
     errors = [error.message for error in validator.iter_errors(document)]

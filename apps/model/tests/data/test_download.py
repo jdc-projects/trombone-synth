@@ -36,7 +36,7 @@ def source(path: Path, members: str = "*.wav") -> Source:
         url=path.as_uri(),
         sha256=sha256(path),
         members=members,
-        describe=lambda _: Take((), False, "normal"),
+        describe=lambda _: Take("professional", (), False, "normal"),
     )
 
 

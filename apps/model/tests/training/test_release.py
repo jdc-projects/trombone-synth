@@ -15,7 +15,7 @@ HASHES = {"codeHash": "c", "configHash": "f", "dataHash": "d"}
 
 
 def summary(**statistics: Any) -> dict[str, Any]:
-    return {"statistics": tiny.STATISTICS | statistics}
+    return {"statistics": {"professional": tiny.STATISTICS | statistics}}
 
 
 def test_the_manifest_meets_its_contract() -> None:
@@ -84,9 +84,22 @@ def test_checks_the_rules_json_schema_cannot_carry(
         release.manifest(tiny.config(), summary(**statistics), HASHES, "a" * 40)
 
 
-def test_refuses_to_share_one_voice_statistics_among_several() -> None:
+def test_describes_every_voice_of_a_model_from_its_own_statistics() -> None:
     config = replace(tiny.config(), voices=("open", "cup"))
-    with pytest.raises(ValueError, match="its own statistics"):
+    measured = {
+        "open": tiny.STATISTICS,
+        "cup": tiny.STATISTICS | {"lowestNote": 43, "highestNote": 65},
+    }
+    document = release.manifest(config, {"statistics": measured}, HASHES, "a" * 40)
+    voices = [
+        (voice["id"], voice["lowestNote"], voice["highestNote"]) for voice in document["voices"]
+    ]
+    assert voices == [("open", 40, 76), ("cup", 43, 65)]
+
+
+def test_refuses_a_voice_without_statistics() -> None:
+    config = replace(tiny.config(), voices=("open", "cup"))
+    with pytest.raises(ValueError, match="no statistics for open, cup"):
         release.manifest(config, summary(), HASHES, "a" * 40)
 
 

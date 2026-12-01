@@ -22,6 +22,9 @@ PLATEAU = 20
 DIP_DB = 6
 LONGEST_SHAPE_SECONDS = 2.0
 LONGEST_GAP_SECONDS = 0.5
+# A named note is played on its name when its median pitch is this close: players drift well flat
+# on soft low notes, mutes most of all, while a wrong name is an octave out.
+ON_NAME_SEMITONES = 2
 # Pitch slides through a glissando rather than changing note, so it says nothing about either.
 NOT_TRANSITIONS = frozenset({"glissando", "fluttertonguing"})
 
@@ -161,7 +164,7 @@ class _Note:
 def _named_notes(items: list[Item]) -> tuple[list[_Note], int]:
     """
     Plainly played named single notes on their name or an octave below it, as some Philharmonia
-    names are an octave above the note recorded. Also how many are neither.
+    names are an octave above the note recorded, however out of tune. Also how many are neither.
     """
     checked: list[_Note] = []
     off = 0
@@ -173,7 +176,7 @@ def _named_notes(items: list[Item]) -> tuple[list[_Note], int]:
             (
                 shift
                 for shift in (0, -12)
-                if tracked is not None and abs(tracked - item.note - shift) <= 0.5
+                if tracked is not None and abs(tracked - item.note - shift) <= ON_NAME_SEMITONES
             ),
             None,
         )

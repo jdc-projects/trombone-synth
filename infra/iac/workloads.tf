@@ -14,7 +14,7 @@ resource "kubernetes_deployment_v1" "app" {
   }
 
   spec {
-    replicas = 1
+    replicas = each.value.replicas
 
     selector {
       match_labels = { app = local.app_names[each.key] }
@@ -88,8 +88,8 @@ resource "kubernetes_deployment_v1" "app" {
 
               value_from {
                 secret_key_ref {
-                  name = kubernetes_secret_v1.runpod.metadata[0].name
-                  key  = env.value
+                  name = env.value.secret
+                  key  = env.value.key
                 }
               }
             }

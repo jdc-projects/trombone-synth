@@ -4,13 +4,16 @@ import path from 'node:path';
 
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { renderJobSchema, renderSchema } from '@trombone-synth/contracts';
+import type { Valkey } from 'iovalkey';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Endpoint, EndpointJob } from '../src/renders/endpoint.client.ts';
 import { LIMITS, RenderJobs } from '../src/renders/render-jobs.ts';
+import type { RenderStore } from '../src/renders/render-store.ts';
 import { RENDER_JOBS } from '../src/renders/renders.service.ts';
 import { MODELS_DIR } from '../src/voices/voices.service.ts';
 import { createTestApp } from './create-test-app.ts';
+import { store, unreachableStore, unreachableValkey, valkey } from './support/backends.ts';
 
 function models(): string {
   const folder = mkdtempSync(path.join(tmpdir(), 'models-'));
@@ -24,8 +27,15 @@ function models(): string {
 
 const flac = Buffer.from('fLaC audio').toString('base64');
 
+interface Backends {
+  /** Valkey, and the prefix of this API's keys; the tests' own unless given. */
+  state?: { valkey: Valkey; prefix: string };
+  /** Storage for finished renders; a fresh bucket unless given. */
+  kept?: RenderStore;
+}
+
 /** The API with a faked Runpod endpoint, answering each status request in turn. */
-async function api(answers: EndpointJob[]) {
+async function api(answers: EndpointJob[], backends: Backends = {}) {
   const runs: unknown[] = [];
   const endpoint: Endpoint = {
     run: (input) => {
@@ -37,7 +47,12 @@ async function api(answers: EndpointJob[]) {
     cancel: () => Promise.resolve(),
   };
   const events = { started() {}, cached() {}, coldStart() {}, finished() {}, refused() {} };
-  const jobs = new RenderJobs(endpoint, events);
+  const jobs = new RenderJobs({
+    endpoint,
+    events,
+    ...(backends.state ?? (await valkey())),
+    store: backends.kept ?? store(),
+  });
   const app = await createTestApp([
     [RENDER_JOBS, jobs],
     [MODELS_DIR, models()],
@@ -86,15 +101,48 @@ describe('model renders', () => {
     expect(audio.rawPayload.toString()).toBe('fLaC audio');
   });
 
-  it('serves a repeat from the cache', async () => {
-    const setup = await api([{ status: 'COMPLETED', output: { audioFlacBase64: flac } }]);
+  it('serves a kept render without a new job, after a restart too', async () => {
+    const kept = store();
+    const done = [{ status: 'COMPLETED' as const, output: { audioFlacBase64: flac } }];
+    const setup = await api(done, { kept });
     app = setup.app;
     const first = renderSchema.parse((await start(app)).json());
     await app.inject({ url: `/api/v1/renders/${first.job?.id ?? ''}` });
-    const again = renderSchema.parse((await start(app)).json());
+    expect(renderSchema.parse((await start(app)).json()).job?.status).toBe('completed');
+    await app.close();
 
+    // A new API with a new Valkey: only storage remembers the render.
+    const restarted = await api(done, { kept });
+    app = restarted.app;
+    const again = renderSchema.parse((await start(app)).json());
     expect(again.job?.status).toBe('completed');
-    expect(setup.runs).toHaveLength(1);
+    const audio = await app.inject({ url: `/api/v1/renders/${again.job?.id ?? ''}/audio` });
+    expect(audio.rawPayload.toString()).toBe('fLaC audio');
+    expect([...setup.runs, ...restarted.runs]).toHaveLength(1);
+  });
+
+  it('still renders while storage is down', async () => {
+    const setup = await api([{ status: 'COMPLETED', output: { audioFlacBase64: flac } }], {
+      kept: unreachableStore(),
+    });
+    app = setup.app;
+    const { job } = renderSchema.parse((await start(app)).json());
+    await app.inject({ url: `/api/v1/renders/${job?.id ?? ''}` });
+    const audio = await app.inject({ url: `/api/v1/renders/${job?.id ?? ''}/audio` });
+
+    expect(audio.statusCode).toBe(200);
+    expect(audio.rawPayload.toString()).toBe('fLaC audio');
+  });
+
+  it('refuses with 503 while Valkey is down, saying why', async () => {
+    const setup = await api([], { state: { valkey: unreachableValkey(), prefix: '' } });
+    app = setup.app;
+    const response = await start(app);
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json<{ message: string }>().message).toContain('unavailable');
+    expect((await app.inject({ url: '/api/v1/renders/any' })).statusCode).toBe(503);
+    expect(setup.runs).toHaveLength(0);
   });
 
   it('reports a failed render', async () => {

@@ -18,7 +18,7 @@ HTTP rate, errors and latency; renders by voice and outcome; queue delay, cold s
 inference time; cache hits; notes moved; endpoint workers and jobs.
 
 Render metrics: `renders_total` by voice and outcome (started, cached, completed, failed),
-`renders_refused_total` by limit, `render_cold_starts_total`, `render_queue_seconds` and
+`renders_refused_total` by limit (or `unavailable`, while Valkey is down), `render_cold_starts_total`, `render_queue_seconds` and
 `render_inference_seconds` (Runpod's own delay and execution times), `notes_moved_total`, and
 `runpod_endpoint_workers` and `runpod_endpoint_jobs` by state, from the endpoint's health.
 

@@ -17,6 +17,7 @@
     "generate:openapi": "node dist/openapi.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1183.0",
     "@nestjs/common": "^12",
     "@nestjs/core": "^12",
     "@nestjs/platform-fastify": "^12",
@@ -26,6 +27,7 @@
     "@trombone-synth/library": "*",
     "@trombone-synth/performance": "*",
     "fastify": "^5",
+    "iovalkey": "^0.4.0",
     "prom-client": "^15",
     "reflect-metadata": "^0.2",
     "rxjs": "^7",

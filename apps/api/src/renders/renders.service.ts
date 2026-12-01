@@ -22,6 +22,18 @@ import { RenderJobs, RenderRefusal } from './render-jobs.ts';
 
 export const RENDER_JOBS = Symbol('RENDER_JOBS');
 
+/** A limit's refusal as the HTTP answer that explains it. */
+async function refusing<T>(pending: Promise<T> | T): Promise<T> {
+  try {
+    return await pending;
+  } catch (error) {
+    if (!(error instanceof RenderRefusal)) throw error;
+    const status =
+      error.reason === 'rate' ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.SERVICE_UNAVAILABLE;
+    throw new HttpException(error.message, status);
+  }
+}
+
 @Injectable()
 export class RendersService {
   constructor(
@@ -41,29 +53,20 @@ export class RendersService {
     const version = this.voices.modelVersion(request.voice);
     if (!version || !this.jobs) return { ...prepared, job: null };
     const { f0Hz, loudnessDb } = prepared.curves;
-    try {
-      const job = await this.jobs.start(
-        { version: 1, voice: request.voice, f0Hz, loudnessDb },
-        version,
-        client,
-      );
-      return { ...prepared, job };
-    } catch (error) {
-      if (!(error instanceof RenderRefusal)) throw error;
-      const status =
-        error.reason === 'rate' ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.SERVICE_UNAVAILABLE;
-      throw new HttpException(error.message, status);
-    }
+    const job = await refusing(
+      this.jobs.start({ version: 1, voice: request.voice, f0Hz, loudnessDb }, version, client),
+    );
+    return { ...prepared, job };
   }
 
   async status(id: string): Promise<RenderJob> {
-    const job = await this.jobs?.status(id);
+    const job = await refusing(this.jobs?.status(id));
     if (!job) throw new NotFoundException('No such render');
     return job;
   }
 
-  audio(id: string): Buffer {
-    const audio = this.jobs?.audio(id);
+  async audio(id: string): Promise<Buffer> {
+    const audio = await refusing(this.jobs?.audio(id));
     if (!audio) throw new NotFoundException('No audio for this render');
     return audio;
   }

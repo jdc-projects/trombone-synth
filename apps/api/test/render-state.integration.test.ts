@@ -1,8 +1,16 @@
 import type { InferenceRequest } from '@trombone-synth/contracts';
+import type { Valkey } from 'iovalkey';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { Endpoint, EndpointHealth, EndpointJob } from './endpoint.client.ts';
-import { LIMITS, RenderJobs, type RenderEvents } from './render-jobs.ts';
+import type { Endpoint, EndpointHealth, EndpointJob } from '../src/renders/endpoint.client.ts';
+import {
+  LIMITS,
+  RenderJobs,
+  type RenderEvents,
+  type RenderJobsOptions,
+} from '../src/renders/render-jobs.ts';
+import type { RenderStore } from '../src/renders/render-store.ts';
+import { store, unreachableStore, unreachableValkey, valkey } from './support/backends.ts';
 
 const input = (f0 = 220): InferenceRequest => ({
   version: 1,
@@ -12,13 +20,26 @@ const input = (f0 = 220): InferenceRequest => ({
 });
 
 const flac = Buffer.from('fLaC audio').toString('base64');
+const ignore = () => undefined;
+const quiet: RenderEvents = {
+  started: ignore,
+  cached: ignore,
+  coldStart: ignore,
+  finished: ignore,
+  refused: ignore,
+};
 
-function setup(
-  options: {
-    answers?: (EndpointJob | undefined | Error)[];
-    health?: EndpointHealth;
-  } = {},
-) {
+interface Setup {
+  answers?: (EndpointJob | undefined | Error)[];
+  health?: EndpointHealth;
+  /** Storage to keep renders in; a fresh bucket unless given, or none if null. */
+  store?: RenderStore | null;
+  /** Another API replica's Valkey, to share its state. */
+  shared?: { valkey: Valkey; prefix: string };
+}
+
+/** Jobs on a fake endpoint, against the tests' Valkey and RustFS, with a clock the test moves. */
+async function setup(options: Setup = {}) {
   let now = Date.parse('2026-11-30T10:00:00Z');
   const answers = [
     ...(options.answers ?? [{ status: 'COMPLETED', output: { audioFlacBase64: flac } }]),
@@ -48,9 +69,22 @@ function setup(
     finished: (_, outcome) => events.push(outcome),
     refused: (reason) => events.push(`refused ${reason}`),
   };
-  const jobs = new RenderJobs(endpoint, record, () => now);
+  const state = options.shared ?? (await valkey());
+  const kept = options.store === undefined ? store() : options.store;
+  const replica = (overrides: Partial<RenderJobsOptions> = {}) =>
+    new RenderJobs({
+      endpoint,
+      events: record,
+      ...state,
+      ...(kept ? { store: kept } : {}),
+      now: () => now,
+      ...overrides,
+    });
   return {
-    jobs,
+    jobs: replica(),
+    replica,
+    state,
+    store: kept,
     calls,
     events,
     advance: (ms: number) => {
@@ -60,8 +94,8 @@ function setup(
 }
 
 /** Jobs on an endpoint whose status answer waits until `answer` is called. */
-function waitingOnRunpod() {
-  let answer: (job: EndpointJob) => void = () => undefined;
+async function waitingOnRunpod() {
+  let answer: ((job: EndpointJob) => void) | undefined;
   const endpoint: Endpoint = {
     run: () => Promise.resolve('job-1'),
     status: () =>
@@ -71,49 +105,92 @@ function waitingOnRunpod() {
     health: () => Promise.resolve({ workers: { idle: 1 } }),
     cancel: () => Promise.resolve(),
   };
-  const ignore = () => undefined;
-  const events = {
-    started: ignore,
-    cached: ignore,
-    coldStart: ignore,
-    finished: ignore,
-    refused: ignore,
-  };
   return {
-    jobs: new RenderJobs(endpoint, events),
-    answer: () => {
-      answer({ status: 'COMPLETED', output: { audioFlacBase64: flac } });
+    jobs: new RenderJobs({ endpoint, events: quiet, ...(await valkey()) }),
+    /** Answers the status request, once Runpod has been asked. */
+    answer: async () => {
+      await vi.waitFor(() => {
+        expect(answer).toBeDefined();
+      });
+      answer?.({ status: 'COMPLETED', output: { audioFlacBase64: flac } });
     },
   };
 }
 
 describe('RenderJobs', () => {
-  it('renders on the endpoint and keeps the audio', async () => {
-    const { jobs, events, advance } = setup();
+  it('renders on the endpoint and keeps the audio in storage', async () => {
+    const { jobs, events, advance } = await setup();
     const job = await jobs.start(input(), 'v1', 'client');
     advance(2000);
     const done = await jobs.status(job.id);
 
     expect(done).toMatchObject({ status: 'completed', modelVersion: 'v1', elapsedSeconds: 2 });
-    expect(jobs.audio(job.id)?.toString()).toBe('fLaC audio');
+    expect((await jobs.audio(job.id))?.toString()).toBe('fLaC audio');
     expect(events).toEqual(['started', 'completed']);
   });
 
-  it('serves a repeat from the finished job without calling the endpoint', async () => {
-    const { jobs, calls, events } = setup();
+  it('serves a kept render without calling the endpoint', async () => {
+    const { jobs, calls, events } = await setup();
     const first = await jobs.start(input(), 'v1', 'a');
     await jobs.status(first.id);
     const again = await jobs.start(input(), 'v1', 'b');
-    expect(again.id).toBe(first.id);
 
     expect(again.status).toBe('completed');
-    expect(jobs.audio(again.id)?.toString()).toBe('fLaC audio');
+    expect((await jobs.audio(again.id))?.toString()).toBe('fLaC audio');
     expect(calls.run).toBe(1);
     expect(events.at(-1)).toBe('cached');
   });
 
+  it('serves a kept render after a restart that lost every job, until the model changes', async () => {
+    const { jobs, replica, calls, store: kept } = await setup();
+    await jobs.status((await jobs.start(input(), 'v1', 'a')).id);
+
+    // A new replica with an empty Valkey: nothing of the first render is left but storage.
+    const restarted = replica({ ...(await valkey()), ...(kept ? { store: kept } : {}) });
+    const again = await restarted.start(input(), 'v1', 'a');
+    expect(again).toMatchObject({ status: 'completed', modelVersion: 'v1' });
+    expect((await restarted.audio(again.id))?.toString()).toBe('fLaC audio');
+    expect(calls.run).toBe(1);
+
+    expect((await restarted.start(input(), 'v2', 'a')).status).toBe('queued');
+    expect(calls.run).toBe(2);
+  });
+
+  it('renders again on a new worker image, though the model is the same', async () => {
+    const { jobs, replica, calls } = await setup();
+    await jobs.status((await jobs.start(input(), 'v1', 'a')).id);
+    const rebuilt = replica({ renderer: 'worker@sha256:new' });
+
+    expect((await rebuilt.start(input(), 'v1', 'a')).status).toBe('queued');
+    expect(calls.run).toBe(2);
+  });
+
+  it('still renders when storage is down, holding the audio a while instead', async () => {
+    const { jobs, calls, advance } = await setup({ store: unreachableStore() });
+    const job = await jobs.start(input(), 'v1', 'a');
+
+    expect(await jobs.status(job.id)).toMatchObject({ status: 'completed' });
+    expect((await jobs.audio(job.id))?.toString()).toBe('fLaC audio');
+    expect((await jobs.start(input(), 'v1', 'b')).id).toBe(job.id);
+    expect(calls.run).toBe(1);
+
+    advance(LIMITS.keepMs + 1);
+    expect(await jobs.status(job.id)).toBeUndefined();
+  });
+
+  it('refuses every render while Valkey is down, which holds the limits', async () => {
+    const { jobs, calls, events } = await setup({
+      shared: { valkey: unreachableValkey(), prefix: '' },
+    });
+
+    await expect(jobs.start(input(), 'v1', 'a')).rejects.toMatchObject({ reason: 'unavailable' });
+    await expect(jobs.status('any')).rejects.toMatchObject({ reason: 'unavailable' });
+    expect(calls.run).toBe(0);
+    expect(events).toContain('refused unavailable');
+  });
+
   it('renders again for another model version', async () => {
-    const { jobs, calls } = setup();
+    const { jobs, calls } = await setup();
     await jobs.status((await jobs.start(input(), 'v1', 'a')).id);
     await jobs.start(input(), 'v2', 'a');
 
@@ -121,7 +198,7 @@ describe('RenderJobs', () => {
   });
 
   it('says a worker is starting cold while none is ready', async () => {
-    const { jobs, events } = setup({
+    const { jobs, events } = await setup({
       answers: [{ status: 'IN_QUEUE' }],
       health: { workers: { idle: 0, running: 0, initializing: 1 } },
     });
@@ -132,7 +209,7 @@ describe('RenderJobs', () => {
   });
 
   it('says a render is queued while a worker is busy, then running', async () => {
-    const { jobs, advance } = setup({
+    const { jobs, advance } = await setup({
       answers: [{ status: 'IN_QUEUE' }, { status: 'IN_PROGRESS' }],
       health: { workers: { running: 1 } },
     });
@@ -144,32 +221,27 @@ describe('RenderJobs', () => {
   });
 
   it('answers others at once while one request waits on Runpod', async () => {
-    const { jobs, answer } = waitingOnRunpod();
+    const { jobs, answer } = await waitingOnRunpod();
     const job = await jobs.start(input(), 'v1', 'client');
     const asking = jobs.status(job.id);
     expect((await jobs.status(job.id))?.status).toBe('queued');
-    answer();
+    await answer();
     expect((await asking)?.status).toBe('completed');
   });
 
   it('stops waiting on a slow answer, which a later request then sees', async () => {
-    vi.useFakeTimers();
-    try {
-      const { jobs, answer } = waitingOnRunpod();
-      const job = await jobs.start(input(), 'v1', 'client');
-      const asking = jobs.status(job.id);
-      await vi.advanceTimersByTimeAsync(LIMITS.answerMs);
-      expect((await asking)?.status).toBe('queued');
-      answer();
-      await vi.advanceTimersByTimeAsync(0);
+    const { jobs, answer } = await waitingOnRunpod();
+    const job = await jobs.start(input(), 'v1', 'client');
+
+    expect((await jobs.status(job.id))?.status).toBe('queued');
+    await answer();
+    await vi.waitFor(async () => {
       expect((await jobs.status(job.id))?.status).toBe('completed');
-    } finally {
-      vi.useRealTimers();
-    }
+    });
   });
 
   it('asks Runpod at most once a second', async () => {
-    const { jobs, calls } = setup({ answers: [{ status: 'IN_PROGRESS' }] });
+    const { jobs, calls } = await setup({ answers: [{ status: 'IN_PROGRESS' }] });
     const job = await jobs.start(input(), 'v1', 'client');
     await jobs.status(job.id);
     await jobs.status(job.id);
@@ -178,7 +250,7 @@ describe('RenderJobs', () => {
   });
 
   it('keeps waiting through a passing failure to ask', async () => {
-    const { jobs, advance } = setup({
+    const { jobs, advance } = await setup({
       answers: [
         new Error('socket hang up'),
         { status: 'COMPLETED', output: { audioFlacBase64: flac } },
@@ -200,17 +272,29 @@ describe('RenderJobs', () => {
   ] as [string, EndpointJob | undefined, string][])(
     'reports a render that %s',
     async (_, answer, error) => {
-      const { jobs, events } = setup({ answers: [answer] });
+      const { jobs, events } = await setup({ answers: [answer] });
       const job = await jobs.start(input(), 'v1', 'client');
 
       expect(await jobs.status(job.id)).toMatchObject({ status: 'failed', error });
-      expect(jobs.audio(job.id)).toBeUndefined();
+      expect(await jobs.audio(job.id)).toBeUndefined();
       expect(events.at(-1)).toBe('failed');
     },
   );
 
+  it('starts a failed render afresh when asked again', async () => {
+    const { jobs, calls } = await setup({
+      answers: [{ status: 'FAILED' }, { status: 'COMPLETED', output: { audioFlacBase64: flac } }],
+    });
+    const failed = await jobs.start(input(), 'v1', 'a');
+    await jobs.status(failed.id);
+    const again = await jobs.start(input(), 'v1', 'a');
+
+    expect(again.id).not.toBe(failed.id);
+    expect(calls.run).toBe(2);
+  });
+
   it('cancels a render no worker picks up in time', async () => {
-    const { jobs, calls, advance } = setup({ answers: [{ status: 'IN_QUEUE' }] });
+    const { jobs, calls, advance } = await setup({ answers: [{ status: 'IN_QUEUE' }] });
     const job = await jobs.start(input(), 'v1', 'client');
     advance(LIMITS.queuedMs + 1);
 
@@ -219,7 +303,7 @@ describe('RenderJobs', () => {
   });
 
   it('limits how often one client starts renders', async () => {
-    const { jobs, events, advance } = setup();
+    const { jobs, events, advance } = await setup();
     for (let f0 = 0; f0 < LIMITS.perClientPerMinute; f0 += 1)
       await jobs.start(input(100 + f0), 'v1', 'a');
 
@@ -231,7 +315,7 @@ describe('RenderJobs', () => {
   });
 
   it('stops for the day at the daily cap', async () => {
-    const { jobs, advance } = setup();
+    const { jobs, advance } = await setup({ store: null });
     for (let f0 = 0; f0 < LIMITS.perDay; f0 += 1)
       await jobs.start(input(100 + f0), 'v1', `client-${String(f0)}`);
 
@@ -241,28 +325,15 @@ describe('RenderJobs', () => {
   });
 
   it('forgets old jobs', async () => {
-    const { jobs, advance } = setup();
+    const { jobs, advance } = await setup({ answers: [{ status: 'IN_PROGRESS' }] });
     const job = await jobs.start(input(), 'v1', 'client');
     advance(LIMITS.keepMs + 1);
-    await jobs.start(input(300), 'v1', 'client');
 
     expect(await jobs.status(job.id)).toBeUndefined();
   });
 
-  it('drops the oldest audio when the cache is full', async () => {
-    const big = Buffer.alloc(LIMITS.cacheBytes / 2 + 1).toString('base64');
-    const { jobs, calls } = setup({
-      answers: [{ status: 'COMPLETED', output: { audioFlacBase64: big } }],
-    });
-    await jobs.status((await jobs.start(input(1), 'v1', 'client')).id);
-    await jobs.status((await jobs.start(input(2), 'v1', 'client')).id);
-    await jobs.start(input(1), 'v1', 'client');
-
-    expect(calls.run).toBe(3);
-  });
-
   it('shares a render already under way instead of starting it twice', async () => {
-    const { jobs, calls } = setup({ answers: [{ status: 'IN_PROGRESS' }] });
+    const { jobs, calls } = await setup({ answers: [{ status: 'IN_PROGRESS' }] });
     const first = await jobs.start(input(), 'v1', 'a');
     const second = await jobs.start(input(), 'v1', 'b');
 
@@ -271,7 +342,7 @@ describe('RenderJobs', () => {
   });
 
   it('starts a render once however many ask for it at the same moment', async () => {
-    const { jobs, calls } = setup({ answers: [{ status: 'IN_PROGRESS' }] });
+    const { jobs, calls } = await setup({ answers: [{ status: 'IN_PROGRESS' }] });
     const asked = await Promise.all(
       Array.from({ length: 20 }, () => jobs.start(input(), 'v1', 'a')),
     );
@@ -281,7 +352,7 @@ describe('RenderJobs', () => {
   });
 
   it('holds concurrent distinct renders from one client to the limit', async () => {
-    const { jobs, calls } = setup({ answers: [{ status: 'IN_PROGRESS' }] });
+    const { jobs, calls } = await setup({ answers: [{ status: 'IN_PROGRESS' }] });
     const asked = await Promise.allSettled(
       Array.from({ length: 20 }, (_, f0) => jobs.start(input(100 + f0), 'v1', 'a')),
     );
@@ -293,15 +364,16 @@ describe('RenderJobs', () => {
   });
 
   it('gives back the allowance of a render the endpoint refused', async () => {
-    const refusing = new RenderJobs(
-      {
+    const refusing = new RenderJobs({
+      endpoint: {
         run: () => Promise.reject(new Error('401')),
         status: () => Promise.resolve(undefined),
         health: () => Promise.resolve({ workers: {} }),
         cancel: () => Promise.resolve(),
       },
-      { started() {}, cached() {}, coldStart() {}, finished() {}, refused() {} },
-    );
+      events: quiet,
+      ...(await valkey()),
+    });
     for (let attempt = 0; attempt < LIMITS.perClientPerMinute + 2; attempt += 1) {
       await expect(refusing.start(input(), 'v1', 'a')).rejects.toThrow('401');
     }
@@ -309,11 +381,11 @@ describe('RenderJobs', () => {
 
   it('keeps the SDK’s traceback off the page but shows the handler’s own refusal', async () => {
     const traceback = JSON.stringify({ error_type: 'RuntimeError', error_traceback: 'Traceback' });
-    const crashed = setup({ answers: [{ status: 'FAILED', error: traceback }] });
+    const crashed = await setup({ answers: [{ status: 'FAILED', error: traceback }] });
     const job = await crashed.jobs.start(input(), 'v1', 'client');
     expect((await crashed.jobs.status(job.id))?.error).toBe('The render failed.');
 
-    const refused = setup({
+    const refused = await setup({
       answers: [{ status: 'COMPLETED', output: { error: 'No model is loaded for the cup voice' } }],
     });
     const other = await refused.jobs.start(input(), 'v1', 'client');
@@ -323,7 +395,7 @@ describe('RenderJobs', () => {
   });
 
   it('gives up on a render it cannot follow past any render’s length', async () => {
-    const { jobs, advance } = setup({ answers: [new Error('401')] });
+    const { jobs, advance } = await setup({ answers: [new Error('401')] });
     const job = await jobs.start(input(), 'v1', 'client');
     expect((await jobs.status(job.id))?.status).toBe('queued');
     advance(LIMITS.lostMs + 1);
@@ -333,18 +405,56 @@ describe('RenderJobs', () => {
       error: 'The render could not be followed.',
     });
   });
+});
 
-  it('keeps a finished job’s audio until the job itself is evicted', async () => {
-    const big = Buffer.alloc(LIMITS.cacheBytes / 2 + 1).toString('base64');
-    const { jobs } = setup({
-      answers: [{ status: 'COMPLETED', output: { audioFlacBase64: big } }],
+describe('RenderJobs on two replicas', () => {
+  it('holds one client to the rate limit across both', async () => {
+    const { jobs: first, replica, calls } = await setup({ answers: [{ status: 'IN_PROGRESS' }] });
+    const second = replica();
+    const asked = await Promise.allSettled(
+      Array.from({ length: 20 }, (_, f0) =>
+        (f0 % 2 ? first : second).start(input(100 + f0), 'v1', 'a'),
+      ),
+    );
+
+    expect(calls.run).toBe(LIMITS.perClientPerMinute);
+    expect(asked.filter(({ status }) => status === 'fulfilled')).toHaveLength(
+      LIMITS.perClientPerMinute,
+    );
+  });
+
+  it('holds the daily cap exactly across both', async () => {
+    const {
+      jobs: first,
+      replica,
+      calls,
+    } = await setup({
+      answers: [{ status: 'IN_PROGRESS' }],
+      store: null,
     });
-    const first = await jobs.start(input(1), 'v1', 'client');
-    await jobs.status(first.id);
-    const second = await jobs.start(input(2), 'v1', 'client');
-    await jobs.status(second.id);
+    const second = replica();
+    const asked = await Promise.allSettled(
+      Array.from({ length: LIMITS.perDay + 20 }, (_, f0) =>
+        (f0 % 2 ? first : second).start(input(100 + f0), 'v1', `client-${String(f0)}`),
+      ),
+    );
 
-    expect(jobs.audio(second.id)).toBeDefined();
-    expect(await jobs.status(first.id)).toBeUndefined();
+    expect(calls.run).toBe(LIMITS.perDay);
+    expect(asked.filter(({ status }) => status === 'rejected')).toHaveLength(20);
+  });
+
+  it('starts a render once when both are asked for it, and either answers for it', async () => {
+    const { jobs: first, replica, calls } = await setup();
+    const second = replica();
+    const [one, other] = await Promise.all([
+      first.start(input(), 'v1', 'a'),
+      second.start(input(), 'v1', 'b'),
+    ]);
+
+    expect(other.id).toBe(one.id);
+    expect(calls.run).toBe(1);
+    expect(await second.status(one.id)).toMatchObject({ status: 'completed' });
+    expect(await first.status(one.id)).toMatchObject({ status: 'completed' });
+    expect((await first.audio(one.id))?.toString()).toBe('fLaC audio');
   });
 });

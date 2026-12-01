@@ -24,4 +24,6 @@ Sentry is off locally (no DSN), and logs are readable rather than JSON under `np
 - <http://localhost:8080> lists the melody library.
 - `npm run check` passes (the first run pulls tool images and takes longer).
 
-If ports clash, set `PROXY_PORT`; web and API use 3000 and 3001.
+If ports clash, set `PROXY_PORT`, `VALKEY_PORT` (6379) or `STORAGE_PORT` (9000); web and API use
+3000 and 3001. To forget every locally kept render, `docker volume rm trombone-synth_renders`
+while the stack is stopped.

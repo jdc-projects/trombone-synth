@@ -29,7 +29,8 @@ sequenceDiagram
   participant A as api
   participant R as Runpod endpoint
   W->>A: POST /api/v1/renders
-  A->>A: MIDI to curves (or cache hit)
+  A->>A: MIDI to curves
+  A->>A: Kept in RustFS? Then 202 completed, no job
   A->>R: run
   A-->>W: 202 id, curves, notes moved
   loop until finished

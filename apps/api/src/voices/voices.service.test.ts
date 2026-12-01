@@ -60,6 +60,18 @@ describe('VoicesService', () => {
     expect(service.manifest('professional').highestNote).toBe(76);
   });
 
+  it('names each deployed release once, though a model has several voices', () => {
+    const service = new VoicesService(
+      models([
+        { model: 'professional', tag: 'model-professional-1' },
+        { model: 'mine', tag: 'model-mine-1' },
+      ]),
+    );
+
+    expect(service.deployedVersions().toSorted()).toEqual(['model-mine-1', 'model-professional-1']);
+    expect(new VoicesService('/nowhere').deployedVersions()).toEqual([]);
+  });
+
   it('converts a deployed model without a manifest with the provisional values', () => {
     const service = new VoicesService(models([{ model: 'mine', tag: 'fixture' }]));
 

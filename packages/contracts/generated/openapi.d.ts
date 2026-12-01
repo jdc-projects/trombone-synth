@@ -390,7 +390,7 @@ export interface operations {
           };
         };
       };
-      /** @description Rendering paused: the daily allowance is used up */
+      /** @description Rendering paused: the daily allowance is used up, or rendering is unavailable */
       503: {
         headers: {
           [name: string]: unknown;
@@ -445,6 +445,19 @@ export interface operations {
           };
         };
       };
+      /** @description Rendering is unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
     };
   };
   RendersController_audio_v1: {
@@ -467,6 +480,19 @@ export interface operations {
       };
       /** @description No audio for this render yet */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'audio/flac': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description Rendering is unavailable */
+      503: {
         headers: {
           [name: string]: unknown;
         };

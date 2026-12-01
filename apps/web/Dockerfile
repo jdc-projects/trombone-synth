@@ -14,8 +14,10 @@ RUN npx turbo run build --filter=@trombone-synth/web
 
 FROM base AS runtime
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
-# The runtime never installs packages, so drop npm and its dependency tree.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# Take Alpine's security fixes before the node image is rebuilt with them. The runtime never
+# installs packages, so drop npm and its dependency tree.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /repo/apps/web/.next/standalone ./
 USER 1000
 EXPOSE 3000

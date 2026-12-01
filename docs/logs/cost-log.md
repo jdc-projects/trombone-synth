@@ -18,5 +18,6 @@ current one. Rules: [budget](../specs/operations/budget.md).
 | 2026-11-30 | CPU thread benchmark, 6 renders on a temporary endpoint, deleted after (decision 0017)              | 0.01       | 199.46          |
 | 2026-11-30 | GPU endpoint: first workers, smoke render and 6 benchmark renders of a 60 s melody                  | 0.02       | 199.44          |
 | 2026-12-01 | Deploy of the web redesign (#40): the smoke render on the GPU endpoint                              | 0.01       | 199.43          |
+| 2026-12-01 | Pitch tracker comparison (decision 0019), A5000 pod for 9.5 min, terminated after                   | 0.04       | 199.34          |
 
-**Total spent: $0.59**
+**Total spent: $0.66**

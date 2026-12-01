@@ -38,3 +38,6 @@ cluster.yml
 # Deployed model releases, fetched for the worker image from models.lock.json
 /apps/model/models/*
 !/apps/model/models/.gitkeep
+
+# Arrays from the pitch tracker comparison (decision 0019)
+docs/decisions/0019-pitch-tracker/out/

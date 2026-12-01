@@ -15,5 +15,6 @@ Runpod spend, newest last. Limits: [budget](../specs/operations/budget.md).
 | 2026-11-30 | CPU benchmark, 6 renders of a 60 s melody on the endpoint (decision 0017)                           | 0.00       | 199.47          |
 | 2026-11-30 | CPU thread benchmark, 6 renders on a temporary endpoint, deleted after (decision 0017)              | 0.01       | 199.46          |
 | 2026-11-30 | GPU endpoint: first workers, smoke render and 6 benchmark renders of a 60 s melody                  | 0.02       | 199.44          |
+| 2026-12-01 | Deploy of the web redesign (#40): the smoke render on the GPU endpoint                              | 0.01       | 199.43          |
 
-**Total spent: $0.58**
+**Total spent: $0.59**

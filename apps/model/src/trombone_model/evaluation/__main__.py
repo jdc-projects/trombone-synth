@@ -3,7 +3,8 @@
 
 Reads the curves and sampled renders the app's code wrote (`npm run evaluate` writes them first),
 the models `npm run models` fetched, the datasets and the recordings. Writes every render and
-`results.json` to `data/evaluation/`.
+`results.json` to `data/evaluation/`, the README's tables, and the results the app's "How it works"
+page shows.
 """
 
 import argparse
@@ -20,6 +21,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--models", type=Path, default=REPOSITORY / "apps/model/models")
 parser.add_argument("--data", type=Path, default=DATA)
 parser.add_argument("--readme", type=Path, default=REPOSITORY / "README.md")
+parser.add_argument("--app", type=Path, default=REPOSITORY / "apps/web/src/content/evaluation.json")
 arguments = parser.parse_args()
 
 out = arguments.data / "evaluation"
@@ -36,6 +38,10 @@ manifests = {
 
 results = {
     "models": {model.voice.config.model: model.tag for model in models.values()},
+    "training": {
+        model: report.training(json.loads((arguments.models / model / "run.json").read_text()))
+        for model in ("professional", "mine")
+    },
     "resynthesis": studies.resynthesis(models, arguments.data, RECORDINGS, print),
     "midiAgainstRecordings": studies.midi_against_recordings(renders, RECORDINGS, print),
     "professionalAgainstOpen": studies.professional_against_open(
@@ -44,4 +50,5 @@ results = {
 }
 (out / "results.json").write_text(json.dumps(results, indent=2) + "\n")
 arguments.readme.write_text(report.replaced(arguments.readme.read_text(), results))
-print(f"Renders and results in {out}; tables written to {arguments.readme}")
+arguments.app.write_text(json.dumps(report.for_app(results), indent=2) + "\n")
+print(f"Renders and results in {out}; tables written to {arguments.readme} and {arguments.app}")

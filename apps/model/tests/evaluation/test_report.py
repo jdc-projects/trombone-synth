@@ -72,3 +72,42 @@ def test_a_study_with_no_rows_gives_an_empty_table() -> None:
     empty: dict[str, Any] = {**RESULTS, "midiAgainstRecordings": []}
 
     assert "| Tune | Recorded in |" in report.section(empty)
+
+
+def test_summarises_how_a_model_was_trained_from_its_run() -> None:
+    run = {
+        "releaseTag": "model-mine-2",
+        "hardware": "NVIDIA GeForce RTX 3090",
+        "steps": 30000,
+        "trainingSeconds": 2558.4,
+        "durationSeconds": 2890.6,
+        "costUsd": 0.4015,
+        "settings": {
+            "voices": ["open", "cup"],
+            "network": {"hidden": 512, "layers": 3, "recurrent": 512},
+            "training": {"batch": 16, "excerpt_seconds": 1.0},
+        },
+    }
+
+    assert report.training(run) == {
+        "tag": "model-mine-2",
+        "voices": ["open", "cup"],
+        "hardware": "NVIDIA GeForce RTX 3090",
+        "steps": 30000,
+        "batch": 16,
+        "excerptSeconds": 1.0,
+        "hidden": 512,
+        "layers": 3,
+        "recurrent": 512,
+        "trainingMinutes": 42.6,
+        "podMinutes": 48.2,
+        "costUsd": 0.4,
+    }
+
+
+def test_the_app_and_the_readme_give_the_same_definitions() -> None:
+    published = report.for_app(RESULTS)
+
+    assert published["models"] == RESULTS["models"]
+    for term, meaning in published["definitions"].items():
+        assert f"- **{term}:** {meaning}" in report.section(RESULTS)

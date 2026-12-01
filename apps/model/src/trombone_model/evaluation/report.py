@@ -92,6 +92,59 @@ def _professional_against_open(study: dict[str, Any]) -> list[str]:
     return [*models, "", *melodies]
 
 
+def definitions() -> dict[str, str]:
+    """What each measure means, worded once for the README and the app."""
+    return {
+        "Spectral distance": (
+            f"mean absolute difference between {metrics.MEL_BANDS}-band log-mel spectra"
+            f" ({metrics.N_FFT}-sample FFT, 100 frames a second), over frames within"
+            f" {metrics.AUDIBLE_RANGE_DB:.0f} dB of the louder signal's peak, after scaling each"
+            f" signal so its {metrics.LOUD_PERCENTILE}th-percentile loudness is the same."
+            " Recordings and MIDI renders are trimmed of silence and aligned by dynamic time"
+            " warping on chroma."
+        ),
+        "Pitch error": (
+            "cents between the pitch asked for and the pitch pYIN tracks in the render, where"
+            f" both are voiced and the render is above {metrics.AUDIBLE_DB:.0f} dB. pYIN reports"
+            " pitch on a grid of tenths of a semitone (10 cents), so smaller errors are not"
+            " resolved."
+        ),
+        "Loudness error": (
+            "dB between the A-weighted loudness asked for and that of the render, where the"
+            " request sounds."
+        ),
+        "Moving": (
+            "the requested pitch changes by more than"
+            f" {metrics.MOVING_CENTS_PER_FRAME:.0f} cent from one frame (4 ms) to the next."
+        ),
+    }
+
+
+def training(run: dict[str, Any]) -> dict[str, Any]:
+    """How a deployed model was trained, from its `run.json`."""
+    network = run["settings"]["network"]
+    schedule = run["settings"]["training"]
+    return {
+        "tag": run["releaseTag"],
+        "voices": run["settings"]["voices"],
+        "hardware": run["hardware"],
+        "steps": run["steps"],
+        "batch": schedule["batch"],
+        "excerptSeconds": schedule["excerpt_seconds"],
+        "hidden": network["hidden"],
+        "layers": network["layers"],
+        "recurrent": network["recurrent"],
+        "trainingMinutes": round(run["trainingSeconds"] / 60, 1),
+        "podMinutes": round(run["durationSeconds"] / 60, 1),
+        "costUsd": round(run["costUsd"], 2),
+    }
+
+
+def for_app(results: dict[str, Any]) -> dict[str, Any]:
+    """The results as the app's "How it works" page shows them, with the definitions."""
+    return {**results, "definitions": definitions()}
+
+
 def section(results: dict[str, Any]) -> str:
     """The generated part of the results section."""
     models = ", ".join(f"`{tag}`" for tag in results["models"].values())
@@ -117,19 +170,7 @@ def section(results: dict[str, Any]) -> str:
         "",
         "#### Definitions",
         "",
-        f"- **Spectral distance:** mean absolute difference between {metrics.MEL_BANDS}-band"
-        f" log-mel spectra ({metrics.N_FFT}-sample FFT, 100 frames a second), over frames within"
-        f" {metrics.AUDIBLE_RANGE_DB:.0f} dB of the louder signal's peak, after scaling each"
-        f" signal so its {metrics.LOUD_PERCENTILE}th-percentile loudness is the same. Recordings"
-        " and MIDI renders are trimmed of silence and aligned by dynamic time warping on chroma.",
-        "- **Pitch error:** cents between the pitch asked for and the pitch pYIN tracks in the"
-        f" render, where both are voiced and the render is above {metrics.AUDIBLE_DB:.0f} dB."
-        " pYIN reports pitch on a grid of tenths of a semitone (10 cents), so smaller errors"
-        " are not resolved.",
-        "- **Loudness error:** dB between the A-weighted loudness asked for and that of the render,"
-        " where the request sounds.",
-        f"- **Moving:** the requested pitch changes by more than"
-        f" {metrics.MOVING_CENTS_PER_FRAME:.0f} cent from one frame (4 ms) to the next.",
+        *(f"- **{term}:** {meaning}" for term, meaning in definitions().items()),
         "",
         END,
     ]

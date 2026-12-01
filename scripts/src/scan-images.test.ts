@@ -30,7 +30,9 @@ describe('images to scan', () => {
     [['packages/library/src/catalog.ts'], ['apps/api/Dockerfile', 'apps/web/Dockerfile']],
     [['packages/contracts/generated/inference-request.schema.json'], ALL],
     [['package-lock.json'], ['apps/api/Dockerfile', 'apps/web/Dockerfile']],
+    [['models.lock.json'], ['apps/api/Dockerfile', 'apps/model/Dockerfile']],
     [['scripts/src/tool.ts'], ALL],
+    [['scripts/src/release.ts'], ALL],
     [['.dockerignore'], ALL],
   ])('for a change to %j, scans %j', (changed, scanned) => {
     expect(selectImages(ALL, 'changed:0123abc', since(...changed))).toEqual(scanned);

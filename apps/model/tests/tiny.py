@@ -62,7 +62,7 @@ def dataset(data: Path, name: str = "tiny") -> Path:
         "dataHash": splits.data_hash(
             (file["id"], file["memberSha256"], file["split"]) for file in files
         ),
-        "statistics": STATISTICS,
+        "statistics": {"professional": STATISTICS},
         "files": files,
     }
     (folder / "dataset.json").write_text(json.dumps(summary))

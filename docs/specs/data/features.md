@@ -23,16 +23,16 @@ glissandi, so any change of tracker or post-processing is checked on the glissan
 plots kept as evidence, as for decision 0019. A test holds the tracker to a synthetic glide of
 known pitch.
 
-From the training audio, each voice also yields its pitch range, loudness range, attack and release
+From the training audio, each voice also yields, from its own files alone, its pitch range, loudness range, attack and release
 shapes and note-transition shapes for the [manifest](model-artefacts.md).
 
-| Statistic       | Measured from                                                                                                                                                        |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Range           | Plainly played named notes, on their name or an octave below it (the audio decides): the widest run of neighbouring notes each heard at least 3 times (no pedal gap) |
-| Loudness range  | Quietest and loudest note level (median over voiced frames) of the notes in the range                                                                                |
-| Silence         | Median over files of each file's quietest 1 %                                                                                                                        |
-| Attack, release | Notes in the range, between 5 % and 95 % of the way from silence to their level                                                                                      |
-| Transitions     | Changes of note in phrases (not glissandi): tongued if loudness dips 6 dB below both notes, slurred otherwise                                                        |
+| Statistic       | Measured from                                                                                                                                                                             |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Range           | Plainly played named notes, within two semitones of their name or an octave below it (the audio decides): the widest run of neighbouring notes each heard at least 3 times (no pedal gap) |
+| Loudness range  | Quietest and loudest note level (median over voiced frames) of the notes in the range                                                                                                     |
+| Silence         | Median over files of each file's quietest 1 %                                                                                                                                             |
+| Attack, release | Notes in the range, between 5 % and 95 % of the way from silence to their level                                                                                                           |
+| Transitions     | Changes of note in phrases (not glissandi): tongued if loudness dips 6 dB below both notes, slurred otherwise                                                                             |
 
 A shape is the median duration and the median progress at 21 even moments. The tongued gap runs
 from where the earlier note starts to fall to where the sound returns, as the conversion uses it;
@@ -54,4 +54,9 @@ octave or an empty loudness range.
 
 `npm run data` builds each dataset into `data/<dataset>/`: 24-bit FLAC under `audio/`, one
 `.npy` table of the curves per file under `features/`, and `dataset.json` with the sources, their
-durations, every file and its split, the data hash and the statistics.
+durations, every file with its voice and split, the data hash and each voice's statistics.
+
+| Dataset        | Sources                                                                                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `professional` | The [external samples](external-samples.md), downloaded; one voice                                                                                                  |
+| `mine`         | The committed [recordings](recordings.md), voiced by folder; long tones cut into each voice's clean range from `notes.txt`; one gain for all, so mutes stay quieter |

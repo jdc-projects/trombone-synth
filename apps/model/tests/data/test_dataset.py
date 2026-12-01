@@ -15,7 +15,7 @@ from trombone_model.data.audio import load
 from trombone_model.data.dataset import REPOSITORY, build
 from trombone_model.data.download import sha256
 from trombone_model.data.features import SAMPLE_RATE, frame_count
-from trombone_model.data.sources import Source, Take
+from trombone_model.data.sources import Folder, Source, Take
 from trombone_model.data.splits import assign
 from trombone_model.data.statistics import StatisticsError
 
@@ -57,9 +57,21 @@ def make_sources(data: Path) -> tuple[Source, ...]:
     phrases = {f"legato-{index}.wav": SLURRED for index in (1, 2)}
     phrases |= {f"staccato-{index}.wav": TONGUED for index in (1, 2)}
     return (
-        source(downloads, "runs", runs, lambda _: Take(RUN, split=True, articulation="normal")),
-        source(downloads, "singles", singles, lambda _: Take((60,), False, "normal")),
-        source(downloads, "phrases", phrases, lambda member: Take((), False, member.split("-")[0])),
+        source(
+            downloads,
+            "runs",
+            runs,
+            lambda _: Take("professional", RUN, split=True, articulation="normal"),
+        ),
+        source(
+            downloads, "singles", singles, lambda _: Take("professional", (60,), False, "normal")
+        ),
+        source(
+            downloads,
+            "phrases",
+            phrases,
+            lambda member: Take("professional", (), False, member.split("-")[0]),
+        ),
     )
 
 
@@ -136,7 +148,7 @@ def test_writes_audio_and_aligned_features_for_every_file(
 def test_measures_the_voice_from_its_audio(
     built: tuple[Path, tuple[Source, ...], dict[str, Any]],
 ) -> None:
-    statistics = built[2]["statistics"]
+    statistics = built[2]["statistics"]["professional"]
     assert (statistics["lowestNote"], statistics["highestNote"]) == (57, 69)
     examples = statistics["examples"]
     assert (examples["notes"], examples["slurred"], examples["tongued"]) == (42, 4, 4)
@@ -169,7 +181,9 @@ def test_refuses_two_files_stored_under_one_name(tmp_path: Path) -> None:
     downloads = tmp_path / "data" / "downloads"
     downloads.mkdir(parents=True)
     clash = {"a b.wav": separate((60,), 0.3), "a-b.wav": separate((60,), 0.3)}
-    twice = source(downloads, "clash", clash, lambda _: Take((60,), False, "normal"))
+    twice = source(
+        downloads, "clash", clash, lambda _: Take("professional", (60,), False, "normal")
+    )
     with pytest.raises(ValueError, match="same name"):
         build("tiny", (twice,), tmp_path / "data")
 
@@ -179,7 +193,7 @@ def test_refuses_statistics_that_break_the_contract(
     monkeypatch: pytest.MonkeyPatch,
     built: tuple[Path, tuple[Source, ...], dict[str, Any]],
 ) -> None:
-    broken = {**built[2]["statistics"], "silenceDb": -500}
+    broken = {**built[2]["statistics"]["professional"], "silenceDb": -500}
 
     def measure(items: list[statistics.Item]) -> dict[str, Any]:
         return broken
@@ -187,3 +201,42 @@ def test_refuses_statistics_that_break_the_contract(
     monkeypatch.setattr(statistics, "measure", measure)
     with pytest.raises(StatisticsError, match="contract"):
         build("tiny", make_sources(tmp_path / "data"), tmp_path / "data")
+
+
+def test_builds_committed_recordings_by_voice_without_the_test_tunes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "recordings"
+    takes = {"cup/cup_run.wav": 0.2, "open/open_run.wav": 0.4, "test/cup_tune.wav": 0.3}
+    for member, level in takes.items():
+        (folder / member).parent.mkdir(parents=True, exist_ok=True)
+        sf.write(folder / member, separate(RUN, level), SAMPLE_RATE)
+    source = Folder(
+        "mine", folder, "*/*.wav", lambda member: Take(member.split("/")[0], RUN, True, "normal")
+    )
+    measured: dict[str, int] = {}
+
+    def measure(items: list[statistics.Item]) -> dict[str, Any]:
+        measured[f"call {len(measured)}"] = len(items)
+        return {"examples": {}}
+
+    def unchecked(_voice: str, found: dict[str, Any]) -> dict[str, Any]:
+        return found
+
+    monkeypatch.setattr(statistics, "measure", measure)
+    monkeypatch.setattr("trombone_model.data.dataset._checked", unchecked)
+    summary = build("mine", (source,), tmp_path / "data")
+    assert summary["sources"]["mine"]["folder"] == str(folder)
+    assert {file["voice"] for file in summary["files"]} == {"cup", "open"}
+    assert not [file for file in summary["files"] if "test" in file["member"]]
+    # Each voice is measured from its own notes alone.
+    assert sorted(summary["statistics"]) == ["cup", "open"]
+    assert list(measured.values()) == [len(RUN), len(RUN)]
+    # One gain for the whole folder: the quieter voice stays quieter.
+    peaks = {
+        file["voice"]: float(
+            np.abs(load(tmp_path / "data/mine/audio" / f"{file['id']}.flac")).max()
+        )
+        for file in summary["files"]
+    }
+    assert peaks["cup"] == pytest.approx(peaks["open"] / 2, rel=0.01)

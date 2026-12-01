@@ -9,6 +9,13 @@
         "run.json": "sha256:05be168f95500006e9eb5efea3ae79cc12ba3c34058444843ca50b7a89708df1"
       }
     },
-    "mine": null
+    "mine": {
+      "tag": "model-mine-ad3f06f614041a1d",
+      "assets": {
+        "model.safetensors": "sha256:a97cd57247a14f8af828d1a7a3dfb29733b19925aab9bb116dad73634f160274",
+        "manifest.json": "sha256:7ced57f01eec5ddf66f6d6c1c789acbcefb6ebed2354aaf092a9d6d04a17b488",
+        "run.json": "sha256:249a0aae18d41ae946d6d1e92b4affc79921457cc5e62f0cd14007c5f0f4765e"
+      }
+    }
   }
 }

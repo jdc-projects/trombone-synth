@@ -2,6 +2,7 @@
 
 import json
 import shutil
+from collections import defaultdict
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,7 @@ from jsonschema import Draft202012Validator
 
 from trombone_model.data import audio, download, features, splits, statistics
 from trombone_model.data.features import SAMPLE_RATE, Audio
-from trombone_model.data.sources import Source
+from trombone_model.data.sources import Folder, Source
 
 REPOSITORY = Path(__file__).parents[5]
 # Ignored by git and Docker, so the samples are never committed or baked into an image.
@@ -23,6 +24,7 @@ VOICE_SCHEMA = REPOSITORY / "packages/contracts/generated/voice-manifest.schema.
 class _Prepared:
     id: str
     source: str
+    voice: str
     member: str
     member_sha256: str
     audio: Audio
@@ -35,7 +37,7 @@ def _slug(text: str) -> str:
     return "".join(char if char.isalnum() or char in ".-" else "-" for char in text)
 
 
-def _prepare(source: Source, raw: Path, members: list[str]) -> list[_Prepared]:
+def _prepare(source: Source | Folder, raw: Path, members: list[str]) -> list[_Prepared]:
     """Every take from one source, cut or trimmed, with one gain for the whole source."""
     found: list[_Prepared] = []
     for member in members:
@@ -56,6 +58,7 @@ def _prepare(source: Source, raw: Path, members: list[str]) -> list[_Prepared]:
             _Prepared(
                 f"{source.name}/{name}",
                 source.name,
+                take.voice,
                 member,
                 digest,
                 piece,
@@ -72,16 +75,41 @@ def _prepare(source: Source, raw: Path, members: list[str]) -> list[_Prepared]:
     return [replace(item, audio=piece) for item, piece in zip(found, levelled, strict=True)]
 
 
-def _checked(measured: dict[str, Any]) -> dict[str, Any]:
-    voice = {key: value for key, value in measured.items() if key != "examples"}
+def _checked(voice: str, measured: dict[str, Any]) -> dict[str, Any]:
+    fields = {key: value for key, value in measured.items() if key != "examples"}
     validator = Draft202012Validator(json.loads(VOICE_SCHEMA.read_text()))
-    errors = [error.message for error in validator.iter_errors({"id": "professional", **voice})]
+    errors = [error.message for error in validator.iter_errors({"id": voice, **fields})]
     if errors:
         raise statistics.StatisticsError(f"Breaks the voice manifest contract: {errors[0]}")
     return measured
 
 
-def build(name: str, sources: tuple[Source, ...], data: Path = DATA) -> dict[str, Any]:
+def _measured(items: dict[str, list[statistics.Item]]) -> dict[str, Any]:
+    """Each voice's statistics, from its own files alone."""
+    found: dict[str, Any] = {}
+    for voice, voiced in sorted(items.items()):
+        try:
+            found[voice] = _checked(voice, statistics.measure(voiced))
+        except statistics.StatisticsError as error:
+            raise statistics.StatisticsError(f"{voice}: {error}") from error
+    return found
+
+
+def _members(source: Source | Folder, data: Path) -> tuple[Path, list[str], dict[str, Any]]:
+    """Where the source's files are, which of them to use, and how it is described."""
+    if isinstance(source, Folder):
+        raw = source.folder
+        found = sorted(path.relative_to(raw).as_posix() for path in raw.glob(source.members))
+        inside = raw.resolve().is_relative_to(REPOSITORY.resolve())
+        where = raw.resolve().relative_to(REPOSITORY.resolve()).as_posix() if inside else str(raw)
+        return raw, found, {"folder": where}
+    archive = download.fetch(source, data / "downloads")
+    raw = data / "raw" / source.name
+    found = download.extract(source, archive, raw)
+    return raw, found, {"url": source.url, "sha256": source.sha256}
+
+
+def build(name: str, sources: tuple[Source | Folder, ...], data: Path = DATA) -> dict[str, Any]:
     """
     Downloads, prepares and measures every source into `data/<name>/`, replacing what was there,
     and returns the summary also written to its `dataset.json`.
@@ -93,16 +121,12 @@ def build(name: str, sources: tuple[Source, ...], data: Path = DATA) -> dict[str
     if out.exists():
         shutil.rmtree(out)
     files: list[dict[str, Any]] = []
-    items: list[statistics.Item] = []
+    items: dict[str, list[statistics.Item]] = defaultdict(list)
     totals: dict[str, Any] = {}
     for source in sources:
-        archive = download.fetch(source, data / "downloads")
-        raw = data / "raw" / source.name
-        members = [
-            member
-            for member in download.extract(source, archive, raw)
-            if not splits.held_out(raw / member)
-        ]
+        raw, found, origin = _members(source, data)
+        # Never the test recordings, wherever they are found.
+        members = [member for member in found if not splits.held_out(raw / member)]
         recorded = sum(audio.duration(raw / member) for member in members)
         prepared = _prepare(source, raw, members)
         for item in prepared:
@@ -119,6 +143,7 @@ def build(name: str, sources: tuple[Source, ...], data: Path = DATA) -> dict[str
                 {
                     "id": item.id,
                     "source": item.source,
+                    "voice": item.voice,
                     "member": item.member,
                     "memberSha256": item.member_sha256,
                     "split": split,
@@ -127,10 +152,11 @@ def build(name: str, sources: tuple[Source, ...], data: Path = DATA) -> dict[str
                     "articulation": item.articulation,
                 }
             )
-            items.append(statistics.Item(table, item.note, item.phrase, item.articulation))
+            items[item.voice].append(
+                statistics.Item(table, item.note, item.phrase, item.articulation)
+            )
         totals[source.name] = {
-            "url": source.url,
-            "sha256": source.sha256,
+            **origin,
             "files": len(members),
             "takes": len(prepared),
             "recordedSeconds": round(recorded, 1),
@@ -150,7 +176,7 @@ def build(name: str, sources: tuple[Source, ...], data: Path = DATA) -> dict[str
             split: sum(file["split"] == split for file in files)
             for split in ("train", "validation")
         },
-        "statistics": _checked(statistics.measure(items)),
+        "statistics": _measured(items),
         "files": sorted(files, key=lambda file: file["id"]),
     }
     (out / "dataset.json").write_text(json.dumps(summary, indent=2) + "\n")

@@ -60,7 +60,7 @@
     "test:load": "turbo run build && npm run models -- --fixture --out .generated/fixture-models && MODELS_DIR=\"$PWD/.generated/fixture-models\" node scripts/src/stack.ts start -- npm run load -w @trombone-synth/artillery",
     "check:source": "run-s clean test:unit test:integration test:contract test:python test:mutation",
     "check:built": "run-s test:web test:e2e test:load",
-    "security": "run-s security:*",
+    "security": "node scripts/src/tool.ts opengrep checkov trivy zizmor gitleaks",
     "security:opengrep": "node scripts/src/tool.ts opengrep",
     "security:checkov": "node scripts/src/tool.ts checkov",
     "security:trivy": "node scripts/src/tool.ts trivy",

@@ -1,8 +1,10 @@
 /**
  * Run a pinned lint or security tool, identically on a laptop and in CI.
  *
- *   tool.ts <actionlint|hadolint|lychee|gitleaks|zizmor|checkov|trivy|opengrep>
+ *   tool.ts <actionlint|hadolint|lychee|gitleaks|zizmor|checkov|trivy|opengrep>...
  *   tool.ts image <tag>
+ *
+ * It needs Node alone: every tool runs in a pinned container or as a checked download.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -12,6 +14,7 @@ import path from 'node:path';
 
 import { startImage } from './image-start.ts';
 import { repoRoot, run } from './repo.ts';
+import { selectImages } from './scan-images.ts';
 
 const cache = path.join(repoRoot, '.cache/tools');
 
@@ -173,11 +176,22 @@ async function scanImage(tag: string): Promise<void> {
   ]);
 }
 
+/** The Dockerfiles to build and scan, as `SCAN_IMAGES` chooses (see scan-images.ts). */
+function imagesToScan(all: string[]): string[] {
+  const chosen = selectImages(all, process.env['SCAN_IMAGES'], (base) =>
+    execFileSync('git', ['diff', '--name-only', base, 'HEAD'], { cwd: repoRoot, encoding: 'utf8' })
+      .split('\n')
+      .filter(Boolean),
+  );
+  console.log(`Images to build and scan: ${chosen.join(', ') || 'none'}`);
+  return chosen;
+}
+
 async function runTrivy(): Promise<void> {
   for (const lockfile of files('*package-lock.json', '*uv.lock')) {
     inContainer(images.trivy, ['fs', '--scanners=vuln', ...trivyPolicy, lockfile]);
   }
-  for (const dockerfile of dockerfiles()) {
+  for (const dockerfile of imagesToScan(dockerfiles())) {
     const tag = `trombone-synth/${path.basename(path.dirname(dockerfile))}:scan`;
     run('docker', ['build', '--load', '--file', dockerfile, '--tag', tag, '.']);
     await scanImage(tag);
@@ -224,7 +238,11 @@ const tools = new Map<string, () => void | Promise<void>>(
   }),
 );
 
-const name = process.argv[2] ?? '';
-const tool = tools.get(name);
-if (!tool) throw new Error(`Unknown tool "${name}". Use one of: ${[...tools.keys()].join(', ')}`);
-await tool();
+// One tool, or several in turn; `image` takes its tag as the next argument instead.
+const names = process.argv[2] === 'image' ? ['image'] : process.argv.slice(2);
+if (names.length === 0) throw new Error(`Name a tool: ${[...tools.keys()].join(', ')}`);
+for (const name of names) {
+  const tool = tools.get(name);
+  if (!tool) throw new Error(`Unknown tool "${name}". Use one of: ${[...tools.keys()].join(', ')}`);
+  await tool();
+}

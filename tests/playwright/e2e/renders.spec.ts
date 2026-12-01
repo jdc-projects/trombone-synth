@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { renderJobSchema, renderSchema } from '@trombone-synth/contracts';
 
 import { expectAccessible } from '../shared/a11y.ts';
+import { pick } from '../shared/studio.ts';
 
 // The stack serves the untrained fixture model through the Runpod SDK's local server, so this is
 // the whole path a deployed render takes, without paying for one.
@@ -9,16 +10,19 @@ test('renders a library melody in the professional voice, to play and download',
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('radio', { name: /Legato phrase/ }).check();
-  await page.getByRole('radio', { name: 'Professional model' }).check();
+  await pick(page, /Legato phrase/);
+  await pick(page, /Professional model/);
+  await page.getByRole('button', { name: 'Render' }).click();
 
-  const audio = page.getByLabel('The model’s render');
-  await expect(audio).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText('Rendered by fixture.')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('status')).toContainText('Rendered by fixture.', {
+    timeout: 60_000,
+  });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await expectAccessible(page);
 
   const download = page.waitForEvent('download');
-  await page.getByRole('link', { name: 'Download the audio (FLAC)' }).click();
+  await page.getByRole('link', { name: 'Download' }).click();
   const file = await (await download).createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of file) chunks.push(chunk as Buffer);

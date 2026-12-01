@@ -1,154 +1,88 @@
 'use client';
 
-import { VOICES, type Melody, type VoiceId } from '@trombone-synth/contracts';
+import { VOICES, type VoiceId } from '@trombone-synth/contracts';
+import { Music } from 'lucide-react';
 import { useState } from 'react';
 
-import type { Choice } from '../lib/choice';
 import { SOURCES, type SourceId } from '../lib/sounds';
-import { MelodyPicker } from './melody-picker';
-import { ModelRender } from './model-render';
-import { Player } from './player';
+import { TransportContext } from '../lib/use-transport';
+import { useAddress, useChoice, useInView, usePageTransport } from '../lib/use-studio';
+import { DockedPlayer } from './docked-player';
+import { Listen } from './listen';
+import { MelodyList } from './melody-list';
+import { Card } from './ui';
 import { Upload } from './upload';
 
-type Model = 'professional' | 'mine';
-type Source = SourceId | Model;
+/** The source as the docked player names it, with the voice for my model. */
+function sourceLabel(source: SourceId, voice: VoiceId): string {
+  if (source !== 'mine') return SOURCES[source].label;
+  return `${SOURCES.mine.label}, ${VOICES.find(({ id }) => id === voice)?.name ?? voice}`;
+}
 
-const MODELS: Record<Model, { label: string; description: string }> = {
-  professional: {
-    label: 'Professional model',
-    description: 'Model B, trained on free professional trombone samples.',
-  },
-  mine: {
-    label: 'My model',
-    description: 'Model A, trained on my own playing, open or muted.',
-  },
-};
-
-const MY_VOICES = VOICES.filter(({ model }) => model === 'mine');
-
-const libraryChoice = (melody: Melody): Choice => ({
-  key: `library:${melody.id}`,
-  name: melody.id,
-  title: melody.title,
-  melody: melody.id,
-});
-
-function SourceOption({
-  id,
-  label,
-  description,
-  source,
-  onChange,
-}: Readonly<{
-  id: Source;
-  label: string;
-  description: string;
-  source: Source;
-  onChange: (source: Source) => void;
-}>) {
+function NothingChosen() {
   return (
-    <div>
-      <label>
-        <input
-          type="radio"
-          name="source"
-          value={id}
-          checked={source === id}
-          aria-describedby={`source-${id}-description`}
-          onChange={() => {
-            onChange(id);
-          }}
-        />
-        {label}
-      </label>
-      <small id={`source-${id}-description`}>{description}</small>
-    </div>
+    <Card className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+      <span
+        aria-hidden="true"
+        className="flex size-12 items-center justify-center rounded-full bg-accent-soft text-accent"
+      >
+        <Music className="size-6" />
+      </span>
+      <h2 id="listen-heading" className="text-lg font-semibold">
+        Listen
+      </h2>
+      <p className="max-w-sm text-ink-muted">Choose a melody to hear it.</p>
+    </Card>
   );
 }
 
-function Result({
-  choice,
-  source,
-  voice,
-}: Readonly<{ choice: Choice; source: Source; voice: VoiceId }>) {
-  // A new player per melody and source, so playback of the last one stops.
-  if (source === 'professional') {
-    return <ModelRender key={`${choice.key}:professional`} choice={choice} voice="professional" />;
-  }
-  if (source === 'mine')
-    return <ModelRender key={`${choice.key}:${voice}`} choice={choice} voice={voice} />;
-  return <Player key={`${choice.key}:${source}`} choice={choice} source={source} />;
-}
-
+/** Pick a melody on one side; hear and compare it on the other. */
 export function Studio() {
-  const [choice, setChoice] = useState<Choice>();
-  const [library, setLibrary] = useState<Melody>();
-  const [source, setSource] = useState<Source>('pitch-reference');
-  const [voice, setVoice] = useState<VoiceId>('open');
-
-  const chooseLibrary = (melody: Melody) => {
-    setLibrary(melody);
-    setChoice(libraryChoice(melody));
-  };
-  const chooseUpload = (upload: Choice) => {
-    setLibrary(undefined);
-    setChoice(upload);
-  };
-  const options = [...Object.entries(SOURCES), ...Object.entries(MODELS)] as [
-    Source,
-    { label: string; description: string },
-  ][];
+  const [address, setAddress] = useAddress();
+  const { choice, library, upload, chooseLibrary, chooseUpload } = useChoice(address, setAddress);
+  const transport = usePageTransport();
+  // The docked player shows only while the main controls are out of view.
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const barInView = useInView(bar);
 
   return (
-    <>
-      <section aria-labelledby="melody-heading">
-        <h2 id="melody-heading">1. Choose a melody</h2>
-        <MelodyPicker selected={library} onSelect={chooseLibrary} />
-        <Upload onSelect={chooseUpload} />
-      </section>
-      <section aria-labelledby="source-heading">
-        <h2 id="source-heading">2. Sound</h2>
-        <fieldset>
-          <legend>Source</legend>
-          {options.map(([id, { label, description }]) => (
-            <SourceOption
-              key={id}
-              id={id}
-              label={label}
-              description={description}
-              source={source}
-              onChange={setSource}
+    <TransportContext value={transport}>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-8">
+        <section aria-labelledby="melody-heading" className="grid gap-5">
+          <h2 id="melody-heading" className="text-lg font-semibold tracking-tight">
+            Choose a melody
+          </h2>
+          <MelodyList selected={library?.id} onSelect={chooseLibrary} />
+          <Upload chosen={upload} onSelect={chooseUpload} />
+        </section>
+        <section aria-labelledby="listen-heading" className="lg:sticky lg:top-6">
+          {choice ? (
+            <Listen
+              key={choice.key}
+              choice={choice}
+              about={library}
+              source={address.source}
+              voice={address.voice}
+              onSource={(source) => {
+                setAddress({ source });
+              }}
+              onVoice={(voice) => {
+                setAddress({ voice });
+              }}
+              transportRef={setBar}
             />
-          ))}
-        </fieldset>
-        {source === 'mine' && (
-          <fieldset>
-            <legend>Voice</legend>
-            {MY_VOICES.map(({ id, name }) => (
-              <label key={id}>
-                <input
-                  type="radio"
-                  name="voice"
-                  value={id}
-                  checked={voice === id}
-                  onChange={() => {
-                    setVoice(id);
-                  }}
-                />
-                {name}
-              </label>
-            ))}
-          </fieldset>
-        )}
-      </section>
-      <section aria-labelledby="result-heading">
-        <h2 id="result-heading">3. Listen</h2>
-        {choice ? (
-          <Result choice={choice} source={source} voice={voice} />
-        ) : (
-          <p>Choose a melody to hear it.</p>
-        )}
-      </section>
-    </>
+          ) : (
+            <NothingChosen />
+          )}
+        </section>
+      </div>
+      {choice && (
+        <DockedPlayer
+          title={choice.title}
+          source={sourceLabel(address.source, address.voice)}
+          hidden={barInView}
+        />
+      )}
+    </TransportContext>
   );
 }

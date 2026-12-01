@@ -4,6 +4,7 @@ import { midiFile, note } from '@trombone-synth/performance/writing';
 
 import { expectAccessible } from '../shared/a11y.ts';
 import { serveLibrary } from '../shared/library.ts';
+import { pick, upload } from '../shared/studio.ts';
 
 /** Two seconds of A3 rising and falling, at 250 frames a second. */
 const render: Render = {
@@ -33,19 +34,21 @@ async function serveRenders(
   return bodies;
 }
 
-const upload = (page: Page, name: string, bytes: Uint8Array) =>
-  page.getByLabel(/Or use your own MIDI file/).setInputFiles({
-    name,
-    mimeType: 'audio/midi',
-    buffer: Buffer.from(bytes),
-  });
-
-test('shows the curves the professional model receives and the notes moved', async ({ page }) => {
+test('asks the professional model for nothing until Render is pressed', async ({ page }) => {
   await serveLibrary(page);
   const bodies = await serveRenders(page);
   await page.goto('/');
-  await page.getByRole('radio', { name: /F major arpeggio/ }).check();
-  await page.getByRole('radio', { name: 'Professional model' }).check();
+  await pick(page, /F major arpeggio/);
+  await pick(page, /Professional model/);
+
+  await expect(page.getByText('Hear this melody on the professional model')).toBeVisible();
+  await expect(page.getByRole('radio', { name: /Professional model/ })).toHaveAccessibleDescription(
+    'Not rendered yet',
+  );
+  await expectAccessible(page);
+  expect(bodies).toEqual([]);
+
+  await page.getByRole('button', { name: 'Render' }).click();
 
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     '2 notes moved by octaves to fit this voice’s range.',
@@ -62,25 +65,60 @@ test('shows the curves the professional model receives and the notes moved', asy
   expect(bodies).toEqual([{ voice: 'professional', melody: 'f-major-arpeggio' }]);
 });
 
-test('asks for the voice chosen for my model', async ({ page }) => {
+test('asks for the voice chosen for my model, once each', async ({ page }) => {
   await serveLibrary(page);
   const bodies = await serveRenders(page);
   await page.goto('/');
-  await page.getByRole('radio', { name: /F major arpeggio/ }).check();
-  await page.getByRole('radio', { name: 'My model' }).check();
-  await expect(page.getByRole('figure')).toBeVisible();
+  await pick(page, /F major arpeggio/);
+  await pick(page, /My model/);
+  await page.getByRole('button', { name: 'Render' }).click();
+  await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
 
-  await page
-    .getByRole('group', { name: 'Voice' })
-    .getByRole('radio', { name: 'Harmon mute' })
-    .check();
-
-  await expect(page.getByRole('figure')).toBeVisible();
+  await pick(page, 'Harmon mute');
+  await page.getByRole('button', { name: 'Render' }).click();
+  await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
   await expectAccessible(page);
+
+  // Back to a voice already asked for: shown again without asking twice.
+  await pick(page, 'Open');
+  await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
   expect(bodies).toEqual([
     { voice: 'open', melody: 'f-major-arpeggio' },
     { voice: 'harmon', melody: 'f-major-arpeggio' },
   ]);
+  await expect(page).toHaveURL(/source=mine$/);
+});
+
+test('says when a voice has no trained model, and still shows its curves', async ({ page }) => {
+  await serveLibrary(page);
+  await serveRenders(page);
+  await page.route('**/api/v1/voices', (route) =>
+    route.fulfill({
+      json: {
+        voices: [
+          {
+            id: 'professional',
+            name: 'Professional (open)',
+            model: 'professional',
+            modelVersion: 'm',
+          },
+          { id: 'open', name: 'Open', model: 'mine', modelVersion: null },
+          { id: 'cup', name: 'Cup mute', model: 'mine', modelVersion: null },
+          { id: 'harmon', name: 'Harmon mute', model: 'mine', modelVersion: null },
+        ],
+      },
+    }),
+  );
+  await page.goto('/?melody=f-major-arpeggio&source=mine&voice=cup');
+
+  await expect(page.getByRole('radio', { name: /My model/ })).toHaveAccessibleDescription(
+    'Not trained yet',
+  );
+  await page.getByRole('button', { name: 'Show what it would hear' }).click();
+
+  await expect(page.getByText(/There’s no audio/)).toBeVisible();
+  await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
+  await expectAccessible(page);
 });
 
 test('plays an uploaded file and sends it to the model as base64', async ({ page }) => {
@@ -90,18 +128,21 @@ test('plays an uploaded file and sends it to the model as base64', async ({ page
   await page.goto('/');
   await upload(page, 'my tune.mid', midi);
 
-  await page.getByRole('button', { name: 'Play' }).click();
-  await expect(page.getByRole('main').getByRole('status')).toHaveText('Playing my tune.mid');
-  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'my tune.mid' })).toBeVisible();
+  await expect(page.getByText('Your file: my tune.mid')).toBeVisible();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download' }).click();
   expect((await download).suggestedFilename()).toBe('my-tune-pitch-reference.wav');
 
-  await page.getByRole('radio', { name: 'Professional model' }).check();
-  await expect(page.getByRole('figure')).toBeVisible();
+  await pick(page, /Professional model/);
+  await page.getByRole('button', { name: 'Render' }).click();
+  await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
   expect(bodies).toEqual([
     { voice: 'professional', midiBase64: Buffer.from(midi).toString('base64') },
   ]);
+  await expect(page).toHaveURL(/\/\?source=professional$/);
 });
 
 test('explains an upload that is not MIDI, before sending anything', async ({ page }) => {
@@ -122,9 +163,8 @@ test('says why the API refused a melody', async ({ page }) => {
     status: 422,
     json: { statusCode: 422, message: 'The melody must last at most 60 s.' },
   });
-  await page.goto('/');
-  await page.getByRole('radio', { name: /F major arpeggio/ }).check();
-  await page.getByRole('radio', { name: 'Professional model' }).check();
+  await page.goto('/?melody=f-major-arpeggio&source=professional');
+  await page.getByRole('button', { name: 'Render' }).click();
 
   await expect(page.getByRole('main').getByRole('alert')).toHaveText(
     'This melody cannot be rendered: The melody must last at most 60 s.',
@@ -135,13 +175,28 @@ test('says why the API refused a melody', async ({ page }) => {
 test('offers a retry when curves cannot be prepared', async ({ page }) => {
   await serveLibrary(page);
   await serveRenders(page, { status: 500, json: { statusCode: 500, message: 'Internal' } });
-  await page.goto('/');
-  await page.getByRole('radio', { name: /F major arpeggio/ }).check();
-  await page.getByRole('radio', { name: 'Professional model' }).check();
+  await page.goto('/?melody=f-major-arpeggio&source=professional');
+  await page.getByRole('button', { name: 'Render' }).click();
 
   await expect(page.getByRole('main').getByRole('alert')).toHaveText(
     'Could not prepare this melody for the model.',
   );
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('explains a cold start while the model renders', async ({ page }) => {
+  await serveLibrary(page);
+  const job = { id: 'held', status: 'starting', elapsedSeconds: 12 };
+  await serveRenders(page, { status: 202, json: { ...render, job } });
+  await page.route('**/api/v1/renders/held', (route) => route.fulfill({ json: job }));
+  await page.goto('/?melody=f-major-arpeggio&source=professional');
+  await page.getByRole('button', { name: 'Render' }).click();
+
+  await expect(page.getByText('Starting the GPU')).toHaveAttribute('aria-current', 'step');
+  await expect(page.getByText(/sleeps when nobody is using it/)).toBeVisible();
+  await expect(page.getByRole('radio', { name: /Professional model/ })).toHaveAccessibleDescription(
+    'Rendering',
+  );
   await expectAccessible(page);
 });

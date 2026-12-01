@@ -33,16 +33,17 @@ The published write-up must say so.
 ## Using the app
 
 - Pick a melody from the library (works immediately) or upload a MIDI file (secondary).
-- Play the same melody through any source:
+- Play the same melody through any source, switching between them as it plays to compare:
 
 | Source                                    | Rendered | Purpose                           |
 | ----------------------------------------- | -------- | --------------------------------- |
-| Pitch reference (sine)                    | Browser  | What the notes are                |
+| Sine wave                                 | Browser  | What the notes are                |
 | Sampled trombone (General MIDI soundfont) | Browser  | The baseline the models must beat |
 | Professional model                        | Endpoint | Model B                           |
 | My model: Open, Cup or Harmon             | Endpoint | Model A                           |
 
-- Play and download the result.
+- Play, seek and download the result, following the melody on a piano roll.
+- Model sources render only when asked, as each render is paid for.
 - See the pitch and loudness curves the model received.
 - See how many notes were moved by octaves to fit the voice.
 - Cold-start waits are explained; the app never just looks stuck.

@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { VoiceId } from '@trombone-synth/contracts';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Choice } from '../lib/choice';
-import { ModelRender } from './model-render';
+import { useModelRender } from '../lib/use-model-render';
+import { notesMovedNotice } from '../lib/listening';
+import { ModelStage } from './model-stage';
 import { renderWithQueries } from './test-query';
 
 const library: Choice = { key: 'library:scale', name: 'scale', title: 'Scale', melody: 'scale' };
@@ -14,31 +18,97 @@ const upload: Choice = {
   midi: Uint8Array.of(1, 2, 3),
 };
 
-const curves = { frameRate: 250, f0Hz: [220, 220, 233.08], loudnessDb: [-80, -20, -12] };
+const curves = { frameRate: 250 as const, f0Hz: [220, 220, 233.08], loudnessDb: [-80, -20, -12] };
 const respond = (body: unknown, status = 200) =>
   vi.fn(() => Promise.resolve(Response.json(body, { status })));
 
-describe('ModelRender', () => {
+/** A model source as the listening panel shows it: the offer, then the render's progress. */
+function Harness({
+  choice = library,
+  voice = 'professional',
+  trained = true,
+}: Readonly<{ choice?: Choice; voice?: VoiceId; trained?: boolean }>) {
+  const [asked, setAsked] = useState(false);
+  const { state, retry } = useModelRender(choice, voice, asked);
+  return (
+    <>
+      <ModelStage
+        state={state}
+        model="professional model"
+        trained={trained}
+        onRender={() => {
+          setAsked(true);
+        }}
+        onRetry={retry}
+      />
+      {'render' in state && <p>{notesMovedNotice(state.render)}</p>}
+      {state.stage === 'ready' && <p>Ready: {state.job.modelVersion}</p>}
+    </>
+  );
+}
+
+const renderPress = () => {
+  fireEvent.click(screen.getByRole('button', { name: /Render|Show what it would hear/ }));
+};
+
+describe('A model source', () => {
+  beforeEach(() => {
+    // jsdom has no Web Audio; a decoded render only needs to exist.
+    vi.stubGlobal(
+      'OfflineAudioContext',
+      class {
+        decodeAudioData = () => Promise.resolve({ duration: 2 });
+      },
+    );
+  });
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
   });
 
-  it('asks for a library melody by id and shows the curves', async () => {
+  it('asks for nothing until Render is pressed, as every render is paid for', async () => {
     const fetch = respond({ curves, notesMoved: 0, notesClamped: 0, job: null });
     vi.stubGlobal('fetch', fetch);
 
-    renderWithQueries(<ModelRender choice={library} voice="cup" />);
+    renderWithQueries(<Harness />);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.getByText(/a minute or two if the GPU has been asleep/)).toBeDefined();
 
-    expect(screen.getByRole('status').textContent).toBe('Preparing Scale for the model…');
+    renderPress();
     expect(await screen.findByText('Every note is within this voice’s range.')).toBeDefined();
-    expect((await screen.findByRole('figure', {}, { timeout: 5000 })).textContent).toContain(
-      'Pitch from 220.0 to 233.1 Hz; loudness from -80.0 to -12.0 dB.',
-    );
     expect(fetch).toHaveBeenCalledWith(
       '/api/v1/renders',
-      expect.objectContaining({ method: 'POST', body: '{"voice":"cup","melody":"scale"}' }),
+      expect.objectContaining({
+        method: 'POST',
+        body: '{"voice":"professional","melody":"scale"}',
+      }),
     );
+  });
+
+  it('offers an untrained voice’s curves instead of a render', async () => {
+    vi.stubGlobal('fetch', respond({ curves, notesMoved: 0, notesClamped: 0, job: null }));
+
+    renderWithQueries(<Harness voice="cup" trained={false} />);
+    expect(screen.getByText('The professional model isn’t trained yet.')).toBeDefined();
+    renderPress();
+
+    expect(await screen.findByText(/There’s no audio/)).toBeDefined();
+  });
+
+  it('sends an upload as base64', async () => {
+    const fetch = respond({ curves, notesMoved: 0, notesClamped: 0, job: null });
+    vi.stubGlobal('fetch', fetch);
+
+    renderWithQueries(<Harness choice={upload} />);
+    renderPress();
+
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/v1/renders',
+        expect.objectContaining({ body: '{"voice":"professional","midiBase64":"AQID"}' }),
+      );
+    });
   });
 
   it.each([
@@ -49,42 +119,22 @@ describe('ModelRender', () => {
       1,
       '3 notes moved by octaves to fit this voice’s range. 1 note still did not fit, so held at its edge.',
     ],
-    [
-      2,
-      2,
-      '2 notes moved by octaves to fit this voice’s range. 2 notes still did not fit, so held at its edge.',
-    ],
-  ])('reports %d moved and %d clamped', async (notesMoved, notesClamped, notice) => {
-    vi.stubGlobal('fetch', respond({ curves, notesMoved, notesClamped, job: null }));
-
-    renderWithQueries(<ModelRender choice={upload} voice="professional" />);
-
-    expect(await screen.findByText(notice)).toBeDefined();
-  });
-
-  it('sends an upload as base64', async () => {
-    const fetch = respond({ curves, notesMoved: 0, notesClamped: 0, job: null });
-    vi.stubGlobal('fetch', fetch);
-
-    renderWithQueries(<ModelRender choice={upload} voice="professional" />);
-
-    await screen.findByRole('figure', {}, { timeout: 5000 });
-    expect(fetch).toHaveBeenCalledWith(
-      '/api/v1/renders',
-      expect.objectContaining({ body: '{"voice":"professional","midiBase64":"AQID"}' }),
-    );
+  ])('reports %d moved and %d clamped', (notesMoved, notesClamped, notice) => {
+    expect(notesMovedNotice({ curves, notesMoved, notesClamped, job: null })).toBe(notice);
   });
 
   it('says why the API refused a melody, without retrying', async () => {
     const fetch = respond({ statusCode: 422, message: 'The melody must last at most 60 s.' }, 422);
     vi.stubGlobal('fetch', fetch);
 
-    renderWithQueries(<ModelRender choice={upload} voice="professional" />);
+    renderWithQueries(<Harness />);
+    renderPress();
 
     expect((await screen.findByRole('alert')).textContent).toBe(
       'This melody cannot be rendered: The melody must last at most 60 s.',
     );
     expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('offers a retry when the request fails', async () => {
@@ -94,24 +144,26 @@ describe('ModelRender', () => {
       .mockResolvedValue(Response.json({ curves, notesMoved: 0, notesClamped: 0, job: null }));
     vi.stubGlobal('fetch', fetch);
 
-    renderWithQueries(<ModelRender choice={library} voice="open" />);
-
-    expect((await screen.findByRole('alert', {}, { timeout: 3000 })).textContent).toBe(
+    renderWithQueries(<Harness />);
+    renderPress();
+    expect((await screen.findByRole('alert')).textContent).toBe(
       'Could not prepare this melody for the model.',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('figure', {}, { timeout: 5000 })).toBeDefined();
+
+    expect(await screen.findByText('Every note is within this voice’s range.')).toBeDefined();
   });
 
-  /** The API answering the render, then each progress request in turn. */
+  /** The API answers with a job, then its progress in turn, repeating the last. */
   function api(...progress: unknown[]) {
-    const job = { id: 'j1', status: 'queued', elapsedSeconds: 0 };
+    const job = progress[0];
     const fetch = vi.fn((url: string) => {
       if (url === '/api/v1/renders') {
         return Promise.resolve(
           Response.json({ curves, notesMoved: 0, notesClamped: 0, job }, { status: 202 }),
         );
       }
+      if (url.endsWith('/audio')) return Promise.resolve(new Response(new Uint8Array(4)));
       const next = progress.length > 1 ? progress.shift() : progress[0];
       return Promise.resolve(Response.json(next));
     });
@@ -119,32 +171,34 @@ describe('ModelRender', () => {
     return fetch;
   }
 
-  it('explains a cold start, then plays and offers the model’s audio', async () => {
-    api(
+  it('explains a cold start, then fetches the model’s audio', async () => {
+    const fetch = api(
       { id: 'j1', status: 'starting', elapsedSeconds: 12 },
       { id: 'j1', status: 'completed', elapsedSeconds: 40, modelVersion: 'model-professional-1' },
     );
 
-    renderWithQueries(<ModelRender choice={library} voice="professional" />);
+    renderWithQueries(<Harness />);
+    renderPress();
 
     expect(
       await screen.findByText(/sleeps when nobody is using it/, {}, { timeout: 3000 }),
     ).toBeDefined();
-    expect(screen.getByText('(12 s)')).toBeDefined();
-    const audio = await screen.findByLabelText('The model’s render', {}, { timeout: 3000 });
-    expect(audio.getAttribute('src')).toBe('/api/v1/renders/j1/audio');
+    expect(screen.getByText('Starting the GPU').getAttribute('aria-current')).toBe('step');
     expect(
-      screen.getByRole('link', { name: 'Download the audio (FLAC)' }).getAttribute('href'),
-    ).toBe('/api/v1/renders/j1/audio');
-    expect(screen.getByText('Rendered by model-professional-1.')).toBeDefined();
+      await screen.findByText('Ready: model-professional-1', {}, { timeout: 3000 }),
+    ).toBeDefined();
+    expect(fetch).toHaveBeenCalledWith('/api/v1/renders/j1/audio', expect.anything());
   });
 
   it('shows the model rendering', async () => {
     api({ id: 'j1', status: 'running', elapsedSeconds: 3 });
 
-    renderWithQueries(<ModelRender choice={library} voice="professional" />);
+    renderWithQueries(<Harness />);
+    renderPress();
 
-    expect(await screen.findByText('The model is rendering…', {}, { timeout: 3000 })).toBeDefined();
+    expect(
+      (await screen.findByText('Rendering', {}, { timeout: 3000 })).getAttribute('aria-current'),
+    ).toBe('step');
   });
 
   it('says why a render failed and starts another on retry', async () => {
@@ -155,7 +209,8 @@ describe('ModelRender', () => {
       error: 'No worker became available in time.',
     });
 
-    renderWithQueries(<ModelRender choice={library} voice="professional" />);
+    renderWithQueries(<Harness />);
+    renderPress();
 
     expect((await screen.findByRole('alert', {}, { timeout: 3000 })).textContent).toBe(
       'The model could not render this melody: No worker became available in time.',
@@ -175,7 +230,8 @@ describe('ModelRender', () => {
       ),
     );
 
-    renderWithQueries(<ModelRender choice={library} voice="professional" />);
+    renderWithQueries(<Harness />);
+    renderPress();
 
     expect((await screen.findByRole('alert')).textContent).toBe(
       'This melody cannot be rendered: Rendering is paused to protect the demo’s budget.',
@@ -200,7 +256,8 @@ describe('ModelRender', () => {
     );
     vi.stubGlobal('fetch', fetch);
 
-    renderWithQueries(<ModelRender choice={library} voice="professional" />);
+    renderWithQueries(<Harness />);
+    renderPress();
 
     expect(
       (await screen.findByText(/Lost track of this render/, {}, { timeout: 8000 })).getAttribute(

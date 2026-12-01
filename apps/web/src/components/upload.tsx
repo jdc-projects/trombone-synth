@@ -2,9 +2,12 @@
 
 import { MAX_MELODY_SECONDS, MAX_UPLOAD_BYTES } from '@trombone-synth/contracts';
 import { MidiError, parseMelody } from '@trombone-synth/performance';
-import { useRef, useState, type ChangeEvent } from 'react';
+import { FileUp } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { DropZone, FileTrigger, Text } from 'react-aria-components';
 
 import type { Choice } from '../lib/choice';
+import { Button } from './ui';
 
 /** Why a MIDI file cannot be used, or nothing when it can. */
 function problemWith(midi: Uint8Array): string | undefined {
@@ -20,17 +23,15 @@ function problemWith(midi: Uint8Array): string | undefined {
 }
 
 /** Choose a MIDI file to play instead of a library melody. Nothing is uploaded until it plays. */
-export function Upload({ onSelect }: Readonly<{ onSelect: (choice: Choice) => void }>) {
+export function Upload({
+  chosen,
+  onSelect,
+}: Readonly<{ chosen: Choice | undefined; onSelect: (choice: Choice) => void }>) {
   const [problem, setProblem] = useState<string>();
   // Each choice supersedes any earlier one still being read.
   const latest = useRef(0);
 
-  const choose = async (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    // Cleared, so choosing the same file again (after a library melody, say) still counts.
-    input.value = '';
-    if (!file) return;
+  const choose = async (file: File) => {
     latest.current += 1;
     const thisChoice = latest.current;
     if (file.size > MAX_UPLOAD_BYTES) {
@@ -48,17 +49,39 @@ export function Upload({ onSelect }: Readonly<{ onSelect: (choice: Choice) => vo
 
   return (
     <div>
-      <label>
-        Or use your own MIDI file (at most 256 KiB and 60 s, one note at a time){' '}
-        <input
-          type="file"
-          accept=".mid,.midi,audio/midi"
-          aria-describedby={problem ? 'upload-problem' : undefined}
-          onChange={(event) => void choose(event)}
-        />
-      </label>
+      <DropZone
+        aria-label="Your own MIDI file"
+        onDrop={async (event) => {
+          const item = event.items.find((each) => each.kind === 'file');
+          if (item?.kind === 'file') await choose(await item.getFile());
+        }}
+        className={`flex flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-5 text-center transition-colors outline-none data-[drop-target]:border-accent data-[drop-target]:bg-accent-soft data-[focus-visible]:outline-2 data-[focus-visible]:outline-accent ${chosen ? 'border-accent bg-accent-soft' : 'border-line'}`}
+      >
+        <FileUp aria-hidden="true" className="size-6 text-ink-muted" />
+        <Text slot="label" className="font-medium">
+          {chosen ? `Your file: ${chosen.title}` : 'Or use your own MIDI file'}
+        </Text>
+        <p className="text-sm text-ink-muted">
+          Drop it here, or choose it. One note at a time, at most 60 s and 256 KiB.
+        </p>
+        <FileTrigger
+          acceptedFileTypes={['.mid', '.midi', 'audio/midi']}
+          onSelect={(files) => {
+            const file = files?.[0];
+            if (file) void choose(file);
+          }}
+        >
+          <Button aria-describedby={problem ? 'upload-problem' : undefined}>
+            {chosen ? 'Choose another file' : 'Choose a MIDI file'}
+          </Button>
+        </FileTrigger>
+      </DropZone>
       {problem && (
-        <p id="upload-problem" role="alert">
+        <p
+          id="upload-problem"
+          role="alert"
+          className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger"
+        >
           {problem}
         </p>
       )}

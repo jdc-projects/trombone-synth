@@ -5,36 +5,65 @@ same-origin `/api/v1` paths, so one build works in every environment.
 
 ## Screen
 
-A single page:
+One page, styled with Tailwind CSS and built from React Aria Components
+([0018](../../decisions/0018-web-interface.md)), in light and dark. A header links to a
+"How it works" page and the source code.
 
-1. **Melody**: library list (default) or a MIDI file of the user's own. The file is checked in the
-   browser against the [upload limits](api.md#limits-and-protection) and played by the browser
+1. **Melody** (left on wide screens): the library as cards in groups, each with its title, length and
+   a small piano roll; or a MIDI file of the user's own, dropped or chosen. The file is checked in
+   the browser against the [upload limits](api.md#limits-and-protection) and played by the browser
    sources from there; it reaches the API only when a model source needs its curves.
-2. **Source**: pitch reference, sampled trombone, professional model, or my model with a voice
-   choice. See [product](../product/overview.md#using-the-app).
-3. **Result**: play, download, notes-moved notice, curves chart, and for test tunes the real
-   recording. The chart ([Recharts](../../decisions/0015-curves-chart.md)) draws pitch and loudness
-   over time; a table of the values every 0.1 s is its text alternative.
+2. **Listen** (right on wide screens, kept in view while the list scrolls): the melody's title and
+   provenance, then
+   - the **source** switch: sine wave, sampled trombone, professional model, or my model with a
+     voice choice (see [product](../product/overview.md#using-the-app)), each showing whether its
+     sound is ready;
+   - a **piano roll** of the melody, slides drawn as slides, lit up to a moving playhead, which
+     can be clicked or dragged to seek;
+   - one **player** for every source: play and pause (also the space bar), a seek slider, the
+     time, and download;
+   - the notes-moved notice and the model release, and **What the model hears**: the curves chart
+     ([Recharts](../../decisions/0015-curves-chart.md)) of pitch, in note names, and loudness over
+     time, with a table of the values every 0.1 s as its text alternative.
+3. **Comparing**: switching source while playing carries on from the same moment in the new
+   source's sound, so sources can be compared bar by bar. Sounds are decoded once and kept for the
+   melody.
+
+On narrow screens the two parts stack, and a player docked to the foot of the screen appears while
+the main one is out of view.
+
+The melody, source and voice are kept in the address (`?melody=…&source=…&voice=…`) so a choice can
+be shared and survives a reload; an uploaded file cannot be, so choosing one drops the melody.
 
 ## Browser sources
 
 | Source           | Implementation                                                                                                                                                            |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pitch reference  | Web Audio sine, frequency `440 × 2^((note − 69) / 12)` Hz, following pitch bend; steps between legato notes; silent in rests                                              |
+| Sine wave        | Web Audio sine, frequency `440 × 2^((note − 69) / 12)` Hz, following pitch bend; steps between legato notes; silent in rests                                              |
 | Sampled trombone | A General MIDI soundfont trombone rendered by `spessasynth_core`, following pitch bend and attacking every note afresh ([0014](../../decisions/0014-sampled-trombone.md)) |
 
 Both use the same MIDI parsing and one-note-at-a-time rules as the model sources
-([conversion](performance-conversion.md)), and both can be downloaded as audio
-(offline rendering to 48 kHz WAV).
+([conversion](performance-conversion.md)). Both are rendered offline to 48 kHz as soon as a melody
+is chosen, played from that buffer, and downloaded as WAV.
 
-## Waiting
+## Model renders
 
-While a model render is pending the UI shows its stage (queued, starting a cold worker, rendering),
-elapsed time and why a cold start takes longer. Failures say what happened and offer a retry.
+Every model render runs on a paid GPU, so choosing a model source asks for nothing: it offers a
+**Render** button, saying a render takes seconds, or a minute or two if the GPU has been asleep. A
+voice with no trained model offers to show what it would hear (its curves) instead. Once asked
+for, a melody's render in a voice is kept, so switching back to it asks for nothing again.
+
+While a model render is pending the UI shows its stage (queued, starting the GPU, rendering),
+elapsed time and why a cold start takes longer. Failures say what happened and offer a retry. The
+finished render is decoded in the browser and played through the same player as the other
+sources.
 
 ## Quality
 
-- WCAG 2.2 AA, including keyboard operation and a text alternative for the curves chart.
+- WCAG 2.2 AA, including keyboard operation, text at 4.5:1 and meaningful graphics at 3:1 in both
+  themes, reduced motion respected, and text alternatives for the piano roll and curves chart.
+- Lighthouse accessibility and best practices at 100, and performance at least 90, on the
+  production build.
 - Server state through TanStack Query.
 - Errors reported to Sentry ([observability](../operations/observability.md)).
 - Profile rendering with React DevTools against a profiling build when interaction feels slow.

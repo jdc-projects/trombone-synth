@@ -1,0 +1,1 @@
+Trombone Synth: a melody drawn as a piano roll, its slides lit as it plays.

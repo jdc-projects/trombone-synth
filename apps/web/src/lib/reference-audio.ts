@@ -3,7 +3,7 @@ import type { Tone } from '@trombone-synth/performance';
 import { SAMPLE_RATE } from './sampled-audio';
 
 /** Wire a sine and its envelope to the context's output, starting `at` seconds from now. */
-export function scheduleTone(context: BaseAudioContext, tone: Tone, at = context.currentTime) {
+function scheduleTone(context: BaseAudioContext, tone: Tone, at = context.currentTime) {
   const oscillator = new OscillatorNode(context, { type: 'sine' });
   const gain = new GainNode(context, { gain: 0 });
   for (const { time, value } of tone.frequencyHz) {

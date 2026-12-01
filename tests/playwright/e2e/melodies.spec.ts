@@ -5,15 +5,16 @@ import { midiFile, note } from '@trombone-synth/performance/writing';
 
 import { frequencyAt, readWav } from '../shared/audio.ts';
 import { expectAccessible } from '../shared/a11y.ts';
+import { pick, upload } from '../shared/studio.ts';
 
 test('plays a library melody through the proxy, slides intact', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('radio', { name: /Slide showcase/ }).check();
+  await pick(page, /Slide showcase/);
 
-  await page.getByRole('button', { name: 'Play' }).click();
-  await expect(page.getByRole('main').getByRole('status')).toHaveText('Playing Slide showcase');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Stop' }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download' }).click();
@@ -27,10 +28,9 @@ test('plays a library melody through the proxy, slides intact', async ({ page })
 
 test('offers the test tunes with their source, slides in the part intact', async ({ page }) => {
   await page.goto('/');
-  const tune = page.getByRole('radio', { name: /Low Tide/ });
   await expect(page.getByRole('group', { name: 'Test tunes' })).toContainText('Clockwork');
-  await expect(tune).toHaveAccessibleDescription(/Written for this project.*GPL-3.0-only/);
-  await tune.check();
+  await pick(page, /Low Tide/);
+  await expect(page.getByText('Written for this project')).toBeVisible();
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download' }).click();
@@ -43,12 +43,12 @@ test('offers the test tunes with their source, slides in the part intact', async
 
 test('plays the slide showcase on the sampled trombone, slides intact', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('radio', { name: /Slide showcase/ }).check();
-  await page.getByRole('radio', { name: 'Sampled trombone' }).check();
+  await pick(page, /Slide showcase/);
+  await pick(page, /Sampled trombone/);
 
-  await page.getByRole('button', { name: 'Play' }).click();
-  await expect(page.getByRole('main').getByRole('status')).toHaveText('Playing Slide showcase');
-  await page.getByRole('button', { name: 'Stop' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download' }).click();
@@ -66,13 +66,14 @@ test('shows the curves for a library melody, slides intact, without leaving the 
 }) => {
   const render = page.waitForResponse('**/api/v1/renders');
   await page.goto('/');
-  await page.getByRole('radio', { name: /Slide showcase/ }).check();
-  await page.getByRole('radio', { name: 'Professional model' }).check();
+  await pick(page, /Slide showcase/);
+  await pick(page, /Professional model/);
+  await page.getByRole('button', { name: 'Render' }).click();
 
-  // The first status is the notes notice; the model's progress has its own.
-  await expect(page.getByRole('main').getByRole('status').first()).toHaveText(
+  await expect(page.getByRole('main').getByRole('status')).toContainText(
     'Every note is within this voice’s range.',
   );
+  await page.getByRole('button', { name: 'What the model hears' }).click();
   await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
   await expectAccessible(page);
   const { curves } = renderSchema.parse(await (await render).json());
@@ -84,12 +85,10 @@ test('shows the curves for a library melody, slides intact, without leaving the 
 
 test('moves an uploaded melody into range and says so', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel(/Or use your own MIDI file/).setInputFiles({
-    name: 'high.mid',
-    mimeType: 'audio/midi',
-    buffer: Buffer.from(midiFile([[...note(0, 480, 96), ...note(480, 480, 60)]])),
-  });
-  await page.getByRole('radio', { name: 'My model' }).check();
+  await upload(page, 'high.mid', midiFile([[...note(0, 480, 96), ...note(480, 480, 60)]]));
+  await pick(page, /My model/);
+  // Model A is not trained yet, so it offers only the curves it would be given.
+  await page.getByRole('button', { name: 'Show what it would hear' }).click();
 
   await expect(page.getByRole('main').getByRole('status')).toHaveText(
     '1 note moved by octaves to fit this voice’s range.',

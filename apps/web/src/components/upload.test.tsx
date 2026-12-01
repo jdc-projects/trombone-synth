@@ -8,10 +8,17 @@ import { Upload } from './upload';
 const BEAT = 480;
 const midi = (...events: Parameters<typeof midiFile>[0][number]) => midiFile([events]);
 
+/** Show the upload, returning its hidden file input. */
+function show(onSelect: (choice: unknown) => void) {
+  const { container } = render(<Upload chosen={undefined} onSelect={onSelect} />);
+  const input = container.querySelector('input[type="file"]');
+  if (!input) throw new Error('No file input');
+  return input;
+}
+
 function choose(bytes: Uint8Array, name = 'My Tune.mid') {
   const onSelect = vi.fn();
-  render(<Upload onSelect={onSelect} />);
-  const input = screen.getByLabelText(/Or use your own MIDI file/);
+  const input = show(onSelect);
   fireEvent.change(input, { target: { files: [new File([Uint8Array.from(bytes)], name)] } });
   return { onSelect, input };
 }
@@ -57,10 +64,12 @@ describe('Upload', () => {
     ['lasts over 60 s', midi(...note(0, 121 * BEAT, 60)), 'This melody lasts longer than 60 s.'],
     ['is over 256 KiB', new Uint8Array(256 * 1024 + 1), 'This file is larger than 256 KiB.'],
   ])('explains a file that %s, and offers nothing', async (_, bytes, message) => {
-    const { onSelect, input } = choose(bytes);
+    const { onSelect } = choose(bytes);
 
     expect((await screen.findByRole('alert')).textContent).toMatch(message);
-    expect(input.getAttribute('aria-describedby')).toBe('upload-problem');
+    expect(
+      screen.getByRole('button', { name: 'Choose a MIDI file' }).getAttribute('aria-describedby'),
+    ).toBe('upload-problem');
     expect(onSelect).not.toHaveBeenCalled();
   });
 
@@ -75,8 +84,7 @@ describe('Upload', () => {
 
   it('keeps only the latest of two choices read at once', async () => {
     const onSelect = vi.fn();
-    render(<Upload onSelect={onSelect} />);
-    const input = screen.getByLabelText(/Or use your own MIDI file/);
+    const input = show(onSelect);
     const file = (name: string) => new File([Uint8Array.from(midi(...note(0, BEAT, 60)))], name);
     fireEvent.change(input, { target: { files: [file('first.mid')] } });
     fireEvent.change(input, { target: { files: [file('second.mid')] } });
@@ -89,10 +97,7 @@ describe('Upload', () => {
 
   it('does nothing when the choice is cancelled', () => {
     const onSelect = vi.fn();
-    render(<Upload onSelect={onSelect} />);
-    fireEvent.change(screen.getByLabelText(/Or use your own MIDI file/), {
-      target: { files: [] },
-    });
+    fireEvent.change(show(onSelect), { target: { files: [] } });
 
     expect(onSelect).not.toHaveBeenCalled();
   });

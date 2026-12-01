@@ -1,42 +1,81 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens. Warm neutrals and a brass accent, in light and dark; every text colour keeps at
+ * least 4.5:1 contrast against the surfaces it sits on.
+ */
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+  --canvas: #f6f3ee;
+  --surface: #ffffff;
+  --surface-muted: #efebe4;
+  --ink: #1c1917;
+  --ink-muted: #57534e;
+  --line: #e2dcd3;
+  --accent: #a64b07;
+  --accent-ink: #ffffff;
+  --accent-soft: #fbeedd;
+  --roll: #8f857a;
+  --pitch: #1f5fa8;
+  --loudness: #a8461f;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
 }
 
-main {
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: 1.5rem;
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #11100e;
+    --surface: #1b1917;
+    --surface-muted: #262320;
+    --ink: #f5f3f0;
+    --ink-muted: #b0a9a1;
+    --line: #36312c;
+    --accent: #f5a524;
+    --accent-ink: #1b1917;
+    --accent-soft: #3b2a12;
+    --roll: #71685e;
+    --pitch: #8cb8ff;
+    --loudness: #ffab85;
+    --danger: #ff8a80;
+    --danger-soft: #3a1a17;
+  }
 }
 
-fieldset label {
-  display: block;
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-roll: var(--roll);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
-button + button {
-  margin-left: 0.5rem;
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Chart text follows the page's colours, so it stays readable in light and dark. */
 .recharts-text {
-  fill: currentColor;
+  fill: var(--ink-muted);
+}
+
+.recharts-cartesian-grid line {
+  stroke: var(--line);
 }
 
 .pitch-curve path {
-  stroke: light-dark(#1f5fa8, #8cb8ff);
+  stroke: var(--pitch);
 }
 
 .loudness-curve path {
-  stroke: light-dark(#a8461f, #ffab85);
-}
-
-figure {
-  margin: 1rem 0;
-}
-
-td,
-th[scope='row'] {
-  font-variant-numeric: tabular-nums;
-  padding-right: 1rem;
+  stroke: var(--loudness);
 }

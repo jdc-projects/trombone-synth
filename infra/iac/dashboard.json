@@ -285,7 +285,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (state) (runpod_endpoint_workers{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"})",
+          "expr": "max by (state) (runpod_endpoint_workers{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"})",
           "legendFormat": "{{state}}"
         },
         {

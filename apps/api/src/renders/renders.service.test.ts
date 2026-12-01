@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { HttpStatus, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import type { RenderRequest } from '@trombone-synth/contracts';
 import { midiFile, note, TICKS_PER_BEAT as BEAT } from '@trombone-synth/performance/writing';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -10,8 +10,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { MelodiesService } from '../melodies/melodies.service.ts';
 import { MetricsService } from '../metrics/metrics.service.ts';
 import { VoicesService } from '../voices/voices.service.ts';
-import type { Endpoint } from './endpoint.client.ts';
-import { RenderJobs } from './render-jobs.ts';
+import { RenderRefusal, type RenderJobs } from './render-jobs.ts';
 import { RendersService } from './renders.service.ts';
 
 // At the default 120 bpm a beat lasts half a second.
@@ -30,13 +29,6 @@ function deployed(): string {
   );
   return folder;
 }
-
-const endpoint: Endpoint = {
-  run: () => Promise.resolve('job-1'),
-  status: () => Promise.resolve({ status: 'COMPLETED', output: { audioFlacBase64: 'ZkxhQw==' } }),
-  health: () => Promise.resolve({ workers: { idle: 1 } }),
-  cancel: () => Promise.resolve(),
-};
 
 describe('RendersService', () => {
   // No recordings: renders never use them.
@@ -109,18 +101,62 @@ describe('RendersService', () => {
   });
 
   it('starts the model’s render when the voice has a deployed model', async () => {
-    const jobs = new RenderJobs(endpoint, metrics.renderEvents());
+    const started: unknown[] = [];
+    const job = { id: 'job-1', status: 'queued' as const, elapsedSeconds: 0 };
+    const jobs = {
+      start: (input: unknown, version: string) => {
+        started.push([input, version]);
+        return Promise.resolve(job);
+      },
+      status: () => Promise.resolve({ ...job, status: 'completed' as const }),
+      audio: () => Promise.resolve(Buffer.from('fLaC')),
+    } as unknown as RenderJobs;
     const rendering = new RendersService(melodies, new VoicesService(deployed()), jobs, metrics);
-    const { job } = await rendering.render(upload(...note(0, BEAT, 60)), 'client');
+    const render = await rendering.render(upload(...note(0, BEAT, 60)), 'client');
 
-    expect(job?.status).toBe('queued');
-    const done = await rendering.status(job?.id ?? '');
-    expect(done).toMatchObject({ status: 'completed', modelVersion: 'model-professional-1' });
-    expect(rendering.audio(job?.id ?? '').toString()).toBe('fLaC');
+    expect(render.job).toEqual(job);
+    expect(started[0]).toMatchObject([
+      { version: 1, voice: 'professional' },
+      'model-professional-1',
+    ]);
+    expect(await rendering.status('job-1')).toMatchObject({ status: 'completed' });
+    expect((await rendering.audio('job-1')).toString()).toBe('fLaC');
+  });
+
+  it.each([
+    ['rate', HttpStatus.TOO_MANY_REQUESTS],
+    ['daily', HttpStatus.SERVICE_UNAVAILABLE],
+    ['unavailable', HttpStatus.SERVICE_UNAVAILABLE],
+  ] as const)('answers a %s refusal with %i, saying why', async (reason, code) => {
+    const refuse = () => Promise.reject(new RenderRefusal(reason, `refused: ${reason}`));
+    const jobs = { start: refuse, status: refuse, audio: refuse } as unknown as RenderJobs;
+    const rendering = new RendersService(melodies, new VoicesService(deployed()), jobs, metrics);
+
+    for (const call of [
+      () => rendering.render(upload(...note(0, BEAT, 60)), 'client'),
+      () => rendering.status('job-1'),
+      () => rendering.audio('job-1'),
+    ]) {
+      await expect(call()).rejects.toMatchObject({
+        message: `refused: ${reason}`,
+        status: code,
+      });
+    }
+  });
+
+  it('passes on render failures that are not refusals', async () => {
+    const jobs = {
+      start: () => Promise.reject(new Error('endpoint down')),
+    } as unknown as RenderJobs;
+    const rendering = new RendersService(melodies, new VoicesService(deployed()), jobs, metrics);
+
+    await expect(rendering.render(upload(...note(0, BEAT, 60)), 'client')).rejects.toThrow(
+      'endpoint down',
+    );
   });
 
   it('answers 404 for an unknown render or its audio', async () => {
     await expect(service.status('nope')).rejects.toThrow(NotFoundException);
-    expect(() => service.audio('nope')).toThrow(NotFoundException);
+    await expect(service.audio('nope')).rejects.toThrow(NotFoundException);
   });
 });

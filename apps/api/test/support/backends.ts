@@ -1,0 +1,47 @@
+import { randomUUID } from 'node:crypto';
+
+import { Valkey } from 'iovalkey';
+import { afterEach, inject } from 'vitest';
+
+import { renderStore, type RenderStore } from '../../src/renders/render-store.ts';
+
+const clients: Valkey[] = [];
+afterEach(async () => {
+  await Promise.all(clients.splice(0).map((client) => client.quit().catch(() => undefined)));
+});
+
+/** A connection to the tests' Valkey, closed after the test, and a prefix no other test uses. */
+export async function valkey(): Promise<{ valkey: Valkey; prefix: string }> {
+  const client = new Valkey(inject('valkeyUrl'), {
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+  });
+  clients.push(client);
+  await new Promise<void>((resolve, reject) => {
+    client.once('ready', resolve);
+    client.once('error', reject);
+  });
+  return { valkey: client, prefix: `${randomUUID()}:` };
+}
+
+/** A Valkey that is never there: the port is closed. */
+export function unreachableValkey(): Valkey {
+  const client = new Valkey('redis://127.0.0.1:1', {
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+    lazyConnect: true,
+  });
+  client.on('error', () => undefined);
+  clients.push(client);
+  return client;
+}
+
+/** The tests' RustFS, in a bucket no other test uses. */
+export function store(): RenderStore {
+  return renderStore({ ...inject('storage'), bucket: `test-${randomUUID()}` });
+}
+
+/** A RustFS that is never there: the port is closed. */
+export function unreachableStore(): RenderStore {
+  return renderStore({ ...inject('storage'), url: 'http://127.0.0.1:1' });
+}

@@ -42,7 +42,7 @@ export class MetricsService {
     });
     this.refusals = new Counter({
       name: 'renders_refused_total',
-      help: 'Renders refused by a limit: rate or daily.',
+      help: 'Renders refused: by the rate or daily limit, or as Valkey is unavailable.',
       labelNames: ['reason'],
       registers,
     });

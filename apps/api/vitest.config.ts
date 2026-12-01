@@ -1,8 +1,8 @@
 import { defineConfig } from 'vitest/config';
 
-const project = (name: string, include: string[]) => ({
+const project = (name: string, include: string[], globalSetup: string[] = []) => ({
   extends: true as const,
-  test: { name, include },
+  test: { name, include, globalSetup },
 });
 
 export default defineConfig({
@@ -12,7 +12,8 @@ export default defineConfig({
   test: {
     projects: [
       project('unit', ['src/**/*.test.ts']),
-      project('integration', ['test/**/*.integration.test.ts']),
+      // Against the local stack's Valkey and RustFS, which the setup starts in Docker.
+      project('integration', ['test/**/*.integration.test.ts'], ['test/support/backends.setup.ts']),
       project('contract', ['test/**/*.contract.test.ts']),
     ],
   },

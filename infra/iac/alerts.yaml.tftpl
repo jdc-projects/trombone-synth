@@ -32,9 +32,10 @@ groups:
       - alert: TromboneSynthWorkersNotScalingDown
         # Idle workers time out after 30 s, so any left half an hour after the last render are billing.
         # `unless`, not `== 0`: after a restart no render series exists yet, which must still count
-        # as no renders. Only running and starting workers bill.
+        # as no renders. Only running and starting workers bill. Every API replica reports the
+        # endpoint's workers, so one reading of each state is taken.
         expr: >-
-          sum(runpod_endpoint_workers{namespace="${namespace}", job="${api_job}", state=~"running|initializing"}) > 0
+          sum(max by (state) (runpod_endpoint_workers{namespace="${namespace}", job="${api_job}", state=~"running|initializing"})) > 0
           unless on ()
           sum(increase(renders_total{namespace="${namespace}", job="${api_job}", outcome="started"}[30m])) > 0
         for: 15m

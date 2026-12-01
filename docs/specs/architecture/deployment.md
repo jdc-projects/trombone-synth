@@ -13,7 +13,7 @@ flowchart LR
   lock[models.lock.json] --> fetch[Download model releases]
   fetch --> images[Build, scan and push images<br/>web · api · worker]
   images --> tofu[tofu apply]
-  tofu --> k8s[Homelab: web, api, ingress,<br/>monitoring, Sentry]
+  tofu --> k8s[Homelab: web, api, Valkey, RustFS,<br/>ingress, monitoring, Sentry]
   tofu --> rp[Runpod: template and endpoint]
   tofu --> smoke[Smoke test through the edge]
 ```

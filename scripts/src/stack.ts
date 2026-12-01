@@ -34,11 +34,21 @@ await writeFile(
   JSON.stringify(proxyConfig(routes, 'host.docker.internal'), null, 2),
 );
 
+// Valkey and RustFS in containers, which the API reaches on the host's ports. The storage
+// credentials guard nothing but local renders.
+const backends = {
+  VALKEY_PORT: process.env['VALKEY_PORT'] ?? '6379',
+  STORAGE_PORT: process.env['STORAGE_PORT'] ?? '9000',
+  STORAGE_ACCESS_KEY: 'local-renders',
+  STORAGE_SECRET_KEY: 'local-renders-only',
+};
+const env = { ...process.env, ...backends };
+
 // Docker Desktop and Podman resolve host.docker.internal themselves; Linux engines need telling.
 const overrides = process.platform === 'linux' ? ['-f', 'infra/compose.linux.yaml'] : [];
 const compose = ['compose', '-f', 'infra/compose.yaml', ...overrides];
 const docker = (args: string[]) =>
-  spawnSync('docker', [...compose, ...args], { cwd: repoRoot, stdio: 'inherit' }).status;
+  spawnSync('docker', [...compose, ...args], { cwd: repoRoot, env, stdio: 'inherit' }).status;
 if (docker(['up', '--detach', '--wait']) !== 0) {
   docker(['down']);
   process.exit(1);
@@ -51,8 +61,10 @@ const apps = spawn('npx', ['turbo', 'run', mode, filter], {
   // Servers must accept connections from the proxy container. Kubernetes sets HOSTNAME to the pod
   // name, which Next.js would otherwise bind to.
   env: {
-    ...process.env,
+    ...env,
     HOSTNAME: '0.0.0.0',
+    VALKEY_URL: `redis://localhost:${backends.VALKEY_PORT}`,
+    STORAGE_URL: `http://localhost:${backends.STORAGE_PORT}`,
     // The API renders on the worker that `turbo run dev|start` serves locally, both reading the
     // same models: apps/model/models unless MODELS_DIR (the e2e fixture) says otherwise.
     RUNPOD_ENDPOINT_URL: process.env['RUNPOD_ENDPOINT_URL'] ?? 'http://localhost:3002',

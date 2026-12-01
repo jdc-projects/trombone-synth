@@ -591,7 +591,7 @@
             }
           },
           "503": {
-            "description": "Rendering paused: the daily allowance is used up",
+            "description": "Rendering paused: the daily allowance is used up, or rendering is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -711,6 +711,42 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Rendering is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "message": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["statusCode", "message"],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
         "tags": ["Renders"]
@@ -735,6 +771,42 @@
           },
           "404": {
             "description": "No audio for this render yet",
+            "content": {
+              "audio/flac": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "message": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["statusCode", "message"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rendering is unavailable",
             "content": {
               "audio/flac": {
                 "schema": {

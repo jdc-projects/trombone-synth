@@ -6,6 +6,8 @@ flowchart LR
   subgraph homelab [Homelab Kubernetes]
     edge -->|/| web[web<br/>Next.js]
     edge -->|/api| api[api<br/>NestJS + Fastify]
+    api --> valkey[(Valkey<br/>jobs, limits)]
+    api --> rustfs[(RustFS<br/>renders)]
   end
   api -->|run / status| endpoint
   subgraph runpod [Runpod]

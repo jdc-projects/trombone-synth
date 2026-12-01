@@ -9,12 +9,15 @@ import { MelodiesService, RECORDINGS_DIR } from './melodies/melodies.service.ts'
 import { MetricsController } from './metrics/metrics.controller.ts';
 import { MetricsService } from './metrics/metrics.service.ts';
 import { ErrorReportingFilter } from './observability/error-reporting.filter.ts';
+import { RENDER_STORE, RenderBackends, storeFrom, VALKEY, valkeyFrom } from './renders/backends.ts';
 import { RendersController } from './renders/renders.controller.ts';
 import { endpoint } from './renders/endpoint.client.ts';
 import { RenderJobs } from './renders/render-jobs.ts';
+import type { RenderStore } from './renders/render-store.ts';
 import { RENDER_JOBS, RendersService } from './renders/renders.service.ts';
 import { VoicesController } from './voices/voices.controller.ts';
 import { MODELS_DIR, VoicesService } from './voices/voices.service.ts';
+import type { Valkey } from 'iovalkey';
 
 @Module({
   controllers: [
@@ -27,6 +30,7 @@ import { MODELS_DIR, VoicesService } from './voices/voices.service.ts';
   providers: [
     MelodiesService,
     MetricsService,
+    RenderBackends,
     RendersService,
     VoicesService,
     // The deployed models, which `npm run models` fetches; the API reads their manifests.
@@ -39,17 +43,26 @@ import { MODELS_DIR, VoicesService } from './voices/voices.service.ts';
       provide: RECORDINGS_DIR,
       useValue: process.env['RECORDINGS_DIR'] ?? path.resolve('../../recordings/test'),
     },
+    { provide: VALKEY, useFactory: () => valkeyFrom(process.env) },
+    { provide: RENDER_STORE, useFactory: () => storeFrom(process.env) },
     {
       provide: RENDER_JOBS,
-      inject: [MetricsService],
+      inject: [MetricsService, VALKEY, RENDER_STORE],
       // No endpoint configured, no model renders: the voices still convert. The SDK's local
-      // server needs no key.
-      useFactory: (metrics: MetricsService) => {
+      // server needs no key. Renders need Valkey, which holds the limits on what they cost.
+      useFactory: (metrics: MetricsService, valkey: Valkey | null, store: RenderStore | null) => {
         const url = process.env['RUNPOD_ENDPOINT_URL'];
         if (!url) return null;
+        if (!valkey) throw new Error('RUNPOD_ENDPOINT_URL is set, so VALKEY_URL must be too.');
         const client = endpoint(url, process.env['RUNPOD_RUNTIME_API_KEY'], fetch);
         metrics.watchEndpoint(() => client.health());
-        return new RenderJobs(client, metrics.renderEvents());
+        return new RenderJobs({
+          endpoint: client,
+          events: metrics.renderEvents(),
+          valkey,
+          ...(store ? { store } : {}),
+          renderer: process.env['WORKER_IMAGE'] ?? '',
+        });
       },
     },
     { provide: APP_FILTER, useClass: ErrorReportingFilter },

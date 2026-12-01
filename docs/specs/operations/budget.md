@@ -33,4 +33,6 @@ Running out is a serious failure. **Aim to spend well under $50.**
 
 Only training and its workflows read the balance. Serving is bounded instead by the API's
 [render limits](../architecture/api.md#limits-and-protection): at most 100 renders a day, each a
-few seconds of a scale-to-zero GPU worker, plus its idle timeout.
+few seconds of a scale-to-zero GPU worker, plus its idle timeout. Valkey counts them for every
+API replica together, and the API renders nothing while it cannot reach Valkey. A render is kept
+until its model changes, so a melody already rendered in a voice costs nothing again.

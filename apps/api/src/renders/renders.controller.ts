@@ -56,7 +56,7 @@ export class RendersController {
     standardSchema: errorSchema,
   })
   @ApiServiceUnavailableResponse({
-    description: 'Rendering paused: the daily allowance is used up',
+    description: 'Rendering paused: the daily allowance is used up, or rendering is unavailable',
     standardSchema: errorSchema,
   })
   async create(
@@ -73,6 +73,10 @@ export class RendersController {
   @Header('cache-control', 'no-store')
   @ApiOkResponse({ description: 'The render’s progress', standardSchema: renderJobSchema })
   @ApiNotFoundResponse({ description: 'No such render', standardSchema: errorSchema })
+  @ApiServiceUnavailableResponse({
+    description: 'Rendering is unavailable',
+    standardSchema: errorSchema,
+  })
   status(@Param('id') id: string): Promise<RenderJob> {
     return this.renders.status(id);
   }
@@ -83,7 +87,11 @@ export class RendersController {
   @ApiProduces('audio/flac')
   @ApiOkResponse({ description: 'The rendered audio, 48 kHz FLAC' })
   @ApiNotFoundResponse({ description: 'No audio for this render yet', standardSchema: errorSchema })
-  audio(@Param('id') id: string): Buffer {
+  @ApiServiceUnavailableResponse({
+    description: 'Rendering is unavailable',
+    standardSchema: errorSchema,
+  })
+  audio(@Param('id') id: string): Promise<Buffer> {
     return this.renders.audio(id);
   }
 }

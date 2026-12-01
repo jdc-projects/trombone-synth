@@ -24,6 +24,10 @@ terraform {
       source  = "jianyuan/sentry"
       version = "~> 0.15.0"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.9"
+    }
     runpod = {
       source  = "runpod/runpod"
       version = "~> 2.0"

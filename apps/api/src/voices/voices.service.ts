@@ -70,6 +70,11 @@ export class VoicesService {
     return this.models.get(id)?.version ?? null;
   }
 
+  /** Every deployed release, once each. */
+  deployedVersions(): string[] {
+    return [...new Set([...this.models.values()].map(({ version }) => version))];
+  }
+
   manifest(id: VoiceId): VoiceManifest {
     return this.models.get(id)?.manifests[id] ?? PROVISIONAL_MANIFESTS[id];
   }

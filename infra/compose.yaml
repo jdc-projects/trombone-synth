@@ -12,3 +12,34 @@ services:
       test: ['CMD', 'traefik', 'healthcheck']
       interval: 2s
       retries: 15
+
+  # Render jobs and the limits on them, shared by every API replica. OpenTofu deploys this same
+  # image (infra/iac/backends.tf).
+  valkey:
+    image: mirror.gcr.io/valkey/valkey:9.2.1-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+    ports:
+      - '127.0.0.1:${VALKEY_PORT:-6379}:6379'
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 2s
+      retries: 15
+
+  # Finished renders, kept for good. The caller names the credentials: stack.ts locally, the API's
+  # integration tests their own.
+  storage:
+    image: mirror.gcr.io/rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    ports:
+      - '127.0.0.1:${STORAGE_PORT:-9000}:9000'
+    environment:
+      RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY:?}
+      RUSTFS_SECRET_KEY: ${STORAGE_SECRET_KEY:?}
+      RUSTFS_CONSOLE_ENABLE: 'false'
+    volumes:
+      - renders:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:9000/health']
+      interval: 2s
+      retries: 15
+
+volumes:
+  renders:

@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+
 import { expect, test } from '@playwright/test';
 import { renderJobSchema, renderSchema } from '@trombone-synth/contracts';
 
@@ -29,8 +31,9 @@ test('renders a library melody in the professional voice, to play and download',
   expect(Buffer.concat(chunks).subarray(0, 4).toString()).toBe('fLaC');
 });
 
-test('serves the same render again from the cache', async ({ request }) => {
-  // A melody the other test does not render, so the first request really renders.
+test('serves the same render again from storage, once every job is forgotten', async ({
+  request,
+}) => {
   const body = { voice: 'professional', melody: 'f-major-arpeggio' };
   const start = async () =>
     renderSchema.parse(await (await request.post('/api/v1/renders', { data: body })).json()).job;
@@ -45,5 +48,10 @@ test('serves the same render again from the cache', async ({ request }) => {
     )
     .toBe('completed');
 
-  expect((await start())?.status).toBe('completed');
+  // Everything an API restart or redeploy loses, and more: the jobs and limits in Valkey.
+  execFileSync('docker', ['exec', 'trombone-synth-valkey-1', 'valkey-cli', 'FLUSHALL']);
+  const again = await start();
+  expect(again?.status).toBe('completed');
+  const audio = await request.get(`/api/v1/renders/${again?.id ?? ''}/audio`);
+  expect((await audio.body()).subarray(0, 4).toString()).toBe('fLaC');
 });

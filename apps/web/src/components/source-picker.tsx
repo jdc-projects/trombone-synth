@@ -70,7 +70,7 @@ export function SourcePicker({
   );
 }
 
-const MY_VOICES = VOICES.filter(({ model }) => model === 'mine');
+const VOICE_NAMES = new Map(VOICES.map(({ id, name }) => [id, name]));
 
 /** The voice my model plays in, or my recording was made in. */
 export function VoicePicker({
@@ -96,13 +96,13 @@ export function VoicePicker({
       className="flex flex-wrap items-center gap-2"
     >
       <Label className="text-sm font-medium text-ink-muted">Voice</Label>
-      {MY_VOICES.filter(({ id }) => offered.includes(id)).map(({ id, name }) => (
+      {offered.map((id) => (
         <Radio
           key={id}
           value={id}
           className="cursor-pointer rounded-full border border-line px-3 py-1 text-sm transition-colors outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-accent data-[hovered]:bg-surface-muted data-[selected]:border-accent data-[selected]:bg-accent data-[selected]:text-accent-ink"
         >
-          {name}
+          {VOICE_NAMES.get(id) ?? id}
         </Radio>
       ))}
     </RadioGroup>

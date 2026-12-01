@@ -66,26 +66,21 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
       - name: Install Chromium
-        # Usually about a minute; the apt mirror or download can stall, so each attempt is cut
-        # short and retried rather than holding the job.
+        # Usually about a minute, but the Ubuntu mirror is sometimes slow from the homelab, so each
+        # attempt has a limit and is retried.
         timeout-minutes: 16
         run: |
-          for attempt in 1 2 3; do
-            timeout 300 npx playwright install --with-deps chromium && exit 0
+          # A stalled apt connection gives up and retries instead of waiting a minute.
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "15";\n' |
+            sudo tee /etc/apt/apt.conf.d/80-ci >/dev/null
+          for attempt in 1 2; do
+            timeout 420 npx playwright install --with-deps chromium && exit 0
             echo "Attempt $attempt did not finish; retrying"
+            # timeout stops npx, not the apt-get it started as root, which would keep the lock.
+            sudo pkill -x apt-get || true
+            sleep 5
           done
           exit 1
-      - name: One PyTorch thread on runners without AVX2
-        # The homelab's Xeons have AVX but no AVX2. With many OpenMP threads, MKL's exp now and
-        # then runs its AVX-512 kernel (mkl_vml_kernel_sExp_Z0) in a worker thread and dies with
-        # an illegal instruction (exit 132), whatever MKL_ENABLE_INSTRUCTIONS says. One thread
-        # keeps every MKL call on the main thread.
-        run: |
-          grep -m1 'model name' /proc/cpuinfo
-          if ! grep -q -w avx2 /proc/cpuinfo; then
-            echo 'No AVX2: PyTorch runs on one thread'
-            echo 'OMP_NUM_THREADS=1' >> "$GITHUB_ENV"
-          fi
       - run: npm run test:web
       - run: npm run test:e2e
       - run: npm run test:load

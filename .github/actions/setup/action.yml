@@ -16,10 +16,18 @@ runs:
         path: .turbo
         key: turbo-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
         restore-keys: turbo-${{ runner.os }}-${{ github.job }}-
-    # The runners' Xeon has AVX but not AVX-512, and the MKL in torch's CPU wheel still picks
-    # AVX-512 kernels for some maths (sin), which crash with an illegal instruction.
-    - run: echo MKL_ENABLE_INSTRUCTIONS=AVX >> "$GITHUB_ENV"
+    # The homelab's Xeons have AVX but not AVX2 or AVX-512, yet the MKL in torch's CPU wheel now
+    # and then runs an AVX-512 kernel (sin, exp) in a worker thread and dies with an illegal
+    # instruction (exit 132). Capping MKL's dispatch and keeping PyTorch on one thread avoids it;
+    # Turbo passes both through to its tasks.
+    - name: Keep PyTorch off AVX-512 on runners without AVX2
       shell: bash
+      run: |
+        grep -m1 'model name' /proc/cpuinfo
+        if ! grep -q -w avx2 /proc/cpuinfo; then
+          echo 'No AVX2: MKL limited to AVX, PyTorch on one thread'
+          { echo 'MKL_ENABLE_INSTRUCTIONS=AVX'; echo 'OMP_NUM_THREADS=1'; } >> "$GITHUB_ENV"
+        fi
     - run: npm ci
       shell: bash
     - run: npx turbo run setup:python

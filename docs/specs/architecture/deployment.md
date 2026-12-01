@@ -15,14 +15,14 @@ flowchart LR
   tofu --> smoke[Smoke test through the edge]
 ```
 
-| Target                                  | How                                                            |
-| --------------------------------------- | -------------------------------------------------------------- |
-| Homelab workloads                       | `hashicorp/kubernetes` provider                                |
-| Ingress                                 | The homelab `ingress` module, pinned to a commit SHA           |
-| Runpod endpoint and registry credential | Official `runpod/runpod` provider                              |
-| Sentry projects                         | `jianyuan/sentry` provider                                     |
-| Grafana and Prometheus                  | Operator custom resources                                      |
-| Images                                  | `ghcr.io`; started and scanned before push, deployed by digest |
+| Target                                  | How                                                                                                   |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Homelab workloads                       | `hashicorp/kubernetes` provider                                                                       |
+| Ingress                                 | The homelab `ingress` module, pinned to a commit SHA                                                  |
+| Runpod endpoint and registry credential | Official `runpod/runpod` provider                                                                     |
+| Sentry projects                         | `jianyuan/sentry` provider                                                                            |
+| Grafana and Prometheus                  | Operator custom resources                                                                             |
+| Images                                  | `ghcr.io`; started and scanned before push, deployed by digest; rebuilt only when their inputs change |
 
 - The app is served at `trombone-synth.<base domain>`: `/` to web, `/api` to the API. The routes
   come from `infra/routing`, shared with the local proxy.

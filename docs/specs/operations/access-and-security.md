@@ -46,7 +46,9 @@ Every image is built, started and scanned before it is pushed, in the deploy. An
 inputs (`scripts/src/image-inputs.ts`) match one already pushed is not rebuilt: the deploy reuses
 that image, scanned when it was first pushed, by digest. CI's security job scans on its own only
 the images a pull request's changes reach (`SCAN_IMAGES` in `scripts/src/tool.ts`), and none on
-trunk, where the deploy follows; locally all are scanned.
+trunk, where the deploy follows; locally all are scanned. Builds in the deploy and in CI reuse the
+unchanged layers of the last image the deploy pushed (`scripts/src/image-build.ts`), so a
+dependency layer keeps its digest and is not uploaded again.
 
 ## Runbooks
 

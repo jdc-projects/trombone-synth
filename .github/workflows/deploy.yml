@@ -1,27 +1,11 @@
 name: Deploy
 
-# Called by CI once every job has passed on trunk; can also be re-run by hand.
+# Every push to trunk deploys at once. What merges has passed CI on its pull request, so the
+# deploy does not wait for CI to run again on trunk; that run warms the caches pull requests
+# restore, and reports a broken trunk. Can also be re-run by hand.
 on:
-  workflow_call:
-    secrets:
-      BASIC_AUTH_PASSWORD:
-        required: true
-      BASIC_AUTH_USERNAME:
-        required: true
-      K3S_IP_ADDRESS:
-        required: true
-      KUBE_CLIENT_CERT_DATA:
-        required: true
-      KUBE_CLIENT_KEY_DATA:
-        required: true
-      KUBE_CLUSTER_CA_CERT_DATA:
-        required: true
-      PACKAGES_PULL_TOKEN:
-        required: true
-      RUNPOD_RUNTIME_API_KEY:
-        required: true
-      RUNPOD_DEPLOY_API_KEY:
-        required: true
+  push:
+    branches: [trunk]
   workflow_dispatch:
 
 permissions: {}
@@ -50,7 +34,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - run: npm ci --ignore-scripts
+      # The scripts need only their own runtime packages, not the whole repository's.
+      - run: npm ci --ignore-scripts --omit=dev --workspace @trombone-synth/scripts
       # The worker image bakes in, and the API reads, the models the lockfile names.
       - name: Fetch the deployed models
         env:

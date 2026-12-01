@@ -1,9 +1,12 @@
 # Deployment
 
-On every commit to `trunk`, once CI passes, a GitHub Actions workflow applies one OpenTofu root
+On every commit to `trunk` a GitHub Actions workflow applies one OpenTofu root
 module (`infra/iac`), using `self-hosted` runners. State uses the Kubernetes backend in the
 cluster's `tf-state` namespace. Images are built in one job and applied in another, which waits
 for the state lock and has time for every rollout to finish or fail.
+The deploy does not wait for CI to run again on `trunk`: what merges has passed CI on its pull
+request. CI still runs on `trunk` beside it, to warm the caches pull requests restore and to report
+a broken `trunk`.
 
 ```mermaid
 flowchart LR
@@ -15,14 +18,14 @@ flowchart LR
   tofu --> smoke[Smoke test through the edge]
 ```
 
-| Target                                  | How                                                                                                   |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Homelab workloads                       | `hashicorp/kubernetes` provider                                                                       |
-| Ingress                                 | The homelab `ingress` module, pinned to a commit SHA                                                  |
-| Runpod endpoint and registry credential | Official `runpod/runpod` provider                                                                     |
-| Sentry projects                         | `jianyuan/sentry` provider                                                                            |
-| Grafana and Prometheus                  | Operator custom resources                                                                             |
-| Images                                  | `ghcr.io`; started and scanned before push, deployed by digest; rebuilt only when their inputs change |
+| Target                                  | How                                                                                                                                              |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Homelab workloads                       | `hashicorp/kubernetes` provider                                                                                                                  |
+| Ingress                                 | The homelab `ingress` module, pinned to a commit SHA                                                                                             |
+| Runpod endpoint and registry credential | Official `runpod/runpod` provider                                                                                                                |
+| Sentry projects                         | `jianyuan/sentry` provider                                                                                                                       |
+| Grafana and Prometheus                  | Operator custom resources                                                                                                                        |
+| Images                                  | `ghcr.io`; started and scanned before push, deployed by digest; rebuilt only when their inputs change, reusing the last image's unchanged layers |
 
 - The app is served at `trombone-synth.<base domain>`: `/` to web, `/api` to the API. The routes
   come from `infra/routing`, shared with the local proxy.

@@ -141,6 +141,18 @@ describe('RenderJobs', () => {
     expect(events.at(-1)).toBe('cached');
   });
 
+  it('keeps one record of a kept render, however often it is asked for', async () => {
+    const { jobs, state } = await setup();
+    await jobs.status((await jobs.start(input(), 'v1', 'a')).id);
+    const before = await state.valkey.keys(`${state.prefix}*`);
+    const asked = await Promise.all(
+      Array.from({ length: 20 }, (_, n) => jobs.start(input(), 'v1', `client-${String(n)}`)),
+    );
+
+    expect(new Set(asked.map(({ id }) => id)).size).toBe(1);
+    expect((await state.valkey.keys(`${state.prefix}*`)).length).toBe(before.length + 1);
+  });
+
   it('serves a kept render after a restart that lost every job, until the model changes', async () => {
     const { jobs, replica, calls, store: kept } = await setup();
     await jobs.status((await jobs.start(input(), 'v1', 'a')).id);

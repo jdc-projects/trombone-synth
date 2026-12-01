@@ -42,14 +42,13 @@ resource "kubernetes_persistent_volume_claim_v1" "backend" {
 
   spec {
     access_modes = ["ReadWriteOnce"]
+    # The cluster has no default class. Neither is backed up: both are rebuilt by using the app.
+    storage_class_name = each.value.storage_class
 
     resources {
       requests = { storage = each.value.volume }
     }
   }
-
-  # A local-path volume binds only once a pod uses it.
-  wait_until_bound = false
 }
 
 resource "kubernetes_deployment_v1" "backend" {

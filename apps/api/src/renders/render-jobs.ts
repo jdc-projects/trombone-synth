@@ -168,9 +168,15 @@ export class RenderJobs {
     };
 
     if (await this.store?.has(version, hash)) {
-      await this.save({ ...job, status: 'completed', audio: 'stored' });
+      // One record per kept render, however often it is asked for: these requests take nothing
+      // from the limits, so they must not be able to fill Valkey either.
+      const id = `kept-${createHash('sha256').update(`${version}/${hash}`).digest('hex').slice(0, 32)}`;
+      const kept: Job = { ...job, id, status: 'completed', audio: 'stored' };
+      await this.shared(() =>
+        this.valkey.set(this.key('job', id), JSON.stringify(kept), 'PX', LIMITS.doneMs, 'NX'),
+      );
       this.events.cached(input.voice);
-      return this.view({ ...job, status: 'completed' });
+      return this.view(kept);
     }
 
     const answer = await this.shared(

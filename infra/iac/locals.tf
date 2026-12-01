@@ -54,10 +54,12 @@ locals {
       group       = 1000
       memory      = "256Mi"
       volume      = "1Gi"
-      scratch     = []
-      config      = { path = "/etc/valkey/valkey.conf", key = "valkey.conf" }
-      env         = {}
-      secret_env  = {}
+      # Small appends to its log.
+      storage_class = "openebs-zfs-localpv-random-no-backup"
+      scratch       = []
+      config        = { path = "/etc/valkey/valkey.conf", key = "valkey.conf" }
+      env           = {}
+      secret_env    = {}
     }
     storage = {
       image       = local.compose.services.storage.image
@@ -68,10 +70,12 @@ locals {
       group       = 10001
       memory      = "512Mi"
       # The cap on what renders keep: at 100 renders a day, years of them.
-      volume  = "10Gi"
-      scratch = ["/tmp", "/logs"]
-      config  = null
-      env     = { RUSTFS_CONSOLE_ENABLE = "false" }
+      volume = "10Gi"
+      # Whole files of a few hundred kilobytes, as the homelab's Sentry RustFS keeps.
+      storage_class = "openebs-zfs-localpv-bulk-no-backup"
+      scratch       = ["/tmp", "/logs"]
+      config        = null
+      env           = { RUSTFS_CONSOLE_ENABLE = "false" }
       # Environment variable to key of the backends secret.
       secret_env = {
         RUSTFS_ACCESS_KEY = "storage-access-key"

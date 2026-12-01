@@ -1,0 +1,190 @@
+{
+  "synthetic": {
+    "pyin": {
+      "medianCents": 3.6,
+      "p95CentsGliding": 5.2,
+      "maxCentsGliding": 15.0,
+      "framesOff50Cents": 0.0
+    },
+    "crepe-viterbi": {
+      "medianCents": 7.3,
+      "p95CentsGliding": 20.3,
+      "maxCentsGliding": 34.3,
+      "framesOff50Cents": 0.0
+    },
+    "crepe-argmax": {
+      "medianCents": 5.3,
+      "p95CentsGliding": 12.4,
+      "maxCentsGliding": 21.1,
+      "framesOff50Cents": 0.0
+    },
+    "fcpe": {
+      "medianCents": 0.9,
+      "p95CentsGliding": 4.2,
+      "maxCentsGliding": 21.2,
+      "framesOff50Cents": 0.0
+    },
+    "pesto": {
+      "medianCents": 4.8,
+      "p95CentsGliding": 16.9,
+      "maxCentsGliding": 19.7,
+      "framesOff50Cents": 0.0001
+    },
+    "penn": {
+      "medianCents": 5.8,
+      "p95CentsGliding": 20.4,
+      "maxCentsGliding": 46.0,
+      "framesOff50Cents": 0.0002
+    }
+  },
+  "syntheticSecondsPerAudioSecond": {
+    "pyin": 0.286,
+    "crepe-viterbi": 0.106,
+    "crepe-argmax": 0.053,
+    "fcpe": 0.043,
+    "pesto": 0.145,
+    "penn": 0.167
+  },
+  "recordings": {
+    "open": {
+      "pyin": {
+        "jumpsOver100CentsPerMinute": 0.0,
+        "octaveErrors": 0.0,
+        "offConsensusOver50Cents": 0.0002,
+        "voicedWhereSounding": 0.999
+      },
+      "crepe-viterbi": {
+        "jumpsOver100CentsPerMinute": 0.0,
+        "octaveErrors": 0.0,
+        "offConsensusOver50Cents": 0.0,
+        "voicedWhereSounding": 1.0
+      },
+      "crepe-argmax": {
+        "jumpsOver100CentsPerMinute": 2.1,
+        "octaveErrors": 0.0003,
+        "offConsensusOver50Cents": 0.0003,
+        "voicedWhereSounding": 1.0
+      },
+      "fcpe": {
+        "jumpsOver100CentsPerMinute": 0.0,
+        "octaveErrors": 0.0,
+        "offConsensusOver50Cents": 0.001,
+        "voicedWhereSounding": 0.997
+      },
+      "pesto": {
+        "jumpsOver100CentsPerMinute": 121.2,
+        "octaveErrors": 0.0405,
+        "offConsensusOver50Cents": 0.0406,
+        "voicedWhereSounding": 0.741
+      },
+      "penn": {
+        "jumpsOver100CentsPerMinute": 54.4,
+        "octaveErrors": 0.0734,
+        "offConsensusOver50Cents": 0.0757,
+        "voicedWhereSounding": 0.996
+      }
+    },
+    "cup": {
+      "pyin": {
+        "jumpsOver100CentsPerMinute": 0.0,
+        "octaveErrors": 0.0132,
+        "offConsensusOver50Cents": 0.0338,
+        "voicedWhereSounding": 0.997
+      },
+      "crepe-viterbi": {
+        "jumpsOver100CentsPerMinute": 75.4,
+        "octaveErrors": 0.0191,
+        "offConsensusOver50Cents": 0.0363,
+        "voicedWhereSounding": 0.991
+      },
+      "crepe-argmax": {
+        "jumpsOver100CentsPerMinute": 81.2,
+        "octaveErrors": 0.0243,
+        "offConsensusOver50Cents": 0.041,
+        "voicedWhereSounding": 1.0
+      },
+      "fcpe": {
+        "jumpsOver100CentsPerMinute": 0.0,
+        "octaveErrors": 0.0133,
+        "offConsensusOver50Cents": 0.0332,
+        "voicedWhereSounding": 0.995
+      },
+      "pesto": {
+        "jumpsOver100CentsPerMinute": 121.7,
+        "octaveErrors": 0.0271,
+        "offConsensusOver50Cents": 0.0454,
+        "voicedWhereSounding": 0.473
+      },
+      "penn": {
+        "jumpsOver100CentsPerMinute": 144.9,
+        "octaveErrors": 0.0812,
+        "offConsensusOver50Cents": 0.1082,
+        "voicedWhereSounding": 0.97
+      }
+    },
+    "harmon": {
+      "pyin": {
+        "jumpsOver100CentsPerMinute": 0.0,
+        "octaveErrors": 0.0,
+        "offConsensusOver50Cents": 0.0008,
+        "voicedWhereSounding": 0.976
+      },
+      "crepe-viterbi": {
+        "jumpsOver100CentsPerMinute": 1.1,
+        "octaveErrors": 0.0,
+        "offConsensusOver50Cents": 0.0001,
+        "voicedWhereSounding": 0.999
+      },
+      "crepe-argmax": {
+        "jumpsOver100CentsPerMinute": 13.6,
+        "octaveErrors": 0.0017,
+        "offConsensusOver50Cents": 0.0017,
+        "voicedWhereSounding": 0.999
+      },
+      "fcpe": {
+        "jumpsOver100CentsPerMinute": 0.0,
+        "octaveErrors": 0.0,
+        "offConsensusOver50Cents": 0.0001,
+        "voicedWhereSounding": 0.983
+      },
+      "pesto": {
+        "jumpsOver100CentsPerMinute": 13.6,
+        "octaveErrors": 0.0008,
+        "offConsensusOver50Cents": 0.0009,
+        "voicedWhereSounding": 0.001
+      },
+      "penn": {
+        "jumpsOver100CentsPerMinute": 182.0,
+        "octaveErrors": 0.0529,
+        "offConsensusOver50Cents": 0.0685,
+        "voicedWhereSounding": 0.93
+      }
+    }
+  },
+  "recordingsSecondsPerAudioSecond": {
+    "open": {
+      "pyin": 0.1,
+      "crepe-viterbi": 0.064,
+      "crepe-argmax": 0.054,
+      "fcpe": 0.037,
+      "pesto": 0.126,
+      "penn": 0.116
+    },
+    "cup": {
+      "pyin": 0.114,
+      "crepe-viterbi": 0.063,
+      "crepe-argmax": 0.053,
+      "fcpe": 0.036,
+      "pesto": 0.127,
+      "penn": 0.115
+    },
+    "harmon": {
+      "pyin": 0.129,
+      "crepe-viterbi": 0.066,
+      "crepe-argmax": 0.054,
+      "fcpe": 0.035,
+      "pesto": 0.121,
+      "penn": 0.119
+    }
+  }
+}

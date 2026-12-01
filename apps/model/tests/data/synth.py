@@ -38,6 +38,19 @@ def melody(steps: list[tuple[float | None, float]], amplitude: float = 0.5) -> A
     return amplitude * edges * sum(np.sin(k * phase) / k for k in (1, 2, 3)) / 1.5
 
 
+def glide(knots: list[tuple[float, float]], amplitude: float = 0.5) -> tuple[Audio, Audio]:
+    """
+    A tone sliding straight, in semitones, between (seconds, MIDI note) knots, with a trombone's
+    strong upper harmonics; and the note it plays at every sample.
+    """
+    times, notes = zip(*knots, strict=True)
+    note = np.interp(np.arange(round(times[-1] * SAMPLE_RATE)) / SAMPLE_RATE, times, notes)
+    phase = 2 * np.pi * np.cumsum(hz(note)) / SAMPLE_RATE
+    wave = sum(np.sin(k * phase) * min(1.0, (6 / k) ** 2) for k in range(1, 25))
+    fade = np.minimum(1, np.minimum(np.arange(len(note)), np.arange(len(note))[::-1]) / 480)
+    return amplitude * fade * wave / np.abs(wave).max(), note
+
+
 def silence(seconds: float, noise: float = 0.0) -> Audio:
     generator = np.random.default_rng(0)
     return noise * generator.standard_normal(round(seconds * SAMPLE_RATE))
@@ -49,5 +62,5 @@ def table(f0: list[float], loudness: list[float], voiced: list[bool]) -> npt.NDA
     return rows
 
 
-def hz(note: float) -> float:
+def hz[T: (float, Audio)](note: T) -> T:
     return 440 * 2 ** ((note - 69) / 12)

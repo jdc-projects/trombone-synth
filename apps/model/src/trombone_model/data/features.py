@@ -17,13 +17,13 @@ HOP = SAMPLE_RATE // FRAME_RATE
 N_FFT = 2048
 FLOOR_DB = -120.0
 
-# Provisional tracker until the choice is made on real glissandi (decision 0012). Tracking at
-# 16 kHz is about twenty times quicker than at 48 kHz and loses nothing below its 1500 Hz ceiling.
+# pYIN, chosen on real glissandi (decision 0019). Tracking at 16 kHz is about twenty times quicker
+# than at 48 kHz and loses nothing below its 1500 Hz ceiling.
 PITCH_RATE = 16_000
 PITCH_HOP = PITCH_RATE // FRAME_RATE
 LOWEST_HZ = 50.0
 HIGHEST_HZ = 1500.0
-TRACKER = f"pyin (librosa {version('librosa')}), provisional"
+TRACKER = f"pyin (librosa {version('librosa')})"
 
 
 def frame_count(samples: int) -> int:

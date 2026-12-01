@@ -19,10 +19,11 @@ Format: **State** (`open`, `decided` or `superseded`), **Context**, **Decision**
 | [0009](0009-training-pod.md)                 | Stock training image; lockfile PR raised on release          | decided                                     |
 | [0010](0010-asynchronous-rendering.md)       | Asynchronous rendering                                       | decided                                     |
 | [0011](0011-inference-hardware.md)           | Inference hardware                                           | superseded by [0017](0017-gpu-inference.md) |
-| [0012](0012-pitch-tracker.md)                | Pitch tracker                                                | open                                        |
+| [0012](0012-pitch-tracker.md)                | Pitch tracker                                                | superseded by [0019](0019-pitch-tracker.md) |
 | [0013](0013-midi-library.md)                 | `midi-file` for reading and writing MIDI                     | decided                                     |
 | [0014](0014-sampled-trombone.md)             | `spessasynth_core` with the FluidR3 trombone                 | decided                                     |
 | [0015](0015-curves-chart.md)                 | Recharts for the curves chart                                | decided                                     |
 | [0016](0016-midi-upload.md)                  | MIDI uploads as base64 in JSON                               | decided                                     |
 | [0017](0017-gpu-inference.md)                | Inference on the 16 GB GPU tier                              | decided                                     |
 | [0018](0018-web-interface.md)                | Tailwind CSS and React Aria Components for the web interface | decided                                     |
+| [0019](0019-pitch-tracker.md)                | pYIN for pitch tracking                                      | decided                                     |

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from tests.data.synth import silence, tone
+from tests.data.synth import glide, silence, tone
 from trombone_model.data.features import (
     FLOOR_DB,
     HOP,
@@ -89,3 +89,19 @@ def test_silence_is_unvoiced_at_the_lowest_pitch() -> None:
 def test_evens_out_a_tracker_a_frame_short_or_over() -> None:
     assert fit_frames(np.array([1.0, 2.0]), 4).tolist() == [1, 2, 2, 2]
     assert fit_frames(np.array([1.0, 2.0, 3.0]), 2).tolist() == [1, 2]
+
+
+def test_follows_slow_and_fast_slides_without_flattening_them() -> None:
+    # B flat 3 to E3 and back, over a second each way, then over a quarter of one: a quick slide.
+    audio, note = glide(
+        [(0, 58), (0.3, 58), (1.3, 52), (2.3, 58), (2.6, 58), (2.85, 52), (3.1, 58), (3.4, 58)]
+    )
+    f0, voiced = pitch(audio)
+    frames = np.arange(len(f0))
+    inner = (frames > 15) & (frames < len(f0) - 15)
+    assert voiced[inner].all()
+    true = note[np.minimum(frames * HOP, len(note) - 1)]
+    cents = 100 * np.abs(12 * np.log2(f0 / 440) + 69 - true)[inner]
+    # Flattening would leave the quick slide's turn hundreds of cents short.
+    assert np.percentile(cents, 95) < 15
+    assert cents.max() < 40

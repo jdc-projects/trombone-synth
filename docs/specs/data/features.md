@@ -14,13 +14,14 @@ Training, evaluation and inference use identical definitions, from
 - Frame _n_ is centred on sample 192 _n_ at 48 kHz, so a file of _s_ samples has ⌊_s_/192⌋ + 1.
 - Loudness is the A-weighted mean square of a 2048-sample Hann window, in dB relative to a
   full-scale sine, floored at −120 dB.
-- Until [decision 0012](../../decisions/0012-pitch-tracker.md) is settled the tracker is pYIN
-  (librosa), run at 16 kHz between 50 and 1500 Hz. Its longer window widens voiced regions evenly
-  at both ends, without moving them.
+- The tracker is pYIN (librosa), run at 16 kHz between 50 and 1500 Hz
+  ([decision 0019](../../decisions/0019-pitch-tracker.md)). Its longer window widens voiced regions
+  evenly at both ends, without moving them.
 
 **Pitch tracking must keep slides intact.** Smoothing that removes sudden jumps can also flatten
-glissandi, so any post-processing is checked on the glissando recordings, with plots kept as
-evidence.
+glissandi, so any change of tracker or post-processing is checked on the glissando recordings, with
+plots kept as evidence, as for decision 0019. A test holds the tracker to a synthetic glide of
+known pitch.
 
 From the training audio, each voice also yields its pitch range, loudness range, attack and release
 shapes and note-transition shapes for the [manifest](model-artefacts.md).

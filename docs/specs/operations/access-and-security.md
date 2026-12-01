@@ -34,8 +34,19 @@ the residual risk.
 ## Repository
 
 The repository is private during development and public for submission. Self-hosted runners are
-privileged and inside the home network, so before it becomes public: require approval for every
-outside contributor's workflow run, protect `trunk`, and audit history for anything private.
+privileged and inside the home network, so the public repository:
+
+- Requires approval for every outside contributor's workflow run. Workflows trigger on
+  `pull_request`, never `pull_request_target`, so a fork's run gets no secrets and a read-only
+  token.
+- Protects `trunk` with a [ruleset](../../../.github/rulesets/trunk.json): changes only by squashed
+  pull request that passes CI and is up to date with `trunk`, no force pushes, no bypass. A push
+  to `trunk` deploys without running the gates again, so this is what keeps every deployed tree
+  tested.
+- Requires actions pinned to a full commit SHA.
+
+Images stay private: container packages keep their own visibility, so the image pull token is
+still needed. History is audited before the change.
 
 ## Supply chain
 
@@ -52,4 +63,4 @@ dependency layer keeps its digest and is not uploaded again.
 
 ## Runbooks
 
-[GitHub setup](../../runbooks/github-setup.md) · [Runpod setup](../../runbooks/runpod-setup.md)
+[GitHub setup](../../runbooks/github-setup.md) · [Make the repository public](../../runbooks/make-public.md) · [Runpod setup](../../runbooks/runpod-setup.md)

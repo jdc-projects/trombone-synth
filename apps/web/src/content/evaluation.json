@@ -1,0 +1,295 @@
+{
+  "models": {
+    "mine": "model-mine-ad3f06f614041a1d",
+    "professional": "model-professional-3d31f3fe4ca214fc"
+  },
+  "training": {
+    "professional": {
+      "tag": "model-professional-3d31f3fe4ca214fc",
+      "voices": ["professional"],
+      "hardware": "NVIDIA GeForce RTX 4090",
+      "steps": 30000,
+      "batch": 16,
+      "excerptSeconds": 1.0,
+      "hidden": 512,
+      "layers": 3,
+      "recurrent": 512,
+      "trainingMinutes": 24.9,
+      "podMinutes": 30.6,
+      "costUsd": 0.45
+    },
+    "mine": {
+      "tag": "model-mine-ad3f06f614041a1d",
+      "voices": ["open", "cup", "harmon"],
+      "hardware": "NVIDIA GeForce RTX 3090",
+      "steps": 30000,
+      "batch": 16,
+      "excerptSeconds": 1.0,
+      "hidden": 512,
+      "layers": 3,
+      "recurrent": 512,
+      "trainingMinutes": 42.6,
+      "podMinutes": 48.2,
+      "costUsd": 0.4
+    }
+  },
+  "resynthesis": [
+    {
+      "set": "validation",
+      "voice": "professional",
+      "takes": 96,
+      "seconds": 170.4,
+      "spectralDistanceDb": 6.52,
+      "pitchErrorCents": {
+        "median": 0.0,
+        "p90": 10.0
+      },
+      "loudnessErrorDb": {
+        "median": 1.43,
+        "p90": 3.81
+      }
+    },
+    {
+      "set": "validation",
+      "voice": "open",
+      "takes": 26,
+      "seconds": 43.2,
+      "spectralDistanceDb": 4.52,
+      "pitchErrorCents": {
+        "median": 0.0,
+        "p90": 10.0
+      },
+      "loudnessErrorDb": {
+        "median": 0.62,
+        "p90": 1.56
+      }
+    },
+    {
+      "set": "test tunes",
+      "voice": "open",
+      "takes": 2,
+      "seconds": 69.5,
+      "spectralDistanceDb": 5.01,
+      "pitchErrorCents": {
+        "median": 0.0,
+        "p90": 10.0
+      },
+      "loudnessErrorDb": {
+        "median": 0.63,
+        "p90": 1.84
+      }
+    },
+    {
+      "set": "test tunes",
+      "voice": "cup",
+      "takes": 2,
+      "seconds": 65.4,
+      "spectralDistanceDb": 7.4,
+      "pitchErrorCents": {
+        "median": 0.0,
+        "p90": 10.0
+      },
+      "loudnessErrorDb": {
+        "median": 0.8,
+        "p90": 2.84
+      }
+    },
+    {
+      "set": "test tunes",
+      "voice": "harmon",
+      "takes": 2,
+      "seconds": 65.7,
+      "spectralDistanceDb": 5.53,
+      "pitchErrorCents": {
+        "median": 0.0,
+        "p90": 10.0
+      },
+      "loudnessErrorDb": {
+        "median": 0.8,
+        "p90": 2.89
+      }
+    }
+  ],
+  "midiAgainstRecordings": [
+    {
+      "melody": "low-tide",
+      "voice": "open",
+      "spectralDistanceDb": {
+        "sampled": 13.24,
+        "professional": 10.34,
+        "open": 7.08,
+        "cup": 7.93,
+        "harmon": 10.71
+      }
+    },
+    {
+      "melody": "low-tide",
+      "voice": "cup",
+      "spectralDistanceDb": {
+        "sampled": 15.79,
+        "professional": 14.56,
+        "open": 11.17,
+        "cup": 8.9,
+        "harmon": 14.55
+      }
+    },
+    {
+      "melody": "low-tide",
+      "voice": "harmon",
+      "spectralDistanceDb": {
+        "sampled": 15.77,
+        "professional": 13.63,
+        "open": 14.14,
+        "cup": 12.81,
+        "harmon": 7.42
+      }
+    },
+    {
+      "melody": "clockwork",
+      "voice": "open",
+      "spectralDistanceDb": {
+        "sampled": 15.29,
+        "professional": 12.97,
+        "open": 10.06,
+        "cup": 11.65,
+        "harmon": 14.63
+      }
+    },
+    {
+      "melody": "clockwork",
+      "voice": "cup",
+      "spectralDistanceDb": {
+        "sampled": 16.97,
+        "professional": 15.98,
+        "open": 13.74,
+        "cup": 11.78,
+        "harmon": 23.41
+      }
+    },
+    {
+      "melody": "clockwork",
+      "voice": "harmon",
+      "spectralDistanceDb": {
+        "sampled": 20.24,
+        "professional": 18.57,
+        "open": 15.37,
+        "cup": 16.7,
+        "harmon": 11.11
+      }
+    }
+  ],
+  "professionalAgainstOpen": {
+    "models": [
+      {
+        "voice": "professional",
+        "pitchErrorHeldCents": {
+          "median": 5.02,
+          "p90": 5.04
+        },
+        "pitchErrorMovingCents": {
+          "median": 8.78,
+          "p90": 104.98
+        },
+        "loudnessErrorDb": {
+          "median": 1.32,
+          "p90": 2.79
+        }
+      },
+      {
+        "voice": "open",
+        "pitchErrorHeldCents": {
+          "median": 5.02,
+          "p90": 5.04
+        },
+        "pitchErrorMovingCents": {
+          "median": 9.4,
+          "p90": 31.46
+        },
+        "loudnessErrorDb": {
+          "median": 0.47,
+          "p90": 1.27
+        }
+      }
+    ],
+    "melodies": [
+      {
+        "melody": "slide-showcase",
+        "notesMoved": {
+          "professional": 0,
+          "open": 0
+        },
+        "spectralDistanceDb": 13.59
+      },
+      {
+        "melody": "legato-phrase",
+        "notesMoved": {
+          "professional": 0,
+          "open": 0
+        },
+        "spectralDistanceDb": 8.14
+      },
+      {
+        "melody": "b-flat-major-scale",
+        "notesMoved": {
+          "professional": 0,
+          "open": 0
+        },
+        "spectralDistanceDb": 8.64
+      },
+      {
+        "melody": "f-major-arpeggio",
+        "notesMoved": {
+          "professional": 0,
+          "open": 0
+        },
+        "spectralDistanceDb": 6.75
+      },
+      {
+        "melody": "ode-to-joy",
+        "notesMoved": {
+          "professional": 0,
+          "open": 0
+        },
+        "spectralDistanceDb": 12.52
+      },
+      {
+        "melody": "twinkle-twinkle",
+        "notesMoved": {
+          "professional": 0,
+          "open": 0
+        },
+        "spectralDistanceDb": 9.9
+      },
+      {
+        "melody": "frere-jacques",
+        "notesMoved": {
+          "professional": 0,
+          "open": 0
+        },
+        "spectralDistanceDb": 9.12
+      },
+      {
+        "melody": "low-tide",
+        "notesMoved": {
+          "professional": 0,
+          "open": 0
+        },
+        "spectralDistanceDb": 8.04
+      },
+      {
+        "melody": "clockwork",
+        "notesMoved": {
+          "professional": 0,
+          "open": 0
+        },
+        "spectralDistanceDb": 7.19
+      }
+    ]
+  },
+  "definitions": {
+    "Spectral distance": "mean absolute difference between 128-band log-mel spectra (2048-sample FFT, 100 frames a second), over frames within 60 dB of the louder signal's peak, after scaling each signal so its 95th-percentile loudness is the same. Recordings and MIDI renders are trimmed of silence and aligned by dynamic time warping on chroma.",
+    "Pitch error": "cents between the pitch asked for and the pitch pYIN tracks in the render, where both are voiced and the render is above -80 dB. pYIN reports pitch on a grid of tenths of a semitone (10 cents), so smaller errors are not resolved.",
+    "Loudness error": "dB between the A-weighted loudness asked for and that of the render, where the request sounds.",
+    "Moving": "the requested pitch changes by more than 1 cent from one frame (4 ms) to the next."
+  }
+}

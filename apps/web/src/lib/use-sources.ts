@@ -18,7 +18,7 @@ import {
   statusText,
 } from './listening';
 import { useNotes, useVoices } from './melodies';
-import { fetchRecording } from './recording';
+import { fetchRecording, recordingRequest } from './recording';
 import {
   isModel,
   loadSoundBank,
@@ -58,15 +58,11 @@ function useBrowserSound(choice: Choice, source: BrowserSource) {
  * the melody's first note.
  */
 function useRecording(choice: Choice, voice: VoiceId, wanted: boolean) {
-  const { data: melody } = useNotes(choice);
-  const id = 'melody' in choice ? choice.melody : undefined;
+  const request = recordingRequest(choice, useNotes(choice).data);
   return useQuery({
-    queryKey: ['recording', id, voice],
-    queryFn: ({ signal }) => {
-      if (!melody || !id) throw new Error('No melody');
-      return fetchRecording(id, voice, melody.notes[0]?.start ?? 0, signal);
-    },
-    enabled: wanted && melody !== undefined && id !== undefined,
+    queryKey: ['recording', request?.melody, voice],
+    queryFn: ({ signal }) => fetchRecording(request, voice, signal),
+    enabled: wanted && request !== undefined,
     retry: 1,
     staleTime: Infinity,
   });

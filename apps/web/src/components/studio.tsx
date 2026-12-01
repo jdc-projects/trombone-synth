@@ -4,7 +4,7 @@ import { VOICES, type VoiceId } from '@trombone-synth/contracts';
 import { Music } from 'lucide-react';
 import { useState } from 'react';
 
-import { inMyVoice, SOURCES, type SourceId } from '../lib/sounds';
+import { inMyVoice, playable, recordedVoices, SOURCES, type SourceId } from '../lib/sounds';
 import { TransportContext } from '../lib/use-transport';
 import { useAddress, useChoice, useInView, usePageTransport } from '../lib/use-studio';
 import { DockedPlayer } from './docked-player';
@@ -45,13 +45,8 @@ export function Studio() {
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const barInView = useInView(bar);
   // Only a test tune has a real recording, in the voices it was recorded in.
-  const recorded = library?.recordings ?? [];
-  const source =
-    address.source === 'recording' && recorded.length === 0 ? 'pitch-reference' : address.source;
-  const voice =
-    source === 'recording' && !recorded.includes(address.voice)
-      ? (recorded[0] ?? address.voice)
-      : address.voice;
+  const recorded = recordedVoices(library);
+  const { source, voice } = playable(address, recorded);
 
   return (
     <TransportContext value={transport}>

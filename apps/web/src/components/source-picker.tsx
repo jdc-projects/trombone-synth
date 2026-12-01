@@ -76,13 +76,13 @@ const MY_VOICES = VOICES.filter(({ model }) => model === 'mine');
 export function VoicePicker({
   shown,
   voice,
-  offered = MY_VOICES.map(({ id }) => id),
+  offered,
   onChange,
 }: Readonly<{
   shown: boolean;
   voice: VoiceId;
   /** The voices to choose between, of my own. */
-  offered?: readonly VoiceId[];
+  offered: readonly VoiceId[];
   onChange: (voice: VoiceId) => void;
 }>) {
   if (!shown) return null;

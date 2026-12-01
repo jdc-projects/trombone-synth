@@ -43,13 +43,28 @@ export function alignToMelody(samples: Float32Array, firstNoteSeconds: number): 
 export const recordingUrl = (melody: string, voice: VoiceId) =>
   `/api/v1/melodies/${encodeURIComponent(melody)}/recordings/${voice}`;
 
+/** Which recording to fetch and where its melody starts, once a library melody is read. */
+interface RecordingRequest {
+  melody: string;
+  firstNoteSeconds: number;
+}
+
+export function recordingRequest(
+  choice: { melody: string } | { midi: Uint8Array },
+  notes: { notes: readonly { start: number }[] } | undefined,
+): RecordingRequest | undefined {
+  if (!('melody' in choice) || !notes) return undefined;
+  return { melody: choice.melody, firstNoteSeconds: notes.notes[0]?.start ?? 0 };
+}
+
 /** Fetch, decode and align the real recording of a test tune. */
 export async function fetchRecording(
-  melody: string,
+  request: RecordingRequest | undefined,
   voice: VoiceId,
-  firstNoteSeconds: number,
   signal: AbortSignal,
 ): Promise<AudioBuffer> {
+  if (!request) throw new Error('No library melody to fetch a recording of');
+  const { melody, firstNoteSeconds } = request;
   const response = await fetch(recordingUrl(melody, voice), { signal });
   if (!response.ok) throw new Error(`Recording request failed: ${String(response.status)}`);
   const decoder = new OfflineAudioContext({ length: 1, sampleRate: SAMPLE_RATE });

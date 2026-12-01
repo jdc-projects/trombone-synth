@@ -17,7 +17,7 @@ import {
 import type { Choice } from '../lib/choice';
 import { useNotes } from '../lib/melodies';
 import { describeRoll } from '../lib/roll';
-import { inMyVoice, SOURCE_IDS, SOURCES, type SourceId } from '../lib/sounds';
+import { inMyVoice, SOURCES, sourcesFor, voicesFor, type SourceId } from '../lib/sounds';
 import { focusRing } from '../lib/styles';
 import { useSources } from '../lib/use-sources';
 import { usePosition, useTransport, useTransportState } from '../lib/use-transport';
@@ -170,7 +170,6 @@ export function Listen({
 }>) {
   const transport = useTransport();
   const sources = useSources(choice, source, voice, recorded);
-  const offered = SOURCE_IDS.filter((id) => id !== 'recording' || recorded.length > 0);
   const { model, render, problem, buffer } = sources;
 
   // The playhead carries on from where it was in whichever sound is chosen.
@@ -191,14 +190,14 @@ export function Listen({
         <Header title={choice.title} about={about} />
         <SourcePicker
           source={source}
-          sources={offered}
+          sources={sourcesFor(recorded)}
           readiness={sources.readiness}
           onChange={onSource}
         />
         <VoicePicker
           shown={inMyVoice(source)}
           voice={voice}
-          {...(source === 'recording' && { offered: recorded })}
+          offered={voicesFor(source, recorded)}
           onChange={onVoice}
         />
         <p className="text-sm text-ink-muted">{SOURCES[source].description}</p>

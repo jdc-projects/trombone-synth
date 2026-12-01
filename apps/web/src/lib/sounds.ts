@@ -1,4 +1,4 @@
-import type { VoiceId } from '@trombone-synth/contracts';
+import { VOICES, type VoiceId } from '@trombone-synth/contracts';
 import { encodeWav, referenceTone, type Melody } from '@trombone-synth/performance';
 import { SoundBankLoader, type BasicSoundBank } from 'spessasynth_core';
 
@@ -20,6 +20,33 @@ export const SOURCE_IDS: readonly SourceId[] = [
 
 /** The sources that play in one of my voices, so offer a voice choice. */
 export const inMyVoice = (source: SourceId) => source === 'mine' || source === 'recording';
+
+const MY_VOICES = VOICES.filter(({ model }) => model === 'mine').map(({ id }) => id);
+
+/** The voices a library melody was really recorded in; none for an upload. */
+export const recordedVoices = (melody: { recordings: readonly VoiceId[] } | undefined) =>
+  melody?.recordings ?? [];
+
+/** The sources a melody has: the real recording only if it was recorded. */
+export const sourcesFor = (recorded: readonly VoiceId[]) =>
+  SOURCE_IDS.filter((id) => id !== 'recording' || recorded.length > 0);
+
+/** The voices to choose between: those recorded, for the recording. */
+export const voicesFor = (source: SourceId, recorded: readonly VoiceId[]) =>
+  source === 'recording' ? recorded : MY_VOICES;
+
+/**
+ * The source and voice to play, given a melody's recorded voices: an address may name the
+ * recording for a melody without one, or a voice it was not recorded in.
+ */
+export function playable(
+  { source, voice }: { source: SourceId; voice: VoiceId },
+  recorded: readonly VoiceId[],
+): { source: SourceId; voice: VoiceId } {
+  if (source !== 'recording') return { source, voice };
+  if (recorded.length === 0) return { source: 'pitch-reference', voice };
+  return { source, voice: recorded.includes(voice) ? voice : (recorded[0] ?? voice) };
+}
 
 export const isModel = (source: SourceId): source is ModelSource =>
   source === 'professional' || source === 'mine';

@@ -32,15 +32,16 @@ Details: [product](docs/specs/product/overview.md) ·
 What the numbers say, and what they cannot:
 
 - **My model sounds most like me.** Against my own recordings of the two test tunes, which no
-  model trained on, the matching voice of my model is the closest source in every case, and
-  every model is closer than the sampled trombone. This is partly the recording chain: my model
+  model trained on, the matching voice of my model is the closest source in every case. The
+  professional model and my open and cup voices are always closer than the sampled trombone; my
+  Harmon voice is not, once, against my cup recording of Clockwork. This is partly the recording chain: my model
   learned my room and microphone as well as my playing, so it is not a fair contest of players.
 - **The professional model is weaker on slides,** as expected from training on isolated notes.
   Both models hold steady pitches equally well, but while the pitch moves, one frame in ten of the
   professional model's is off by more than a semitone, against about a third of a semitone for
   mine. Mine also follows loudness more closely.
-- **Resynthesis is close for every voice,** with pitch within pYIN's resolution and loudness
-  within a decibel. The cup mute is the hardest to reproduce. My cup and Harmon voices have no
+- **Resynthesis is close for every voice,** with pitch within pYIN's resolution and median
+  loudness within about a decibel and a half. The cup mute is the hardest to reproduce. My cup and Harmon voices have no
   validation takes (the split is by file, and none of theirs fell into it), so their only
   held-out audio is the two test tunes: a little over a minute each.
 - **Small and unblinded:** two tunes, one player, and spectral distance rather than ears. No
@@ -96,7 +97,7 @@ Spectral distance to the recording, closest in bold.
 #### Definitions
 
 - **Spectral distance:** mean absolute difference between 128-band log-mel spectra (2048-sample FFT, 100 frames a second), over frames within 60 dB of the louder signal's peak, after scaling each signal so its 95th-percentile loudness is the same. Recordings and MIDI renders are trimmed of silence and aligned by dynamic time warping on chroma.
-- **Pitch error:** cents between the pitch asked for and the pitch pYIN tracks in the render, where both are voiced and the render is above -80 dB. pYIN reports pitch on a grid of tenths of a semitone, so errors under about 5 cents cannot be told apart: a requested pitch between grid lines reads as 0 to 10 cents off.
+- **Pitch error:** cents between the pitch asked for and the pitch pYIN tracks in the render, where both are voiced and the render is above -80 dB. pYIN reports pitch on a grid of tenths of a semitone (10 cents), so smaller errors are not resolved.
 - **Loudness error:** dB between the A-weighted loudness asked for and that of the render, where the request sounds.
 - **Moving:** the requested pitch changes by more than 1 cent from one frame (4 ms) to the next.
 

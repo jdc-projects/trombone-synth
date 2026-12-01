@@ -85,7 +85,9 @@ def test_resynthesis_covers_each_voice_s_validation_takes_and_my_test_tunes(
 
 
 def test_recording_gain_brings_the_loudest_recording_to_minus_1_db(tmp_path: Path) -> None:
-    folder = _recordings(tmp_path)
+    folder = _recordings(tmp_path / "recordings")
+    # Held out, so as loud as it is it never set the dataset's gain.
+    audio.save(folder / "test" / "cup_tune.flac", TUNE * 3)
 
     gain = studies.recording_gain(folder)
 

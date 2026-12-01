@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from trombone_model.data import audio, features
+from trombone_model.data import audio, features, splits
 from trombone_model.data.features import Audio, Curve, Mask
 from trombone_model.evaluation import metrics
 from trombone_model.serving.handler import Model
@@ -95,10 +95,11 @@ def measured(recording: Audio) -> Take:
 
 def recording_gain(folder: Path) -> float:
     """
-    The one gain the dataset gave the recordings, bringing their loudest peak to -1 dB, so a test
-    tune reaches the model at the level its training data had.
+    The one gain the dataset gave the recordings, bringing the loudest peak of those it trained on
+    to -1 dB, so a test tune reaches the model at the level its training data had.
     """
-    peak = max(float(np.abs(audio.load(path)).max()) for path in folder.glob("*/*.flac"))
+    trained = [path for path in folder.glob("*/*.flac") if not splits.held_out(path)]
+    peak = max(float(np.abs(audio.load(path)).max()) for path in trained)
     return audio.PEAK / peak
 
 

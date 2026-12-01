@@ -124,8 +124,8 @@ def section(results: dict[str, Any]) -> str:
         " and MIDI renders are trimmed of silence and aligned by dynamic time warping on chroma.",
         "- **Pitch error:** cents between the pitch asked for and the pitch pYIN tracks in the"
         f" render, where both are voiced and the render is above {metrics.AUDIBLE_DB:.0f} dB."
-        " pYIN reports pitch on a grid of tenths of a semitone, so errors under about 5 cents"
-        " cannot be told apart: a requested pitch between grid lines reads as 0 to 10 cents off.",
+        " pYIN reports pitch on a grid of tenths of a semitone (10 cents), so smaller errors"
+        " are not resolved.",
         "- **Loudness error:** dB between the A-weighted loudness asked for and that of the render,"
         " where the request sounds.",
         f"- **Moving:** the requested pitch changes by more than"

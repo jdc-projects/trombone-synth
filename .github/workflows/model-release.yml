@@ -37,6 +37,8 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node --conditions=trombone-source scripts/src/model-release.ts
+      # The records are appended row by row; the format gate expects Prettier's tables.
+      - run: npx prettier --write docs/logs models.lock.json
       - name: Raise the pull request
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}

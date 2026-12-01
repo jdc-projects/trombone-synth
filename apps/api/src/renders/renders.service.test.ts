@@ -39,7 +39,8 @@ const endpoint: Endpoint = {
 };
 
 describe('RendersService', () => {
-  const melodies = new MelodiesService();
+  // No recordings: renders never use them.
+  const melodies = new MelodiesService('/nowhere');
   const metrics = new MetricsService();
   const service = new RendersService(melodies, new VoicesService('/nowhere'), null, metrics);
   beforeAll(() => melodies.onModuleInit());

@@ -68,6 +68,14 @@
                             "minimum": 0,
                             "exclusiveMinimum": true,
                             "maximum": 60
+                          },
+                          "recordings": {
+                            "maxItems": 4,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": ["professional", "open", "cup", "harmon"]
+                            }
                           }
                         },
                         "required": [
@@ -76,7 +84,8 @@
                           "group",
                           "source",
                           "licence",
-                          "durationSeconds"
+                          "durationSeconds",
+                          "recordings"
                         ],
                         "additionalProperties": false
                       }
@@ -122,6 +131,81 @@
             "description": "No melody with this id",
             "content": {
               "audio/midi": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "message": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["statusCode", "message"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Melodies"]
+      }
+    },
+    "/api/v1/melodies/{id}/recordings/{voice}": {
+      "get": {
+        "operationId": "MelodiesController_recording_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,64}$"
+            }
+          },
+          {
+            "name": "voice",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": ["professional", "open", "cup", "harmon"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The real recording of a test tune in one of my voices, as recorded",
+            "content": {
+              "audio/flac": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No recording of this melody in this voice",
+            "content": {
+              "audio/flac": {
                 "schema": {
                   "type": "object",
                   "properties": {

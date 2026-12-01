@@ -5,7 +5,7 @@ import { APP_FILTER } from '@nestjs/core';
 
 import { HealthController } from './health/health.controller.ts';
 import { MelodiesController } from './melodies/melodies.controller.ts';
-import { MelodiesService } from './melodies/melodies.service.ts';
+import { MelodiesService, RECORDINGS_DIR } from './melodies/melodies.service.ts';
 import { MetricsController } from './metrics/metrics.controller.ts';
 import { MetricsService } from './metrics/metrics.service.ts';
 import { ErrorReportingFilter } from './observability/error-reporting.filter.ts';
@@ -33,6 +33,11 @@ import { MODELS_DIR, VoicesService } from './voices/voices.service.ts';
     {
       provide: MODELS_DIR,
       useValue: process.env['MODELS_DIR'] ?? path.resolve('../model/models'),
+    },
+    // The test tunes' real recordings: the repository's in development, copied into the image.
+    {
+      provide: RECORDINGS_DIR,
+      useValue: process.env['RECORDINGS_DIR'] ?? path.resolve('../../recordings/test'),
     },
     {
       provide: RENDER_JOBS,

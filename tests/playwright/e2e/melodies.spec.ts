@@ -83,16 +83,50 @@ test('shows the curves for a library melody, slides intact, without leaving the 
   expect(at(2.2) / midiToHz(52)).toBeCloseTo(1, 2);
 });
 
-test('moves an uploaded melody into range and says so', async ({ page }) => {
+test('moves an uploaded melody into each voice’s own range and says so', async ({ page }) => {
   await page.goto('/');
-  await upload(page, 'high.mid', midiFile([[...note(0, 480, 96), ...note(480, 480, 60)]]));
+  // C7, far above every voice, then C3, below the cup's stand-in, which starts at E3.
+  await upload(page, 'wide.mid', midiFile([[...note(0, 480, 96), ...note(480, 480, 48)]]));
   await pick(page, /My model/);
-  // Model A is not trained yet, so it offers only the curves it would be given.
-  await page.getByRole('button', { name: 'Show what it would hear' }).click();
 
-  await expect(page.getByRole('main').getByRole('status')).toHaveText(
-    '1 note moved by octaves to fit this voice’s range.',
-  );
+  const status = page.getByRole('main').getByRole('status');
+  for (const [voice, moved] of [
+    ['Open', '1 note'],
+    ['Cup mute', '2 notes'],
+    ['Harmon mute', '1 note'],
+  ] as const) {
+    await pick(page, voice);
+    await page.getByRole('button', { name: 'Render' }).click();
+    await expect(status).toContainText(`${moved} moved by octaves to fit this voice’s range.`, {
+      timeout: 60_000,
+    });
+  }
+  // A trained voice's curves are folded away until asked for.
+  await page.getByRole('button', { name: 'What the model hears' }).click();
   await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
   await expectAccessible(page);
+});
+
+test('offers my real recording of a test tune, starting with the melody', async ({ page }) => {
+  await page.goto('/');
+  await pick(page, /Slide showcase/);
+  // Only the test tunes were recorded.
+  await expect(page.getByRole('radio', { name: /Real recording/ })).toHaveCount(0);
+
+  await pick(page, /Low Tide/);
+  await pick(page, /Real recording/);
+  await pick(page, 'Cup mute');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download' }).click();
+  expect((await download).suggestedFilename()).toBe('low-tide-recording-cup.wav');
+  const { rate, samples } = await readWav(await download);
+  // The whole tune, moved so the playing starts with the melody's first note, at once.
+  expect(samples.length / rate).toBeGreaterThan(25);
+  const opening = samples.slice(0, Math.round(0.1 * rate));
+  expect(Math.max(...opening.map(Math.abs))).toBeGreaterThan(0.003);
 });

@@ -16,8 +16,8 @@ One page, styled with Tailwind CSS and built from React Aria Components
 2. **Listen** (right on wide screens, kept in view while the list scrolls): the melody's title and
    provenance, then
    - the **source** switch: sine wave, sampled trombone, professional model, or my model with a
-     voice choice (see [product](../product/overview.md#using-the-app)), each showing whether its
-     sound is ready;
+     voice choice (see [product](../product/overview.md#using-the-app)), and for a test tune my
+     real recording in the voices it was recorded in, each showing whether its sound is ready;
    - a **piano roll** of the melody, slides drawn as slides, lit up to a moving playhead, which
      can be clicked or dragged to seek;
    - one **player** for every source: play and pause (also the space bar), a seek slider, the
@@ -45,6 +45,12 @@ be shared and survives a reload; an uploaded file cannot be, so choosing one dro
 Both use the same MIDI parsing and one-note-at-a-time rules as the model sources
 ([conversion](performance-conversion.md)). Both are rendered offline to 48 kHz as soon as a melody
 is chosen, played from that buffer, and downloaded as WAV.
+
+## Real recordings
+
+A test tune's real recording is fetched from the API only once chosen, decoded in the browser and
+moved so the playing starts with the melody's first note, as the recording has a lead-in. It is
+played as recorded, so its tempo is the player's, not the MIDI file's. It downloads as WAV.
 
 ## Model renders
 

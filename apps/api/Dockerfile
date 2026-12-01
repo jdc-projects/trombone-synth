@@ -28,6 +28,8 @@ COPY --from=build /repo/apps/api/node_modules ./apps/api/node_modules
 COPY --from=build /repo/apps/api/dist ./apps/api/dist
 # The deployed models, as `npm run models` fetched them: the API reads their manifests.
 COPY apps/model/models ./apps/model/models
+# The test tunes' real recordings, which the API serves beside the renders.
+COPY recordings/test ./recordings/test
 USER 1000
 WORKDIR /repo/apps/api
 EXPOSE 3001

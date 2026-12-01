@@ -17,7 +17,7 @@ import {
 import type { Choice } from '../lib/choice';
 import { useNotes } from '../lib/melodies';
 import { describeRoll } from '../lib/roll';
-import { SOURCES, type SourceId } from '../lib/sounds';
+import { inMyVoice, SOURCES, sourcesFor, voicesFor, type SourceId } from '../lib/sounds';
 import { focusRing } from '../lib/styles';
 import { useSources } from '../lib/use-sources';
 import { usePosition, useTransport, useTransportState } from '../lib/use-transport';
@@ -153,6 +153,7 @@ export function Listen({
   about,
   source,
   voice,
+  recorded,
   onSource,
   onVoice,
   transportRef,
@@ -161,12 +162,14 @@ export function Listen({
   about: About | undefined;
   source: SourceId;
   voice: VoiceId;
+  /** The voices the melody was really recorded in: none unless it is a test tune. */
+  recorded: readonly VoiceId[];
   onSource: (source: SourceId) => void;
   onVoice: (voice: VoiceId) => void;
   transportRef?: Ref<HTMLDivElement>;
 }>) {
   const transport = useTransport();
-  const sources = useSources(choice, source, voice);
+  const sources = useSources(choice, source, voice, recorded);
   const { model, render, problem, buffer } = sources;
 
   // The playhead carries on from where it was in whichever sound is chosen.
@@ -185,8 +188,18 @@ export function Listen({
     <Card className="overflow-hidden">
       <div className="flex flex-col gap-4 p-4 sm:p-5">
         <Header title={choice.title} about={about} />
-        <SourcePicker source={source} readiness={sources.readiness} onChange={onSource} />
-        <VoicePicker shown={source === 'mine'} voice={voice} onChange={onVoice} />
+        <SourcePicker
+          source={source}
+          sources={sourcesFor(recorded)}
+          readiness={sources.readiness}
+          onChange={onSource}
+        />
+        <VoicePicker
+          shown={inMyVoice(source)}
+          voice={voice}
+          offered={voicesFor(source, recorded)}
+          onChange={onVoice}
+        />
         <p className="text-sm text-ink-muted">{SOURCES[source].description}</p>
 
         {/* The model's offer or progress covers the roll, growing the box if it needs more room. */}

@@ -31,6 +31,8 @@ describe('images to scan', () => {
     [['packages/contracts/generated/inference-request.schema.json'], ALL],
     [['package-lock.json'], ['apps/api/Dockerfile', 'apps/web/Dockerfile']],
     [['models.lock.json'], ['apps/api/Dockerfile', 'apps/model/Dockerfile']],
+    [['recordings/test/open_low-tide.flac'], ['apps/api/Dockerfile']],
+    [['recordings/open/open_01_long-tones-pp.flac'], []],
     [['scripts/src/tool.ts'], ALL],
     [['scripts/src/release.ts'], ALL],
     [['.dockerignore'], ALL],

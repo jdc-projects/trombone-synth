@@ -25,6 +25,13 @@ export const browserReadiness = (sound: BrowserSound, melodyFailed: boolean): Re
   return sound.isError || melodyFailed ? 'failed' : 'working';
 };
 
+/** The recording's tab: fetched only once chosen. */
+export const recordingReadiness = (sound: BrowserSound, chosen: boolean): Readiness => {
+  if (sound.data) return 'ready';
+  if (sound.isError) return 'failed';
+  return chosen ? 'working' : 'recorded';
+};
+
 const MODEL_READINESS: Record<Exclude<ModelRenderState['stage'], 'idle'>, Readiness> = {
   ready: 'ready',
   untrained: 'untrained',
@@ -75,11 +82,12 @@ export function saveFor(
 export function problemWith(
   melodyFailed: boolean,
   source: SourceId,
-  sounds: Record<BrowserSource, BrowserSound>,
+  sounds: Record<BrowserSource | 'recording', BrowserSound>,
 ): string | undefined {
   if (melodyFailed) return 'Could not read this melody.';
-  const sound = source in sounds ? sounds[source as BrowserSource] : undefined;
+  const sound = source in sounds ? sounds[source as BrowserSource | 'recording'] : undefined;
   if (!sound?.isError) return undefined;
+  if (source === 'recording') return 'Could not load the recording.';
   return sound.error instanceof SoundBankError
     ? 'Could not load the sampled trombone.'
     : 'Could not prepare this sound.';

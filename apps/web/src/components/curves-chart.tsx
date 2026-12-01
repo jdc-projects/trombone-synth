@@ -84,6 +84,9 @@ const TOOLTIP = {
     borderRadius: '0.5rem',
     color: 'var(--ink)',
   },
+  // Items otherwise take Recharts' default series blue, which is too faint on the surface: the
+  // curves are coloured by class, which the tooltip never sees.
+  itemStyle: { color: 'var(--ink)' },
 } as const;
 
 const CHART = { responsive: true, style: { width: '100%', height: 160 } } as const;

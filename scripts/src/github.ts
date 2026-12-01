@@ -24,9 +24,17 @@ export interface GitHub {
   readable(): Promise<boolean>;
 }
 
-export function github(repository: string, token: string, fetcher: typeof fetch = fetch): GitHub {
+/**
+ * Without a token the calls are anonymous, which reads a public repository's releases within
+ * GitHub's lower rate limit for unauthenticated clients.
+ */
+export function github(
+  repository: string,
+  token: string | undefined,
+  fetcher: typeof fetch = fetch,
+): GitHub {
   const headers = {
-    Authorization: `Bearer ${token}`,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     'X-GitHub-Api-Version': '2022-11-28',
   };
 

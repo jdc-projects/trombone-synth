@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util';
 
 import { MODEL_ASSETS, modelsLockSchema } from '@trombone-synth/contracts';
 
-import { loadEnv, required } from './env.ts';
+import { loadEnv } from './env.ts';
 import { github } from './github.ts';
 import { repoRoot, run } from './repo.ts';
 
@@ -46,7 +46,8 @@ if (values.fixture) {
   );
   const releases = github(
     process.env.GITHUB_REPOSITORY ?? 'jdc-projects/trombone-synth',
-    process.env.GITHUB_TOKEN ?? required('RELEASE_GITHUB_TOKEN'),
+    // The repository is public, so a clone with no tokens can fetch the models too.
+    process.env.GITHUB_TOKEN ?? process.env.RELEASE_GITHUB_TOKEN,
   );
   for (const [model, locked] of Object.entries(lock.models)) {
     if (!locked) {

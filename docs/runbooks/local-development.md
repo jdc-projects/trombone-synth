@@ -11,8 +11,12 @@ Docker or Podman with Compose (running).
 nvm install && nvm use
 npm ci
 npm run setup     # git hooks, Python environment, Playwright browser
+npm run models    # the deployed models, from public releases; no token needed
 npm run dev       # or: npm run build && npm start
 ```
+
+Without `npm run models` the app runs but every model voice is unavailable. The models render on
+the local worker, on the CPU; a melody takes a second or two.
 
 Engraving the test-tune parts also needs LilyPond at the version the parts declare
 (`brew install lilypond`); nothing else does.

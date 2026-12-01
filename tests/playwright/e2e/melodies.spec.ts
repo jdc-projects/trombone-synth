@@ -101,6 +101,8 @@ test('moves an uploaded melody into each voice’s own range and says so', async
       timeout: 60_000,
     });
   }
+  // A trained voice's curves are folded away until asked for.
+  await page.getByRole('button', { name: 'What the model hears' }).click();
   await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
   await expectAccessible(page);
 });

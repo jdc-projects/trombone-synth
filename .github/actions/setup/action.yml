@@ -16,6 +16,10 @@ runs:
         path: .turbo
         key: turbo-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
         restore-keys: turbo-${{ runner.os }}-${{ github.job }}-
+    # The runners' Xeon has AVX but not AVX-512, and the MKL in torch's CPU wheel still picks
+    # AVX-512 kernels for some maths (sin), which crash with an illegal instruction.
+    - run: echo MKL_ENABLE_INSTRUCTIONS=AVX >> "$GITHUB_ENV"
+      shell: bash
     - run: npm ci
       shell: bash
     - run: npx turbo run setup:python

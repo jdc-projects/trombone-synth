@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Release } from '../github.ts';
-import { deployable, lock, logCost, logExperiment, type RunRecord } from './records.ts';
+import { deployable, lock, logExperiment, type RunRecord } from './records.ts';
 
 const TAG = 'model-professional-0123456789abcdef';
 const digest = (char: string) => `sha256:${char.repeat(64)}`;
@@ -76,25 +76,5 @@ describe('records', () => {
     expect(logExperiment(log, RUN, 'https://github.com/r', new Date('2026-11-30T12:00:00Z'))).toBe(
       `${log}| 2026-11-30 | [${TAG}](https://github.com/r) | professional | 30000 steps, batch 16, 1 s excerpts, lr 0.001 | NVIDIA GeForce RTX 4090 | 90.0 min | 1.04 | finished; validationLoss 3.210, pitchErrorCentsMedian n/a |\n`,
     );
-  });
-
-  it('appends a cost and restates the total', () => {
-    const log = [
-      '# Cost log',
-      '',
-      '| Date       | Step | Cost (USD) | Balance after |',
-      '| ---------- | ---- | ---------- | ------------- |',
-      '| 2026-11-29 | Scaffolding | 0.00 | not yet checked |',
-      '| 2026-11-30 | Smoke | 0.05 | 199.95 |',
-      '',
-      '**Total spent: $0.05**',
-      '',
-    ].join('\n');
-    const updated = logCost(log, 'Training', 1.04, 198.91, new Date('2026-11-30T12:00:00Z'));
-
-    expect(updated).toContain(
-      '| 2026-11-30 | Smoke | 0.05 | 199.95 |\n| 2026-11-30 | Training | 1.04 | 198.91 |',
-    );
-    expect(updated.trimEnd().endsWith('**Total spent: $1.09**')).toBe(true);
   });
 });

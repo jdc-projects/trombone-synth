@@ -1,7 +1,7 @@
 name: Model release
 
-# Every published model release becomes a pull request recording it: the experiment and cost
-# logs, and for deployable runs started from GitHub Actions, models.lock.json.
+# Every published model release becomes a pull request recording it: the experiment log, and for
+# deployable runs started from GitHub Actions, models.lock.json.
 on:
   release:
     types: [published]
@@ -36,8 +36,6 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           GITHUB_TOKEN: ${{ github.token }}
-          # Only the balance is read; the training key is the one that may.
-          RUNPOD_TRAINING_API_KEY: ${{ secrets.RUNPOD_TRAINING_API_KEY }}
         run: node --conditions=trombone-source scripts/src/model-release.ts
       - name: Raise the pull request
         env:

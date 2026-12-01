@@ -32,7 +32,7 @@ sequenceDiagram
 - The release token and the termination key reach the pod as Runpod secrets, so the pod's
   environment, which anyone who can read pods sees, holds only placeholders.
 - A release-published workflow raises a pull request for every model release. It appends the run
-  to the cost and experiment logs and, for deployable runs started from GitHub Actions, updates the
+  to the experiment log and, for deployable runs started from GitHub Actions, updates the
   lockfile. The pod needs permission to create releases, not to open pull requests.
 - The pod publishes a draft and makes it public only once every asset is attached.
 

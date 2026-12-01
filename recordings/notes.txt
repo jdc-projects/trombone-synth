@@ -1,12 +1,12 @@
 # Recording notes. Fill in as you record; see docs/runbooks/recording.md.
 # The mic, its position and the gain must not change between sessions.
-mic:
-gain:
-harmon_stem:            # in | out
-sessions:               # one date per session, for example 2026-12-06
-open_lowest_clean_note:
-open_highest_clean_note:
-cup_lowest_clean_note:
-cup_highest_clean_note:
-harmon_lowest_clean_note:
-harmon_highest_clean_note:
+mic: MacBook built-in microphones, Audacity 4.0.2, about 1 m from the bell and off its axis
+gain: one macOS input level for every take; recorded in 32-bit float, then -12 dB applied to every file alike (open ff peaked at +6 dBFS before it)
+harmon_stem: in        # all the way in
+sessions: 2026-12-01    # open long tones recorded at 44.1 kHz and resampled to 48 kHz; the rest at 48 kHz
+open_lowest_clean_note: E2
+open_highest_clean_note: F4
+cup_lowest_clean_note: E2
+cup_highest_clean_note: F4
+harmon_lowest_clean_note: E2
+harmon_highest_clean_note: F4

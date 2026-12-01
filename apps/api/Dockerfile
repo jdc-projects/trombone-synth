@@ -16,8 +16,10 @@ RUN npx turbo run build --filter=@trombone-synth/api \
 
 FROM base AS runtime
 ENV NODE_ENV=production
-# The runtime never installs packages, so drop npm and its dependency tree.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# Take Alpine's security fixes before the node image is rebuilt with them. The runtime never
+# installs packages, so drop npm and its dependency tree.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /repo/node_modules ./node_modules
 COPY --from=build /repo/packages ./packages
 COPY --from=build /repo/apps/api/package.json ./apps/api/package.json

@@ -6,7 +6,7 @@ Trombone Synth: MIDI in, trombone audio out. Start with the
 ## Must not break
 
 - **Money:** the Runpod budget is hard. Never set active workers, never leave a pod running, and
-  log the cost of training pods and new billable resources (routine serving needs no log). Rules:
+  keep the balance above its floor. Rules:
   [budget](docs/specs/operations/budget.md).
 - **Data:** never commit Philharmonia samples; never train on `recordings/test/`.
 - **Secrets:** never commit them or paste them into issues or PRs.

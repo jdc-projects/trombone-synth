@@ -8,8 +8,8 @@
 candidate tracked the three glissando takes (`recordings/<voice>/<voice>_08_glissandi.flac`: slow
 and fast slides over five partials, scoops and falls) and synthetic glides of known pitch, at the
 pipeline's 250 frames a second from 16 kHz audio between 50 and 1500 Hz. The neural trackers ran
-on a Runpod RTX A5000 pod. The [script, plots and figures](0019-pitch-tracker/) are kept; the pod's cost is in the
-[cost log](../logs/cost-log.md).
+on a Runpod RTX A5000 pod. The [script, plots and figures](0019-pitch-tracker/) are kept. The pod
+ran for 9.5 minutes, about $0.04.
 
 | Tracker             | Jumps over 100 cents a minute (open, cup, Harmon) | Fast synthetic slides, 95th percentile error | Notes                                                      |
 | ------------------- | ------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------- |

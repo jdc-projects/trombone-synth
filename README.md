@@ -31,7 +31,8 @@ See [local development](docs/runbooks/local-development.md).
 
 ## Cost
 
-Runpod spend so far: **$0.00** of $200 ([cost log](docs/logs/cost-log.md)).
+Runpod spend so far is $200 less the balance that `npm run runpod:balance` reads, about $1.10 on
+2026-12-01. Each training run's cost is in the [experiment log](docs/logs/experiment-log.md).
 
 ## Repository
 

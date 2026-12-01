@@ -19,7 +19,6 @@ Account preparation before any paid work. See [budget](../specs/operations/budge
 
 3. Store them as [GitHub secrets](github-setup.md) and in `.env`, copied from `.env.example`
    (ignored by git); `gh secret set -f .env` uploads the whole file.
-4. If no starting balance is recorded in the [cost log](../logs/cost-log.md), add it.
 
 ## Validation
 

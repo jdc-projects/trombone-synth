@@ -69,23 +69,3 @@ export function logExperiment(log: string, run: RunRecord, url: string, now: Dat
   ];
   return `${log.trimEnd()}\n| ${row.join(' | ')} |\n`;
 }
-
-/** Appends a row to the cost log's table and restates the total from every row. */
-export function logCost(
-  log: string,
-  step: string,
-  usd: number,
-  balance: number,
-  now: Date,
-): string {
-  const lines = log.trimEnd().split('\n');
-  const totalAt = lines.findIndex((line) => line.startsWith('**Total spent'));
-  const table = lines
-    .slice(0, totalAt === -1 ? lines.length : totalAt)
-    .join('\n')
-    .trimEnd();
-  const row = `| ${date(now)} | ${step} | ${usd.toFixed(2)} | ${balance.toFixed(2)} |`;
-  const rows = [...table.split('\n'), row].filter((line) => /^\| \d{4}-/.test(line));
-  const spent = rows.reduce((sum, line) => sum + Number(line.split('|')[3]?.trim() ?? 0), 0);
-  return `${table}\n${row}\n\n**Total spent: $${spent.toFixed(2)}**\n`;
-}

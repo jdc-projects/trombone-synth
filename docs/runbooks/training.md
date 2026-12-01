@@ -16,10 +16,8 @@ rules throughout. How it works: [training](../specs/architecture/training.md).
    `npm run runpod:reap`, which reports overdue pods).
 4. Full run: the same without `--smoke`. Locally the command waits (up to 4 h) and updates
    `models.lock.json`; from the workflow, the lockfile arrives as a pull request.
-5. Merge the pull request that records the release, which brings the cost and experiment logs up
-   to date. A run that fails publishes nothing: the waiting command logs its estimated cost in
-   `docs/logs/cost-log.md` for you to commit; for one started from the workflow, add the row by
-   hand from the balance before and after.
+5. Merge the pull request that records the release in the experiment log. A run that fails
+   publishes nothing; the waiting command prints its estimated cost.
 
 ## Validation
 

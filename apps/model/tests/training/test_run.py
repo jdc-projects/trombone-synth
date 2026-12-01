@@ -88,15 +88,15 @@ def test_builds_the_dataset_when_it_is_missing(
         tiny.dataset(data, name)
 
     monkeypatch.setattr(run.dataset, "build", build)
-    monkeypatch.setitem(run.DATASETS, "tiny", ())
+    monkeypatch.setitem(run.DATASETS, "tiny", lambda: ())
     run.prepared("tiny", tmp_path, lambda _: None)
     run.prepared("tiny", tmp_path, lambda _: None)
     assert built == ["tiny"]
 
 
 def test_refuses_a_dataset_that_cannot_be_built_yet(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="no mine dataset"):
-        run.prepared("mine", tmp_path, lambda _: None)
+    with pytest.raises(ValueError, match="no nobody dataset"):
+        run.prepared("nobody", tmp_path, lambda _: None)
 
 
 def test_refuses_a_config_for_another_model(tmp_path: Path) -> None:

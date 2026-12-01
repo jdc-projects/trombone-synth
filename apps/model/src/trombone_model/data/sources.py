@@ -1,11 +1,15 @@
 """
-Where each dataset's audio comes from and what each file holds. The files are downloaded, never
-committed: Philharmonia's terms forbid passing them on as they are.
+Where each dataset's audio comes from and what each file holds. The external samples are
+downloaded, never committed: Philharmonia's terms forbid passing them on as they are. My own
+recordings are committed under `recordings/`.
 """
 
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
+
+RECORDINGS = Path(__file__).parents[5] / "recordings"
 
 STEPS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
@@ -22,8 +26,9 @@ def midi_note(name: str) -> int:
 
 @dataclass(frozen=True)
 class Take:
-    """One recorded file: the notes it holds in order, and how it is played."""
+    """One recorded file: the voice, the notes it holds in order, and how it is played."""
 
+    voice: str
     notes: tuple[int, ...]
     """Empty for a phrase, whose notes are not named."""
     split: bool
@@ -33,6 +38,8 @@ class Take:
 
 @dataclass(frozen=True)
 class Source:
+    """Files in a downloaded archive."""
+
     name: str
     url: str
     sha256: str
@@ -42,6 +49,17 @@ class Source:
     """What a member holds, from its name."""
 
 
+@dataclass(frozen=True)
+class Folder:
+    """Files committed to the repository, one gain for them all as for an archive."""
+
+    name: str
+    folder: Path
+    members: str
+    """Pattern of the files used, relative to the folder."""
+    describe: Callable[[str], Take]
+
+
 def _iowa(member: str) -> Take:
     # "TenorTrombone.ff. E2B2.aiff" holds E2 to B2 chromatically; "...ff.C5.aiff" holds one note.
     match = re.fullmatch(r"TenorTrombone\.(pp|mf|ff)\. ?([A-G]b?\d)([A-G]b?\d)?\.aiff", member)
@@ -49,7 +67,7 @@ def _iowa(member: str) -> Take:
         raise ValueError(f"Unexpected Iowa file: {member}")
     first = midi_note(match[2])
     last = midi_note(match[3]) if match[3] else first
-    return Take(notes=tuple(range(first, last + 1)), split=True, articulation="normal")
+    return Take("professional", tuple(range(first, last + 1)), split=True, articulation="normal")
 
 
 def _philharmonia(member: str) -> Take:
@@ -61,7 +79,7 @@ def _philharmonia(member: str) -> Take:
         raise ValueError(f"Unexpected Philharmonia file: {member}")
     note, length, _, articulation = match.groups()
     notes = () if length == "phrase" else (midi_note(note),)
-    return Take(notes=notes, split=False, articulation=articulation)
+    return Take("professional", notes, split=False, articulation=articulation)
 
 
 IOWA = Source(
@@ -81,4 +99,47 @@ PHILHARMONIA = Source(
     describe=_philharmonia,
 )
 
-DATASETS = {"professional": (IOWA, PHILHARMONIA)}
+
+def clean_range(notes: str, voice: str) -> tuple[int, int]:
+    """The lowest and highest clean note of a voice, as `recordings/notes.txt` records them."""
+    found = dict(
+        (key.strip(), value.split("#")[0].strip())
+        for key, _, value in (line.partition(":") for line in notes.splitlines())
+        if not key.lstrip().startswith("#") and value
+    )
+    try:
+        bounds = [found[f"{voice}_{end}_clean_note"] for end in ("lowest", "highest")]
+    except KeyError as missing:
+        raise ValueError(f"recordings/notes.txt has no {missing.args[0]}") from None
+    lowest, highest = (midi_note(bound) for bound in bounds)
+    return lowest, highest
+
+
+# Each take of the session (packages/library/scripts/session.ts) by its exercise id.
+_EXERCISE = re.compile(r"(open|cup|harmon)/\1_\d\d_([a-z-]+)\.flac")
+
+
+def _mine(member: str, notes: str) -> Take:
+    # "cup/cup_01_long-tones-pp.flac": every note of the voice's clean range, with rests between.
+    match = _EXERCISE.fullmatch(member)
+    if not match:
+        raise ValueError(f"Unexpected recording: {member}")
+    voice, exercise = match.groups()
+    if exercise.startswith("long-tones-"):
+        lowest, highest = clean_range(notes, voice)
+        return Take(voice, tuple(range(lowest, highest + 1)), split=True, articulation="normal")
+    # A glissando slides between notes rather than changing note.
+    articulation = "glissando" if exercise == "glissandi" else "normal"
+    return Take(voice, (), split=False, articulation=articulation)
+
+
+def recordings(folder: Path = RECORDINGS) -> Folder:
+    """My open, cup and Harmon takes. The build leaves out `test/`, kept for listening."""
+    notes = (folder / "notes.txt").read_text()
+    return Folder("recordings", folder, "*/*.flac", lambda member: _mine(member, notes))
+
+
+DATASETS: dict[str, Callable[[], tuple[Source | Folder, ...]]] = {
+    "professional": lambda: (IOWA, PHILHARMONIA),
+    "mine": lambda: (recordings(),),
+}

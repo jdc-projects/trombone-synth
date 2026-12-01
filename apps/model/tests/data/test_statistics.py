@@ -130,6 +130,13 @@ def test_leaves_out_notes_whose_pitch_disagrees_with_their_name(label: int) -> N
     assert statistics["examples"]["offTheirName"] == 3
 
 
+def test_counts_a_note_played_out_of_tune_on_its_name() -> None:
+    # A soft, muted low note can sit a semitone or more flat.
+    statistics = measured(*[note(57, -30, label=58)] * 3)
+    assert statistics["highestNote"] == 58
+    assert statistics["examples"]["offTheirName"] == 0
+
+
 def test_takes_the_octave_from_the_audio_when_the_name_is_an_octave_above() -> None:
     statistics = measured(*[note(58, -35, label=70)] * 3)
     assert statistics["highestNote"] == 58

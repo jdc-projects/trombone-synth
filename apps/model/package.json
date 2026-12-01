@@ -9,6 +9,7 @@
     "typecheck": "uv run --locked pyright",
     "test:python": "uv run --locked pytest",
     "data:professional": "uv run --locked python -m trombone_model.data professional",
+    "data:mine": "uv run --locked python -m trombone_model.data mine",
     "fit": "uv run --locked python -m trombone_model.training",
     "dev": "uv run --locked python -m trombone_model.serving.local",
     "start": "uv run --locked python -m trombone_model.serving.local"

@@ -53,7 +53,7 @@ def prepared(name: str, data: Path, log: Callable[[str], None]) -> dict[str, Any
         if name not in DATASETS:
             raise ValueError(f"There is no {name} dataset to build yet")
         log(f"Building the {name} dataset")
-        dataset.build(name, DATASETS[name], data)
+        dataset.build(name, DATASETS[name](), data)
     return json.loads(summary.read_text())
 
 

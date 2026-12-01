@@ -27,6 +27,7 @@
     "format:check": "prettier --check .",
     "data": "run-s data:*",
     "data:professional": "npm run data:professional -w @trombone-synth/model",
+    "data:mine": "npm run data:mine -w @trombone-synth/model",
     "models": "node --conditions=trombone-source scripts/src/models.ts",
     "train": "node --conditions=trombone-source scripts/src/train.ts all",
     "train:professional": "node --conditions=trombone-source scripts/src/train.ts professional",

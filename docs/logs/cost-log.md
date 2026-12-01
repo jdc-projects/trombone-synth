@@ -1,6 +1,8 @@
 # Cost log
 
-Runpod spend, newest last. Limits: [budget](../specs/operations/budget.md).
+Runpod spend on training and on new billable resources, newest last. Routine serving (deploy smoke
+renders, demo use) is not logged step by step; the total spent is the starting balance less the
+current one. Rules: [budget](../specs/operations/budget.md).
 
 | Date       | Step                                                                                                | Cost (USD) | Balance after   |
 | ---------- | --------------------------------------------------------------------------------------------------- | ---------- | --------------- |

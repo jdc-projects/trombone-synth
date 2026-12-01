@@ -18,6 +18,9 @@ rules throughout. How it works: [training](../specs/architecture/training.md).
    `models.lock.json`; from the workflow, the lockfile arrives as a pull request.
 5. Merge the pull request that records the release in the experiment log. A run that fails
    publishes nothing; the waiting command prints its estimated cost.
+6. Once the new `models.lock.json` is on trunk, `npm run evaluate` refreshes the README's results
+   (no Runpod spend: it renders on this machine). Reread the commentary beside the tables and
+   commit both.
 
 ## Validation
 

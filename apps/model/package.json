@@ -12,7 +12,8 @@
     "data:mine": "uv run --locked python -m trombone_model.data mine",
     "fit": "uv run --locked python -m trombone_model.training",
     "dev": "uv run --locked python -m trombone_model.serving.local",
-    "start": "uv run --locked python -m trombone_model.serving.local"
+    "start": "uv run --locked python -m trombone_model.serving.local",
+    "evaluate": "uv run --locked python -m trombone_model.evaluation"
   },
   "dependencies": {
     "@trombone-synth/contracts": "*"

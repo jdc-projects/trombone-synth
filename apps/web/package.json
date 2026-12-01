@@ -33,6 +33,7 @@
     "@tailwindcss/postcss": "^4",
     "@testing-library/react": "^16",
     "@trombone-synth/eslint-config": "*",
+    "@trombone-synth/library": "*",
     "@trombone-synth/tsconfig": "*",
     "@types/node": "^26",
     "@types/react": "^19",

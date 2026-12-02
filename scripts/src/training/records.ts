@@ -23,7 +23,11 @@ export interface RunRecord {
   steps: number;
   result: string;
   metrics: Record<string, number | null>;
-  settings: { training: { batch: number; excerpt_seconds: number; learning_rate: number } };
+  settings: {
+    seed: number;
+    network: { layers: number; hidden: number };
+    training: { batch: number; excerpt_seconds: number; learning_rate: number };
+  };
 }
 
 /** Whether a release may be deployed: complete, full and not a `--dev` snapshot. */
@@ -67,7 +71,16 @@ export function logExperiment(log: string, run: RunRecord, url: string, now: Dat
   const metrics = Object.entries(run.metrics)
     .map(([name, value]) => `${name} ${value === null ? 'n/a' : value.toPrecision(4)}`)
     .join(', ');
-  const settings = `${run.steps.toString()} steps, batch ${batch.toString()}, ${excerpt.toString()} s excerpts, lr ${rate.toString()}`;
+  const { layers, hidden } = run.settings.network;
+  // The network and seed tell a run's variant apart from its default.
+  const settings = [
+    `${run.steps.toString()} steps`,
+    `batch ${batch.toString()}`,
+    `${excerpt.toString()} s excerpts`,
+    `lr ${rate.toString()}`,
+    `${layers.toString()} layers of ${hidden.toString()}`,
+    `seed ${run.settings.seed.toString()}`,
+  ].join(', ');
   const row = [
     date(now),
     `[${run.releaseTag}](${url})`,

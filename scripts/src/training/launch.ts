@@ -300,6 +300,9 @@ function find(releases: Release[], tag: string, launchedAt: number): Release | u
 const POLL_MS = 30_000;
 // Past the deadline, the pod has had time to terminate itself and the reaper to run.
 const GRACE_MS = 5 * MINUTE;
+// GitHub's release list can lag a release just published, as it did during an incident: a run
+// whose pod has gone is failed only once its release has stayed missing this long.
+const LISTING_LAG_MS = 3 * MINUTE;
 
 async function wait(
   launcher: Launcher,
@@ -308,32 +311,18 @@ async function wait(
   launchedAt: number,
   deadline: number,
 ): Promise<Outcome> {
-  const failed = (reason: string): Outcome => ({
+  const failed = (reason: string, end = launcher.now()): Outcome => ({
     kind: 'failed',
     tag,
     reason,
-    costUsd: (pod.cost * (launcher.now() - launchedAt)) / 3_600_000,
+    costUsd: (pod.cost * (end - launchedAt)) / 3_600_000,
   });
   for (;;) {
     await launcher.sleep(POLL_MS);
     try {
       const current = await launcher.runpod.pod(pod.id);
-      if (!current || current.status === 'TERMINATED') {
-        // The pod is gone, so nothing more can bill: an unreadable release list ends the wait.
-        const releases = await launcher.github.releases().catch((error: unknown) => {
-          throw new Refusal(
-            `pod ${pod.id} ended; its release cannot be read: ${(error as Error).message}`,
-          );
-        });
-        const release = find(releases, tag, launchedAt);
-        if (release) {
-          launcher.log(`Published ${release.html_url}`);
-          return { kind: 'published', tag: release.tag_name, release };
-        }
-        return failed(`pod ${pod.id} ended without publishing`);
-      }
+      if (!current || current.status === 'TERMINATED') break;
     } catch (error) {
-      if (error instanceof Refusal) return failed(error.message);
       // A passing API failure must not end the watch, which is what terminates an overrun.
       launcher.log(`Still waiting: ${(error as Error).message}`);
     }
@@ -341,5 +330,35 @@ async function wait(
       await launcher.runpod.terminate(pod.id);
       return failed(`pod ${pod.id} overran its deadline; terminated`);
     }
+  }
+  // The pod is gone, so nothing more can bill, and the cost ends here.
+  const goneAt = launcher.now();
+  try {
+    const release = await releaseOf(launcher, tag, launchedAt);
+    if (!release) return failed(`pod ${pod.id} ended without publishing`, goneAt);
+    launcher.log(`Published ${release.html_url}`);
+    return { kind: 'published', tag: release.tag_name, release };
+  } catch (error) {
+    return failed(
+      `pod ${pod.id} ended; its release cannot be read: ${(error as Error).message}`,
+      goneAt,
+    );
+  }
+}
+
+/**
+ * The run's release, read until it has stayed missing for `LISTING_LAG_MS`, since GitHub's list
+ * can lag a release just published. An unreadable list ends the search at once.
+ */
+async function releaseOf(
+  launcher: Launcher,
+  tag: string,
+  launchedAt: number,
+): Promise<Release | undefined> {
+  const since = launcher.now();
+  for (;;) {
+    const release = find(await launcher.github.releases(), tag, launchedAt);
+    if (release || launcher.now() - since >= LISTING_LAG_MS) return release;
+    await launcher.sleep(POLL_MS);
   }
 }

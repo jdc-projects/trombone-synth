@@ -66,6 +66,8 @@ function fake(
     /** What the pod looks like on each poll; undefined once it has gone. */
     polls?: (Pod | undefined)[];
     published?: Release[];
+    /** What successive reads of the release list answer, before `published` takes over. */
+    listings?: Release[][];
     releaseReadable?: boolean;
   } = {},
 ): Fake {
@@ -77,6 +79,7 @@ function fake(
   const polls = [...(options.polls ?? [undefined])];
   const createErrors = [...(options.createErrors ?? [])];
   const pollErrors = [...(options.pollErrors ?? [])];
+  const listings = [...(options.listings ?? [])];
   let createFailed = false;
   let now = NOW;
   const runpod: Runpod = {
@@ -114,7 +117,7 @@ function fake(
   const github: GitHub = {
     release: (tag) =>
       Promise.resolve(options.existing?.tag_name === tag ? options.existing : undefined),
-    releases: () => Promise.resolve(options.published ?? []),
+    releases: () => Promise.resolve(listings.shift() ?? options.published ?? []),
     asset: () => Promise.resolve(Buffer.from('')),
     readable: () => Promise.resolve(options.releaseReadable ?? true),
   };
@@ -315,6 +318,13 @@ describe('launch', () => {
     const outcome = await launch(run.launcher, { ...FULL, wait: true });
 
     expect(outcome).toMatchObject({ kind: 'failed', reason: 'pod pod1 ended without publishing' });
+  });
+
+  it('finds a release the list shows only a while after the pod has gone', async () => {
+    const run = fake({ polls: [undefined], listings: [[], [], []], published: [release()] });
+    const outcome = await launch(run.launcher, { ...FULL, wait: true });
+
+    expect(outcome).toMatchObject({ kind: 'published', tag: TAG });
   });
 
   it('terminates a pod that overruns its deadline', async () => {

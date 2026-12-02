@@ -90,7 +90,10 @@ def run(options: Options, log: Callable[[str], None] = print) -> Path:
     validation_takes = excerpts.load(folder, "validation", config.voices)
     work = options.out / tag
     voice, progress = loop.train(
-        config, train_takes, validation_takes, work / "checkpoint.pt", options.stop_at, log, on
+        config,
+        loop.Takes(train_takes, validation_takes),
+        work / "checkpoint.pt",
+        loop.Runtime(options.stop_at, log, on),
     )
     # The latest of each loss: the final validation has no training loss beside it.
     metrics: dict[str, Any] = {

@@ -10,14 +10,14 @@ import numpy as np
 from jsonschema import Draft202012Validator
 
 from trombone_model.data import features
-from trombone_model.data.dataset import REPOSITORY
+from trombone_model.data.statistics import SEMITONES_PER_OCTAVE
+from trombone_model.paths import CONTRACTS, MODEL, REPOSITORY
 from trombone_model.synth import weights
 from trombone_model.synth.config import Config
 from trombone_model.synth.network import Voice
 from trombone_model.training.excerpts import Take
 
-MODEL = REPOSITORY / "apps/model"
-MANIFEST_SCHEMA = REPOSITORY / "packages/contracts/generated/manifest.schema.json"
+MANIFEST_SCHEMA = CONTRACTS / "manifest.schema.json"
 
 
 def code_hash(root: Path = MODEL) -> str:
@@ -40,14 +40,19 @@ def release_tag(model: str, code: str, config: str, data: str) -> str:
 
 
 def commit() -> str:
+    # A fixed command, with git from PATH on the pod and on a developer's machine alike.
     return subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=REPOSITORY, check=True, capture_output=True, text=True
+        ["git", "rev-parse", "HEAD"],  # noqa: S607
+        cwd=REPOSITORY,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout.strip()
 
 
 def _refinements(voice: dict[str, Any]) -> str | None:
     """The contract's rules that JSON Schema cannot carry (`voiceManifestSchema` refinements)."""
-    if voice["highestNote"] - voice["lowestNote"] < 12:
+    if voice["highestNote"] - voice["lowestNote"] < SEMITONES_PER_OCTAVE:
         return "the range must span at least an octave"
     loudness = voice["loudnessDb"]
     if not voice["silenceDb"] < loudness["min"] < loudness["max"]:

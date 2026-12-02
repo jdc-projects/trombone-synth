@@ -69,89 +69,127 @@ def validate(
     return total / max(1, sum(len(batch.voice) for batch in batches))
 
 
-def train(
-    config: Config,
-    train_takes: list[Take],
-    validation_takes: list[Take],
-    checkpoint: Path,
-    stop_at: float = float("inf"),
-    log: Callable[[str], None] = print,
-    on: torch.device | None = None,
-) -> tuple[Voice, Progress]:
+@dataclass(frozen=True)
+class Takes:
+    """What a model learns from, and what it is checked against."""
+
+    train: list[Take]
+    validation: list[Take]
+
+
+@dataclass(frozen=True)
+class Runtime:
     """
-    Trains for `config.training.steps`, continuing from `checkpoint` if it exists, and stops early
-    at the wall-clock time `stop_at` so there is time left to publish what was learned.
+    How a run is carried out rather than what it learns: when to stop early so there is time left
+    to publish, where progress is reported, and on which device.
     """
-    settings = config.training
-    device = on or choose_device()
-    torch.manual_seed(config.seed)
-    voice = Voice(config).to(device)
-    loss = spectral_loss(config.loss).to(device)
-    optimiser = torch.optim.Adam(voice.parameters(), lr=settings.learning_rate)
-    decay = (settings.final_learning_rate / settings.learning_rate) ** (1 / max(1, settings.steps))
-    schedule = torch.optim.lr_scheduler.ExponentialLR(optimiser, decay)
-    generator = np.random.default_rng(config.seed)
-    progress = Progress()
-    if checkpoint.exists():
-        saved: dict[str, Any] = torch.load(checkpoint, map_location=device, weights_only=True)
-        if saved["config"] != config.to_dict():
+
+    stop_at: float = float("inf")
+    log: Callable[[str], None] = print
+    device: torch.device | None = None
+
+
+class _Session:
+    """One model's training state, which a checkpoint saves and restores exactly."""
+
+    def __init__(self, config: Config, device: torch.device) -> None:
+        settings = config.training
+        self.config = config
+        self.device = device
+        torch.manual_seed(config.seed)
+        self.voice = Voice(config).to(device)
+        self.loss = spectral_loss(config.loss).to(device)
+        self.optimiser = torch.optim.Adam(self.voice.parameters(), lr=settings.learning_rate)
+        decay = (settings.final_learning_rate / settings.learning_rate) ** (
+            1 / max(1, settings.steps)
+        )
+        self.schedule = torch.optim.lr_scheduler.ExponentialLR(self.optimiser, decay)
+        self.generator = np.random.default_rng(config.seed)
+        self.progress = Progress()
+        self.started = time.monotonic()
+
+    def resume(self, checkpoint: Path) -> None:
+        saved: dict[str, Any] = torch.load(checkpoint, map_location=self.device, weights_only=True)
+        if saved["config"] != self.config.to_dict():
             raise ValueError(f"{checkpoint} was made with other settings; delete it to start again")
-        voice.load_state_dict(saved["voice"])
-        optimiser.load_state_dict(saved["optimiser"])
-        schedule.load_state_dict(saved["schedule"])
-        generator.bit_generator.state = saved["generator"]
+        self.voice.load_state_dict(saved["voice"])
+        self.optimiser.load_state_dict(saved["optimiser"])
+        self.schedule.load_state_dict(saved["schedule"])
+        self.generator.bit_generator.state = saved["generator"]
         torch.set_rng_state(saved["torch"].cpu())
         if "cuda" in saved:  # pragma: no cover - tests run without a GPU
             torch.cuda.set_rng_state_all([state.cpu() for state in saved["cuda"]])
-        progress = Progress(**saved["progress"])
-        log(f"Resumed at step {progress.step}")
+        self.progress = Progress(**saved["progress"])
+        self.started = time.monotonic() - self.progress.seconds
 
-    count = excerpts.frames(settings.excerpt_seconds)
-    validation = excerpts.tile(validation_takes, count, settings.batch)
-    started = time.monotonic() - progress.seconds
-
-    def save() -> None:
-        progress.seconds = time.monotonic() - started
+    def save(self, checkpoint: Path) -> None:
+        self.progress.seconds = time.monotonic() - self.started
         state: dict[str, Any] = {
-            "config": config.to_dict(),
-            "voice": voice.state_dict(),
-            "optimiser": optimiser.state_dict(),
-            "schedule": schedule.state_dict(),
-            "generator": generator.bit_generator.state,
+            "config": self.config.to_dict(),
+            "voice": self.voice.state_dict(),
+            "optimiser": self.optimiser.state_dict(),
+            "schedule": self.schedule.state_dict(),
+            "generator": self.generator.bit_generator.state,
             "torch": torch.get_rng_state(),
-            "progress": asdict(progress),
+            "progress": asdict(self.progress),
         }
-        if device.type == "cuda":  # pragma: no cover - tests run without a GPU
+        if self.device.type == "cuda":  # pragma: no cover - tests run without a GPU
             state["cuda"] = torch.cuda.get_rng_state_all()
         checkpoint.parent.mkdir(parents=True, exist_ok=True)
         torch.save(state, checkpoint.with_suffix(".tmp"))
         checkpoint.with_suffix(".tmp").replace(checkpoint)
 
-    voice.train()
-    while progress.step < settings.steps:
-        if time.time() >= stop_at:
-            progress.stopped = f"deadline after {progress.step} of {settings.steps} steps"
-            log(f"Stopping at the deadline, step {progress.step}")
-            break
-        batch = excerpts.sample(train_takes, count, settings.batch, generator).to(device)
-        value = _loss(voice, loss, batch)
-        optimiser.zero_grad(set_to_none=True)
+    def step(self, batch: Batch) -> float:
+        """One optimiser step on a batch; its training loss."""
+        value = _loss(self.voice, self.loss, batch.to(self.device))
+        self.optimiser.zero_grad(set_to_none=True)
         value.backward()  # pyright: ignore[reportUnknownMemberType]
-        nn.utils.clip_grad_norm_(voice.parameters(), settings.gradient_clip)
-        optimiser.step()
-        schedule.step()
-        progress.step += 1
-        record: dict[str, float] = {"step": progress.step, "trainLoss": value.item()}
+        nn.utils.clip_grad_norm_(self.voice.parameters(), self.config.training.gradient_clip)
+        self.optimiser.step()
+        self.schedule.step()
+        self.progress.step += 1
+        return value.item()
+
+    def validate(self, batches: list[Batch]) -> float:
+        return validate(self.voice, self.loss, batches, self.device)
+
+
+def train(
+    config: Config, takes: Takes, checkpoint: Path, runtime: Runtime | None = None
+) -> tuple[Voice, Progress]:
+    """
+    Trains for `config.training.steps`, continuing from `checkpoint` if it exists, and stops early
+    at the wall-clock time `runtime.stop_at` so there is time left to publish what was learned.
+    """
+    runtime = runtime or Runtime()
+    settings = config.training
+    session = _Session(config, runtime.device or choose_device())
+    progress = session.progress
+    if checkpoint.exists():
+        session.resume(checkpoint)
+        progress = session.progress
+        runtime.log(f"Resumed at step {progress.step}")
+
+    count = excerpts.frames(settings.excerpt_seconds)
+    validation = excerpts.tile(takes.validation, count, settings.batch)
+    session.voice.train()
+    while progress.step < settings.steps:
+        if time.time() >= runtime.stop_at:
+            progress.stopped = f"deadline after {progress.step} of {settings.steps} steps"
+            runtime.log(f"Stopping at the deadline, step {progress.step}")
+            break
+        batch = excerpts.sample(takes.train, count, settings.batch, session.generator)
+        record: dict[str, float] = {"step": progress.step + 1, "trainLoss": session.step(batch)}
         if progress.step % settings.validate_every == 0 or progress.step == settings.steps:
-            record["validationLoss"] = validate(voice, loss, validation, device)
+            record["validationLoss"] = session.validate(validation)
         if progress.step % settings.log_every == 0 or "validationLoss" in record:
             progress.history.append(record)
-            log(" ".join(f"{key} {value:.4g}" for key, value in record.items()))
+            runtime.log(" ".join(f"{key} {value:.4g}" for key, value in record.items()))
         if progress.step % settings.checkpoint_every == 0:
-            save()
+            session.save(checkpoint)
     if not progress.history or "validationLoss" not in progress.history[-1]:
         progress.history.append(
-            {"step": progress.step, "validationLoss": validate(voice, loss, validation, device)}
+            {"step": progress.step, "validationLoss": session.validate(validation)}
         )
-    save()
-    return voice.cpu().eval(), progress
+    session.save(checkpoint)
+    return session.voice.cpu().eval(), progress

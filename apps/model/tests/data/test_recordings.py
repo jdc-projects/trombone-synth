@@ -4,7 +4,9 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-RECORDINGS = Path(__file__).parents[4] / "recordings"
+from trombone_model.paths import REPOSITORY
+
+RECORDINGS = REPOSITORY / "recordings"
 FILES = sorted(RECORDINGS.glob("*/*.flac"))
 
 # Near full scale, a recording has probably clipped on the way in.

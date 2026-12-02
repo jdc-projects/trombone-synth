@@ -6,6 +6,7 @@ import shutil
 import urllib.parse
 import zipfile
 from collections.abc import Callable
+from http import HTTPStatus
 from pathlib import Path
 from typing import BinaryIO
 
@@ -34,7 +35,7 @@ def https_get(url: str, file: BinaryIO, transport: httpx.BaseTransport | None = 
         httpx.Client(transport=transport, headers=headers, timeout=60) as client,
         client.stream("GET", url) as response,
     ):
-        if response.status_code != 200:
+        if response.status_code != HTTPStatus.OK:
             raise DownloadError(f"{url} answered {response.status_code}")
         for chunk in response.iter_bytes(CHUNK):
             file.write(chunk)

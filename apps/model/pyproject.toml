@@ -17,10 +17,13 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+  "deptry>=0.25,<0.26",
+  "mutmut>=3.9,<4",
   "pyright>=1,<2",
   "pytest>=9,<10",
   "pytest-cov>=7,<8",
   "ruff>=0.17,<0.18",
+  "vulture>=2.16,<3",
 ]
 # PyTorch's CPU build for development and CI; the training pod swaps in the CUDA build.
 cpu = ["torch>=2,<3"]
@@ -58,11 +61,17 @@ omit = ["*/__main__.py"]
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "PT", "RUF"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "PT", "RUF", "C90", "PLR", "S", "PERF", "N"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest checks with `assert`, and a test states the exact values it expects.
+"tests/**" = ["S101", "PLR2004"]
+# vulture's whitelist format names things without using them.
+"vulture_allowlist.py" = ["B018", "F821"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
-include = ["src", "tests"]
+include = ["src", "tests", "scripts"]
 venvPath = "."
 venv = ".venv"
 # The Runpod SDK and jsonschema ship incomplete type information.
@@ -71,5 +80,26 @@ reportUnknownMemberType = false
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+testpaths = ["tests"]
+markers = ["real_tracker: build with the real pitch tracker, not the quick stand-in"]
 filterwarnings = ["error"]
 addopts = "--cov=trombone_model --cov-report=term-missing --cov-fail-under=90"
+
+[tool.deptry]
+# PyTorch is a runtime dependency, declared in the `cpu` and `cuda` groups so each environment
+# gets the right build; deptry counts every group as development-only.
+per_rule_ignores = { DEP004 = ["torch"] }
+
+[tool.mutmut]
+# The pure logic whose mistakes would produce wrong numbers quietly: the evaluation's metrics, the
+# features every model learns from, and how takes are split and built into datasets. Not the
+# training loop or the networks, whose mutants mostly time out.
+source_paths = ["src"]
+only_mutate = [
+  "src/trombone_model/evaluation/metrics.py",
+  "src/trombone_model/data/features.py",
+  "src/trombone_model/data/splits.py",
+  "src/trombone_model/data/dataset.py",
+]
+pytest_add_cli_args = ["--no-cov", "-p", "no:cacheprovider"]
+pytest_add_cli_args_test_selection = ["tests/data", "tests/evaluation"]

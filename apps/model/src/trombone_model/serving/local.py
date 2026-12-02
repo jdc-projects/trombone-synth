@@ -10,9 +10,10 @@ from pathlib import Path
 
 import runpod
 
+from trombone_model.paths import MODEL
 from trombone_model.serving.handler import load_models, make_handler
 
-MODELS = Path(os.environ.get("TROMBONE_MODELS", Path(__file__).parents[3] / "models"))
+MODELS = Path(os.environ.get("TROMBONE_MODELS", MODEL / "models"))
 PORT = os.environ.get("WORKER_PORT", "3002")
 
 if __name__ == "__main__":  # pragma: no cover - starts a server
@@ -20,5 +21,5 @@ if __name__ == "__main__":  # pragma: no cover - starts a server
     if not models:
         print(f"No models in {MODELS}: run `npm run models`, or with --fixture", file=sys.stderr)
     handler = make_handler(models)
-    sys.argv = [sys.argv[0], "--rp_serve_api", "--rp_api_host", "0.0.0.0", "--rp_api_port", PORT]
+    sys.argv = [sys.argv[0], "--rp_serve_api", "--rp_api_host", "127.0.0.1", "--rp_api_port", PORT]
     runpod.serverless.start({"handler": handler})

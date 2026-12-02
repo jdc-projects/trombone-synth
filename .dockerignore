@@ -6,6 +6,7 @@
 **/coverage
 **/reports
 **/.stryker-tmp
+**/mutants
 .git
 .cache
 .generated

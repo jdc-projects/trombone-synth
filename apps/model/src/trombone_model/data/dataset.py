@@ -13,11 +13,11 @@ from jsonschema import Draft202012Validator
 from trombone_model.data import audio, download, features, splits, statistics
 from trombone_model.data.features import SAMPLE_RATE, Audio
 from trombone_model.data.sources import Folder, Source
+from trombone_model.paths import CONTRACTS, REPOSITORY
 
-REPOSITORY = Path(__file__).parents[5]
 # Ignored by git and Docker, so the samples are never committed or baked into an image.
 DATA = REPOSITORY / "data"
-VOICE_SCHEMA = REPOSITORY / "packages/contracts/generated/voice-manifest.schema.json"
+VOICE_SCHEMA = CONTRACTS / "voice-manifest.schema.json"
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,8 @@ class _Prepared:
 
 
 def _slug(text: str) -> str:
-    return "".join(char if char.isalnum() or char in ".-" else "-" for char in text)
+    kept = ".-"  # pragma: no mutate - letters are kept anyway, so adding any changes nothing
+    return "".join(char if char.isalnum() or char in kept else "-" for char in text)
 
 
 def _prepare(source: Source | Folder, raw: Path, members: list[str]) -> list[_Prepared]:
@@ -50,7 +51,8 @@ def _prepare(source: Source | Folder, raw: Path, members: list[str]) -> list[_Pr
             spans = audio.find_notes(recorded, len(take.notes))
             pieces = [
                 (f"{stem}-{note}", recorded[a:b], note)
-                for (a, b), note in zip(spans, take.notes, strict=True)
+                # find_notes finds exactly as many notes as it is asked for.
+                for (a, b), note in zip(spans, take.notes, strict=True)  # pragma: no mutate
             ]
         else:
             pieces = [(stem, audio.trim(recorded), take.notes[0] if take.notes else None)]
@@ -72,7 +74,11 @@ def _prepare(source: Source | Folder, raw: Path, members: list[str]) -> list[_Pr
     if len(set(ids)) < len(ids):
         raise ValueError(f"Two files of {source.name} would be stored under the same name")
     levelled = audio.normalise([item.audio for item in found])
-    return [replace(item, audio=piece) for item, piece in zip(found, levelled, strict=True)]
+    return [
+        replace(item, audio=piece)
+        # normalise returns one piece for each it is given.
+        for item, piece in zip(found, levelled, strict=True)  # pragma: no mutate
+    ]
 
 
 def _checked(voice: str, measured: dict[str, Any]) -> dict[str, Any]:
@@ -100,13 +106,18 @@ def _members(source: Source | Folder, data: Path) -> tuple[Path, list[str], dict
     if isinstance(source, Folder):
         raw = source.folder
         found = sorted(path.relative_to(raw).as_posix() for path in raw.glob(source.members))
-        inside = raw.resolve().is_relative_to(REPOSITORY.resolve())
-        where = raw.resolve().relative_to(REPOSITORY.resolve()).as_posix() if inside else str(raw)
-        return raw, found, {"folder": where}
+        return raw, found, {"folder": shown(raw)}
     archive = download.fetch(source, data / "downloads")
     raw = data / "raw" / source.name
     found = download.extract(source, archive, raw)
     return raw, found, {"url": source.url, "sha256": source.sha256}
+
+
+def shown(folder: Path) -> str:
+    """A folder as a summary records it: from the repository's root when it is inside it."""
+    if folder.resolve().is_relative_to(REPOSITORY.resolve()):
+        return folder.resolve().relative_to(REPOSITORY.resolve()).as_posix()
+    return str(folder)
 
 
 def build(name: str, sources: tuple[Source | Folder, ...], data: Path = DATA) -> dict[str, Any]:

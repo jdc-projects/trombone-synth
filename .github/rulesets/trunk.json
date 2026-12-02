@@ -29,7 +29,8 @@
           { "context": "Format, build, lint, typecheck", "integration_id": 15368 },
           { "context": "Unit, integration, contract, mutation", "integration_id": 15368 },
           { "context": "Web, end-to-end, load", "integration_id": 15368 },
-          { "context": "Security scans", "integration_id": 15368 }
+          { "context": "Security scans", "integration_id": 15368 },
+          { "context": "Python mutation", "integration_id": 15368 }
         ]
       }
     }

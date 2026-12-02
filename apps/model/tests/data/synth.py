@@ -1,9 +1,18 @@
 """Tiny synthetic audio and curves for the data tests."""
 
+import librosa
 import numpy as np
 import numpy.typing as npt
 
-from trombone_model.data.features import FEATURES, SAMPLE_RATE, Audio
+from trombone_model.data.features import (
+    FEATURES,
+    HOP,
+    SAMPLE_RATE,
+    Audio,
+    Curve,
+    Mask,
+    loudness_db,
+)
 
 
 def tone(hz: float, seconds: float, amplitude: float = 0.5, ramp: float = 0.02) -> Audio:
@@ -64,3 +73,34 @@ def table(f0: list[float], loudness: list[float], voiced: list[bool]) -> npt.NDA
 
 def hz[T: (float, Audio)](note: T) -> T:
     return 440 * 2 ** ((note - 69) / 12)
+
+
+QUICK_WINDOW = 8192
+
+
+def quick_pitch(audio: Audio) -> tuple[Curve, Mask]:
+    """
+    A stand-in for the pitch tracker, many times quicker, for tests about what is done with the
+    curves rather than how they are found: the strongest spectral peak of each frame, which on
+    these tones is the fundamental, where the frame's loudness is within 40 dB of the loudest.
+    """
+    spectrum: npt.NDArray[np.float64] = np.abs(
+        librosa.stft(audio, n_fft=QUICK_WINDOW, hop_length=HOP, center=True)
+    )
+    peak = spectrum.argmax(axis=0)
+    inner = np.clip(peak, 1, spectrum.shape[0] - 2)
+    columns = np.arange(int(spectrum.shape[1]))
+    below, at, above = (spectrum[inner + step, columns] for step in (-1, 0, 1))
+    # The top of a parabola through the peak and its neighbours, between bins.
+    curvature = np.minimum(below - 2 * at + above, -1e-12)
+    offset = np.clip(0.5 * (below - above) / curvature, -0.5, 0.5)
+    f0: Curve = (inner + offset) * SAMPLE_RATE / QUICK_WINDOW
+    # Voicing from the short window the loudness uses, so a rest between notes is heard.
+    loudness = loudness_db(audio)
+    voiced: Mask = loudness > loudness.max() - 40
+    if not voiced.any():
+        return np.full(len(f0), 50.0), voiced
+    last = np.maximum.accumulate(np.where(voiced, np.arange(len(f0)), 0))
+    held = f0[last]
+    held[: np.argmax(voiced)] = f0[np.argmax(voiced)]
+    return held, voiced

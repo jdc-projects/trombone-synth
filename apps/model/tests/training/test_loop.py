@@ -24,10 +24,13 @@ def quiet(_: str) -> None:
     pass
 
 
+QUIET = loop.Runtime(log=quiet)
+
+
 def test_overfits_a_single_short_note(tmp_path: Path, takes: tuple[list[Take], list[Take]]) -> None:
     note = takes[0][:1]
     config = tiny.config(steps=150, validate_every=150, log_every=1, checkpoint_every=1000)
-    _, progress = loop.train(config, note, note, tmp_path / "checkpoint.pt", log=quiet)
+    _, progress = loop.train(config, loop.Takes(note, note), tmp_path / "checkpoint.pt", QUIET)
     losses = [record["trainLoss"] for record in progress.history if "trainLoss" in record]
     assert np.mean(losses[-3:]) < 0.5 * losses[0]
     assert progress.history[-1]["validationLoss"] < 0.5 * losses[0]
@@ -38,20 +41,21 @@ def test_resuming_continues_exactly_where_it_stopped(
 ) -> None:
     train, validation = takes
     config = tiny.config(steps=4)
-    whole, _ = loop.train(config, train, validation, tmp_path / "whole.pt", log=quiet)
+    whole, _ = loop.train(config, loop.Takes(train, validation), tmp_path / "whole.pt", QUIET)
 
-    class Interrupted(Exception):
+    class PodStoppedError(Exception):
         pass
 
     def interrupt(line: str) -> None:
         if line.startswith("step 3 "):
-            raise Interrupted
+            raise PodStoppedError
 
-    with pytest.raises(Interrupted):
-        loop.train(config, train, validation, tmp_path / "resumed.pt", log=interrupt)
+    data = loop.Takes(train, validation)
+    with pytest.raises(PodStoppedError):
+        loop.train(config, data, tmp_path / "resumed.pt", loop.Runtime(log=interrupt))
     lines: list[str] = []
     resumed, progress = loop.train(
-        config, train, validation, tmp_path / "resumed.pt", log=lines.append
+        config, data, tmp_path / "resumed.pt", loop.Runtime(log=lines.append)
     )
     assert lines[0] == "Resumed at step 2"
     assert progress.step == 4
@@ -63,9 +67,10 @@ def test_refuses_a_checkpoint_from_other_settings(
     tmp_path: Path, takes: tuple[list[Take], list[Take]]
 ) -> None:
     train, validation = takes
-    loop.train(tiny.config(steps=1), train, validation, tmp_path / "checkpoint.pt", log=quiet)
+    data = loop.Takes(train, validation)
+    loop.train(tiny.config(steps=1), data, tmp_path / "checkpoint.pt", QUIET)
     with pytest.raises(ValueError, match="other settings"):
-        loop.train(tiny.config(steps=2), train, validation, tmp_path / "checkpoint.pt", log=quiet)
+        loop.train(tiny.config(steps=2), data, tmp_path / "checkpoint.pt", QUIET)
 
 
 def test_stops_at_the_deadline_and_still_validates(
@@ -73,7 +78,10 @@ def test_stops_at_the_deadline_and_still_validates(
 ) -> None:
     train, validation = takes
     _, progress = loop.train(
-        tiny.config(), train, validation, tmp_path / "checkpoint.pt", time.time(), log=quiet
+        tiny.config(),
+        loop.Takes(train, validation),
+        tmp_path / "checkpoint.pt",
+        loop.Runtime(stop_at=time.time(), log=quiet),
     )
     assert progress.step == 0
     assert progress.stopped == "deadline after 0 of 4 steps"

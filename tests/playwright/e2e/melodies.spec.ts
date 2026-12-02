@@ -84,6 +84,8 @@ test('shows the curves for a library melody, slides intact, without leaving the 
 });
 
 test('moves an uploaded melody into each voice’s own range and says so', async ({ page }) => {
+  // Three real renders, each allowed a minute below, on runners far slower than a laptop.
+  test.setTimeout(4 * 60_000);
   await page.goto('/');
   // C7, far above every voice, then C3, below the cup's stand-in, which starts at E3.
   await upload(page, 'wide.mid', midiFile([[...note(0, 480, 96), ...note(480, 480, 48)]]));

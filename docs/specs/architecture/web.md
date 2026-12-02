@@ -21,6 +21,9 @@ come from the evaluation ([model evaluation](../testing/model-evaluation.md)).
    - the **source** switch: sine wave, sampled trombone, professional model, or my model with a
      voice choice (see [product](../product/overview.md#using-the-app)), and for a test tune my
      real recording in the voices it was recorded in, each showing whether its sound is ready;
+   - for a model source, its **size** (default or larger) and **training** (30k or 90k steps),
+     which together pick the [variant](model.md#variants); one not deployed reads "Not trained
+     yet";
    - a **piano roll** of the melody, slides drawn as slides, lit up to a moving playhead, which
      can be clicked or dragged to seek;
    - one **player** for every source: play and pause (also the space bar), a seek slider, the
@@ -35,8 +38,10 @@ come from the evaluation ([model evaluation](../testing/model-evaluation.md)).
 On narrow screens the two parts stack, and a player docked to the foot of the screen appears while
 the main one is out of view.
 
-The melody, source and voice are kept in the address (`?melody=…&source=…&voice=…`) so a choice can
-be shared and survives a reload; an uploaded file cannot be, so choosing one drops the melody.
+The melody, source, voice and variant are kept in the address
+(`?melody=…&source=…&voice=…&variant=…`, the voice only where it applies; the variant stays while
+another source plays, so it is still chosen on coming back to a model) so a choice
+can be shared and survives a reload; an uploaded file cannot be, so choosing one drops the melody.
 
 ## Browser sources
 
@@ -60,7 +65,8 @@ played as recorded, so its tempo is the player's, not the MIDI file's. It downlo
 Every model render runs on a paid GPU, so choosing a model source asks for nothing: it offers a
 **Render** button, saying a render takes seconds, or a minute or two if the GPU has been asleep. A
 voice with no trained model offers to show what it would hear (its curves) instead. Once asked
-for, a melody's render in a voice is kept, so switching back to it asks for nothing again.
+for, a melody's render in a voice and variant is kept, so switching back to it asks for nothing
+again.
 
 While a model render is pending the UI shows its stage (queued, starting the GPU, rendering),
 elapsed time and why a cold start takes longer. Failures say what happened and offer a retry. The

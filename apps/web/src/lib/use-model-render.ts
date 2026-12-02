@@ -1,13 +1,13 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Render, RenderJob, VoiceId } from '@trombone-synth/contracts';
+import type { Render, RenderJob, VariantId, VoiceId } from '@trombone-synth/contracts';
 
 import type { Choice } from './choice';
 import { RenderRefused, renderAudioUrl, renderProgress, requestRender } from './renders';
 import { fetchRender } from './sounds';
 
-/** Where a model render has got to, for one melody in one voice. */
+/** Where a model render has got to, for one melody in one voice and variant. */
 export type ModelRenderState =
   | { stage: 'idle' }
   | { stage: 'preparing' }
@@ -21,21 +21,26 @@ export type ModelRenderState =
   | { stage: 'unplayable'; render: Render; job: RenderJob }
   | { stage: 'ready'; render: Render; job: RenderJob; audio: AudioBuffer };
 
-const renderKey = (voice: VoiceId, choice: Choice) => ['render', voice, choice.key];
+const renderKey = (voice: VoiceId, variant: VariantId, choice: Choice) => [
+  'render',
+  voice,
+  variant,
+  choice.key,
+];
 const finished = (status: RenderJob['status']) => status === 'completed' || status === 'failed';
 
 /**
  * A model's render of the melody: nothing until asked for, as every render runs on a paid GPU,
  * then its curves, progress and audio. Asked for once, it is kept, so coming back costs nothing.
  */
-export function useModelRender(choice: Choice, voice: VoiceId, asked: boolean) {
+export function useModelRender(choice: Choice, voice: VoiceId, variant: VariantId, asked: boolean) {
   const client = useQueryClient();
-  const key = renderKey(voice, choice);
+  const key = renderKey(voice, variant, choice);
   const enabled = asked || client.getQueryData(key) !== undefined;
 
   const request = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => requestRender(choice, voice, signal),
+    queryFn: ({ signal }) => requestRender(choice, voice, variant, signal),
     enabled,
     // Never retried by itself: a render the API started before failing to answer would be paid
     // for twice.

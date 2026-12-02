@@ -15,7 +15,7 @@ from trombone_model.data.dataset import DATA
 from trombone_model.data.sources import DATASETS, RECORDINGS
 from trombone_model.evaluation import report, studies
 from trombone_model.paths import MODEL, REPOSITORY
-from trombone_model.serving.handler import load_models
+from trombone_model.serving.handler import load_models, of_variant
 from trombone_model.training.run import prepared
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -28,7 +28,7 @@ arguments = parser.parse_args()
 out = arguments.data / "evaluation"
 for name in DATASETS:
     prepared(name, arguments.data, print)
-models = load_models(arguments.models)
+models = of_variant(load_models(arguments.models))
 inputs = studies.Inputs(out / "inputs")
 renders = studies.Renders(models, inputs, out / "renders")
 manifests = {

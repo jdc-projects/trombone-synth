@@ -1,6 +1,6 @@
 /** The scheduled backstop: terminate any project pod that outlived its deadline. */
 import type { Pod, Runpod } from '../runpod.ts';
-import { BALANCE_FLOOR, KINDS, POD_PREFIX } from './launch.ts';
+import { BALANCE_FLOOR, FULL_DEADLINE_MS, POD_PREFIX } from './launch.ts';
 
 /** USD: below this the balance needs attention (docs/specs/operations/budget.md#thresholds). */
 const BALANCE_WARNING = 170;
@@ -8,10 +8,13 @@ const BALANCE_WARNING = 170;
 // A pod terminating itself at its deadline is given this long to finish doing so.
 const GRACE_MS = 2 * 60_000;
 
+/** The longest any run may take: the longest variant's full-run deadline. */
+const LONGEST_MS = Math.max(...Object.values(FULL_DEADLINE_MS));
+
 /** When `pod` must be gone: its own deadline, or the longest a run may take if it has none. */
 export function deadline(pod: Pod): number {
   const own = Number(pod.env?.TROMBONE_DEADLINE) * 1000;
-  return Number.isFinite(own) && own > 0 ? own : Date.parse(pod.createdAt) + KINDS.full.deadlineMs;
+  return Number.isFinite(own) && own > 0 ? own : Date.parse(pod.createdAt) + LONGEST_MS;
 }
 
 export function overdue(pod: Pod, now: number): boolean {

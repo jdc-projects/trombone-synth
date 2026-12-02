@@ -1,4 +1,4 @@
-import type { Render, RenderJob } from '@trombone-synth/contracts';
+import type { DeployedVoice, Render, RenderJob } from '@trombone-synth/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -42,13 +42,24 @@ describe('What the listening panel shows', () => {
     expect(modelReadiness({ stage: 'lost', render }, true)).toBe('failed');
   });
 
-  it('knows a voice is trained only once the API says so', () => {
-    const voices = [
-      { id: 'professional', name: 'P', model: 'professional', modelVersion: 'm' },
-      { id: 'cup', name: 'Cup', model: 'mine', modelVersion: null },
-    ] as const;
-    expect(isTrained([...voices], 'professional')).toBe(true);
-    expect(isTrained([...voices], 'cup')).toBe(false);
+  it('knows a voice’s variant is trained only once the API says so', () => {
+    const voices: DeployedVoice[] = [
+      {
+        id: 'professional',
+        name: 'P',
+        model: 'professional',
+        modelVersion: 'm',
+        variants: [
+          { id: 'default', modelVersion: 'm' },
+          { id: 'larger', modelVersion: 'l' },
+        ],
+      },
+      { id: 'cup', name: 'Cup', model: 'mine', modelVersion: null, variants: [] },
+    ];
+    expect(isTrained(voices, 'professional')).toBe(true);
+    expect(isTrained(voices, 'professional', 'larger')).toBe(true);
+    expect(isTrained(voices, 'professional', 'longer')).toBe(false);
+    expect(isTrained(voices, 'cup')).toBe(false);
     expect(isTrained(undefined, 'cup')).toBeUndefined();
   });
 

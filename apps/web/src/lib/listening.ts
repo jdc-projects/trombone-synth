@@ -1,4 +1,11 @@
-import type { DeployedVoice, Render, RenderJob, VoiceId } from '@trombone-synth/contracts';
+import {
+  DEFAULT_VARIANT,
+  type DeployedVoice,
+  type Render,
+  type RenderJob,
+  type VariantId,
+  type VoiceId,
+} from '@trombone-synth/contracts';
 
 import type { Readiness } from '../components/source-picker';
 import { renderAudioUrl } from './renders';
@@ -54,10 +61,14 @@ export const modelReadiness = (
   return trained === false ? 'untrained' : 'idle';
 };
 
-/** Whether a voice has a deployed model, or nothing while the API has not said. */
-export function isTrained(voices: DeployedVoice[] | undefined, voice: VoiceId) {
+/** Whether the voice has this variant of its model deployed; undefined until that is known. */
+export function isTrained(
+  voices: DeployedVoice[] | undefined,
+  voice: VoiceId,
+  variant: VariantId = DEFAULT_VARIANT,
+) {
   const deployed = voices?.find(({ id }) => id === voice);
-  return deployed && deployed.modelVersion !== null;
+  return deployed && deployed.variants.some(({ id }) => id === variant);
 }
 
 export const readyAudio = (state: ModelRenderState) =>

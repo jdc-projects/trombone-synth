@@ -2,6 +2,8 @@
  * Launching a training pod safely: docs/specs/architecture/training.md. Everything with side
  * effects arrives in `Launcher`, so the rules can be tested against fakes.
  */
+import type { TrainedVariant } from '@trombone-synth/contracts';
+
 import type { GitHub, Release } from '../github.ts';
 import { RunpodError, secretReference, type CreatePod, type Pod, type Runpod } from '../runpod.ts';
 
@@ -45,6 +47,18 @@ export const KINDS = {
   },
 } as const;
 
+/**
+ * A full run's deadline by variant. The default takes under an hour on these GPUs; three times the
+ * steps take about three times as long, and the larger network about half as long again a step.
+ */
+export const FULL_DEADLINE_MS: Record<TrainedVariant, number> = {
+  default: KINDS.full.deadlineMs,
+  'second-seed': KINDS.full.deadlineMs,
+  larger: KINDS.full.deadlineMs,
+  longer: 6 * 60 * MINUTE,
+  'larger-longer': 9 * 60 * MINUTE,
+};
+
 export interface Git {
   /** Paths with uncommitted changes, untracked files included. */
   changes(): string[];
@@ -64,7 +78,7 @@ export interface Launcher {
   releaseGitHub: GitHub;
   git: Git;
   /** The release tag a run would publish, from the model's own code (`--tag`). */
-  tag(model: Model, smoke: boolean): string;
+  tag(model: Model, variant: TrainedVariant, smoke: boolean): string;
   bootstrap: string;
   repository: string;
   releaseToken: string;
@@ -76,6 +90,7 @@ export interface Launcher {
 
 export interface Request {
   model: Model;
+  variant: TrainedVariant;
   smoke: boolean;
   dev: boolean;
   wait: boolean;
@@ -91,8 +106,9 @@ type Outcome =
 
 export class Refusal extends Error {}
 
-export function podName(model: Model, smoke: boolean): string {
-  return `${POD_PREFIX}${model}${smoke ? '-smoke' : ''}`;
+export function podName(model: Model, variant: TrainedVariant, smoke: boolean): string {
+  const named = variant === 'default' ? model : `${model}-${variant}`;
+  return `${POD_PREFIX}${named}${smoke ? '-smoke' : ''}`;
 }
 
 const RETRIES = 3;
@@ -164,7 +180,11 @@ async function checkBalance(launcher: Launcher): Promise<void> {
   launcher.log(`Balance $${balance.toFixed(2)}`);
 }
 
-/** One run per model at a time, and a release token the pod can actually use. */
+/**
+ * One run per model and variant at a time, and a release token the pod can actually use. Several
+ * variants may run together: the balance floor is checked as each starts, so start no more than
+ * the balance above it can carry at their deadlines (docs/specs/operations/budget.md).
+ */
 async function checkPod(launcher: Launcher, name: string): Promise<void> {
   const running = (await launcher.runpod.pods()).filter(
     (pod) => pod.name === name && pod.status !== 'TERMINATED',
@@ -202,7 +222,7 @@ function podBody(
   times: { launchedAt: number; deadline: number; stopAt: number },
 ): (gpu: string) => CreatePod {
   return (gpu) => ({
-    name: podName(request.model, request.smoke),
+    name: podName(request.model, request.variant, request.smoke),
     image: IMAGE,
     gpu: { id: gpu, count: 1, minCudaVersion: MIN_CUDA },
     cloud: 'SECURE',
@@ -213,6 +233,7 @@ function podBody(
       TROMBONE_STOP_AT: seconds(times.stopAt),
       TROMBONE_LAUNCHED_AT: seconds(times.launchedAt),
       TROMBONE_MODEL: request.model,
+      TROMBONE_VARIANT: request.variant,
       TROMBONE_SMOKE: request.smoke ? '1' : '0',
       TROMBONE_SUFFIX: from.suffix,
       TROMBONE_TRIGGER: request.trigger,
@@ -228,19 +249,19 @@ function podBody(
 
 /** Checks every rule, then starts the pod; with `wait`, also waits for its release. */
 export async function launch(launcher: Launcher, request: Request): Promise<Outcome> {
-  const { model, smoke, dev } = request;
-  const kind = smoke ? KINDS.smoke : KINDS.full;
+  const { model, variant, smoke, dev } = request;
+  const kind = smoke ? KINDS.smoke : { ...KINDS.full, deadlineMs: FULL_DEADLINE_MS[variant] };
   if (!dev) checkTree(launcher);
   await checkBalance(launcher);
 
-  const base = launcher.tag(model, smoke);
+  const base = launcher.tag(model, variant, smoke);
   // A full run with the same code, config and data has nothing new to learn. Smoke and dev runs
   // prove the path and replace their last release, so they always run.
   if (!smoke && !dev && (await launcher.github.release(base))) {
     launcher.log(`${base} is already published; nothing to do`);
     return { kind: 'exists', tag: base };
   }
-  await checkPod(launcher, podName(model, smoke));
+  await checkPod(launcher, podName(model, variant, smoke));
 
   // Only once every check has passed, so a refused run leaves no branch behind.
   const from = source(launcher, dev);
@@ -279,6 +300,9 @@ function find(releases: Release[], tag: string, launchedAt: number): Release | u
 const POLL_MS = 30_000;
 // Past the deadline, the pod has had time to terminate itself and the reaper to run.
 const GRACE_MS = 5 * MINUTE;
+// GitHub's release list can lag a release just published, as it did during an incident: a run
+// whose pod has gone is failed only once its release has stayed missing this long.
+const LISTING_LAG_MS = 3 * MINUTE;
 
 async function wait(
   launcher: Launcher,
@@ -287,32 +311,18 @@ async function wait(
   launchedAt: number,
   deadline: number,
 ): Promise<Outcome> {
-  const failed = (reason: string): Outcome => ({
+  const failed = (reason: string, end = launcher.now()): Outcome => ({
     kind: 'failed',
     tag,
     reason,
-    costUsd: (pod.cost * (launcher.now() - launchedAt)) / 3_600_000,
+    costUsd: (pod.cost * (end - launchedAt)) / 3_600_000,
   });
   for (;;) {
     await launcher.sleep(POLL_MS);
     try {
       const current = await launcher.runpod.pod(pod.id);
-      if (!current || current.status === 'TERMINATED') {
-        // The pod is gone, so nothing more can bill: an unreadable release list ends the wait.
-        const releases = await launcher.github.releases().catch((error: unknown) => {
-          throw new Refusal(
-            `pod ${pod.id} ended; its release cannot be read: ${(error as Error).message}`,
-          );
-        });
-        const release = find(releases, tag, launchedAt);
-        if (release) {
-          launcher.log(`Published ${release.html_url}`);
-          return { kind: 'published', tag: release.tag_name, release };
-        }
-        return failed(`pod ${pod.id} ended without publishing`);
-      }
+      if (!current || current.status === 'TERMINATED') break;
     } catch (error) {
-      if (error instanceof Refusal) return failed(error.message);
       // A passing API failure must not end the watch, which is what terminates an overrun.
       launcher.log(`Still waiting: ${(error as Error).message}`);
     }
@@ -320,5 +330,35 @@ async function wait(
       await launcher.runpod.terminate(pod.id);
       return failed(`pod ${pod.id} overran its deadline; terminated`);
     }
+  }
+  // The pod is gone, so nothing more can bill, and the cost ends here.
+  const goneAt = launcher.now();
+  try {
+    const release = await releaseOf(launcher, tag, launchedAt);
+    if (!release) return failed(`pod ${pod.id} ended without publishing`, goneAt);
+    launcher.log(`Published ${release.html_url}`);
+    return { kind: 'published', tag: release.tag_name, release };
+  } catch (error) {
+    return failed(
+      `pod ${pod.id} ended; its release cannot be read: ${(error as Error).message}`,
+      goneAt,
+    );
+  }
+}
+
+/**
+ * The run's release, read until it has stayed missing for `LISTING_LAG_MS`, since GitHub's list
+ * can lag a release just published. An unreadable list ends the search at once.
+ */
+async function releaseOf(
+  launcher: Launcher,
+  tag: string,
+  launchedAt: number,
+): Promise<Release | undefined> {
+  const since = launcher.now();
+  for (;;) {
+    const release = find(await launcher.github.releases(), tag, launchedAt);
+    if (release || launcher.now() - since >= LISTING_LAG_MS) return release;
+    await launcher.sleep(POLL_MS);
   }
 }

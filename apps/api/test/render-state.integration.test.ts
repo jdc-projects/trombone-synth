@@ -177,6 +177,14 @@ describe('RenderJobs', () => {
     expect(calls.run).toBe(2);
   });
 
+  it('renders each variant apart, even were two to share a release', async () => {
+    const { jobs, calls } = await setup();
+    await jobs.status((await jobs.start(input(), 'v1', 'a')).id);
+
+    expect((await jobs.start({ ...input(), variant: 'larger' }, 'v1', 'a')).status).toBe('queued');
+    expect(calls.run).toBe(2);
+  });
+
   it('still renders when storage is down, holding the audio a while instead', async () => {
     const { jobs, calls, advance } = await setup({ store: unreachableStore() });
     const job = await jobs.start(input(), 'v1', 'a');

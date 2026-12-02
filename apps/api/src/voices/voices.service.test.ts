@@ -8,13 +8,19 @@ import { describe, expect, it } from 'vitest';
 import { PROVISIONAL_MANIFESTS } from './provisional-manifests.ts';
 import { VoicesService } from './voices.service.ts';
 
-function models(releases: { model: string; tag: string; manifest?: Manifest }[]): string {
+/** A release from before variants names none in its `run.json`, and is the default. */
+function models(
+  releases: { model: string; variant?: string; tag: string; manifest?: Manifest }[],
+): string {
   const folder = mkdtempSync(path.join(tmpdir(), 'models-'));
-  for (const { model, tag, manifest } of releases) {
-    mkdirSync(path.join(folder, model));
-    writeFileSync(path.join(folder, model, 'run.json'), JSON.stringify({ releaseTag: tag, model }));
-    if (manifest)
-      writeFileSync(path.join(folder, model, 'manifest.json'), JSON.stringify(manifest));
+  for (const { model, variant, tag, manifest } of releases) {
+    const release = path.join(folder, variant ? `${model}-${variant}` : model);
+    mkdirSync(release);
+    writeFileSync(
+      path.join(release, 'run.json'),
+      JSON.stringify({ releaseTag: tag, model, ...(variant ? { variant } : {}) }),
+    );
+    if (manifest) writeFileSync(path.join(release, 'manifest.json'), JSON.stringify(manifest));
   }
   return folder;
 }
@@ -70,6 +76,32 @@ describe('VoicesService', () => {
 
     expect(service.deployedVersions().toSorted()).toEqual(['model-mine-1', 'model-professional-1']);
     expect(new VoicesService('/nowhere').deployedVersions()).toEqual([]);
+  });
+
+  it('lists each voice’s deployed variants, and renders each with its own release', () => {
+    const larger = { ...MANIFEST, voices: [{ ...measured, highestNote: 75 }] };
+    const service = new VoicesService(
+      models([
+        { model: 'professional', tag: 'model-professional-1', manifest: MANIFEST },
+        {
+          model: 'professional',
+          variant: 'larger',
+          tag: 'model-professional-larger-1',
+          manifest: larger,
+        },
+        { model: 'professional', variant: 'longer', tag: 'model-professional-longer-1' },
+        { model: 'professional', variant: 'second-seed', tag: 'model-professional-second-seed-1' },
+      ]),
+    );
+    const professional = service.list().voices.find(({ id }) => id === 'professional');
+
+    expect(professional?.variants.map(({ id }) => id)).toEqual(['default', 'longer', 'larger']);
+    expect(service.modelVersion('professional', 'larger')).toBe('model-professional-larger-1');
+    expect(service.modelVersion('professional', 'larger-longer')).toBeNull();
+    expect(service.manifest('professional', 'larger').highestNote).toBe(75);
+    // A variant without a manifest of its own converts as the default does.
+    expect(service.manifest('professional', 'longer').highestNote).toBe(76);
+    expect(service.deployedVersions()).not.toContain('model-professional-second-seed-1');
   });
 
   it('converts a deployed model without a manifest with the provisional values', () => {

@@ -1,14 +1,19 @@
-"""`python -m trombone_model.training professional [--smoke]`: train and write a release."""
+"""
+`python -m trombone_model.training professional [--variant larger] [--smoke]`: train and write a
+release.
+"""
 
 import argparse
 import sys
 from pathlib import Path
 
 from trombone_model.data.dataset import DATA
+from trombone_model.synth.config import VARIANTS
 from trombone_model.training.run import Options, plan, run
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("model", choices=["professional", "mine"])
+parser.add_argument("--variant", choices=VARIANTS, default="default", help="Which variant")
 parser.add_argument("--smoke", action="store_true", help="A few steps through the whole path")
 parser.add_argument("--data", type=Path, default=DATA, help="Where datasets are built")
 parser.add_argument("--out", type=Path, default=DATA / "runs", help="Where runs are written")
@@ -25,6 +30,7 @@ options = Options(
     data=arguments.data,
     out=arguments.out,
     smoke=arguments.smoke,
+    variant=arguments.variant,
     stop_at=arguments.stop_at,
     price_per_hour=arguments.price_per_hour,
     launched_at=arguments.launched_at,

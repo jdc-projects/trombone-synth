@@ -34,7 +34,7 @@ update('docs/logs/experiment-log.md', (log) => logExperiment(log, run, release.h
 if (run.trigger === 'actions' && deployable(release)) {
   update('models.lock.json', (text) => {
     const current = modelsLockSchema.parse(JSON.parse(text));
-    return `${JSON.stringify(lock(current, run.model, release), null, 2)}\n`;
+    return `${JSON.stringify(lock(current, release), null, 2)}\n`;
   });
 }
 console.log(`Recorded ${tag}`);

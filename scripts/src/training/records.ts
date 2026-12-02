@@ -2,6 +2,7 @@
 import {
   MODEL_ASSETS,
   lockedModelSchema,
+  parseReleaseTag,
   type LockedModel,
   type ModelsLock,
 } from '@trombone-synth/contracts';
@@ -42,8 +43,18 @@ function locked(release: Release): LockedModel {
   });
 }
 
-export function lock(current: ModelsLock, model: Model, release: Release): ModelsLock {
-  return { ...current, models: { ...current.models, [model]: locked(release) } };
+/** The lockfile with the release in its model and variant's place, which its tag names. */
+export function lock(current: ModelsLock, release: Release): ModelsLock {
+  const named = parseReleaseTag(release.tag_name);
+  if (!named) throw new Error(`${release.tag_name} is not a deployable release`);
+  const { model, variant } = named;
+  return {
+    ...current,
+    models: {
+      ...current.models,
+      [model]: { ...current.models[model], [variant]: locked(release) },
+    },
+  };
 }
 
 function date(now: Date): string {

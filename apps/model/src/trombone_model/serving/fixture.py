@@ -52,14 +52,19 @@ def _manifest(voices: tuple[str, ...]) -> dict[str, Any]:
     }
 
 
-def write(folder: Path, config_file: Path = PROFESSIONAL) -> Path:
-    """`folder/<model>/` laid out as a deployed release: weights, `run.json`, mine a manifest."""
+def write(folder: Path, config_file: Path = PROFESSIONAL, variant: str = "default") -> Path:
+    """
+    `folder/<model>/` (`<model>-<variant>/` for another variant) laid out as a deployed release:
+    weights, `run.json`, mine a manifest.
+    """
     config = settings.load(config_file)
     torch.manual_seed(config.seed)
-    release = folder / config.model
+    release = folder / (config.model if variant == "default" else f"{config.model}-{variant}")
     release.mkdir(parents=True, exist_ok=True)
     weights.save(Voice(config).eval(), release / "model.safetensors")
-    (release / "run.json").write_text(json.dumps({"releaseTag": TAG, "model": config.model}) + "\n")
+    tag = TAG if variant == "default" else f"{TAG}-{variant}"
+    record = {"releaseTag": tag, "model": config.model, "variant": variant}
+    (release / "run.json").write_text(json.dumps(record) + "\n")
     if config.model == "mine":
         manifest = json.dumps(_manifest(config.voices), indent=2)
         (release / "manifest.json").write_text(manifest + "\n")
@@ -67,5 +72,10 @@ def write(folder: Path, config_file: Path = PROFESSIONAL) -> Path:
 
 
 if __name__ == "__main__":  # pragma: no cover - a command-line wrapper
-    for config_file in (PROFESSIONAL, MINE):
-        print(write(Path(sys.argv[1]), config_file))
+    # The professional model's longer variant too, the same size, so a variant renders end to end.
+    for config_file, variant in (
+        (PROFESSIONAL, "default"),
+        (MINE, "default"),
+        (PROFESSIONAL, "longer"),
+    ):
+        print(write(Path(sys.argv[1]), config_file, variant))

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { voiceIdSchema } from './voices.ts';
+import { variantIdSchema, voiceIdSchema } from './voices.ts';
 
 /** Control-curve frames per second. */
 export const FRAME_RATE_HZ = 250;
@@ -14,6 +14,8 @@ const curve = z.array(z.number()).min(1).max(MAX_FRAMES);
 export const inferenceRequestSchema = z.strictObject({
   version: z.literal(1),
   voice: voiceIdSchema,
+  /** The default model when left out, as before there were variants. */
+  variant: variantIdSchema.optional(),
   f0Hz: curve,
   loudnessDb: curve,
 });

@@ -1,4 +1,4 @@
-import type { VoiceId } from '@trombone-synth/contracts';
+import { DEFAULT_VARIANT, type VariantId, type VoiceId } from '@trombone-synth/contracts';
 
 /** The melody to play: one from the library, or a MIDI file the user chose. */
 export type Choice = {
@@ -23,6 +23,14 @@ export async function midiOf(choice: Choice, signal: AbortSignal): Promise<Uint8
 const base64 = (bytes: Uint8Array) =>
   btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
 
-/** The body of a render request for the chosen melody. */
-export const renderRequest = (choice: Choice, voice: VoiceId) =>
-  'midi' in choice ? { voice, midiBase64: base64(choice.midi) } : { voice, melody: choice.melody };
+/** The body of a render request for the chosen melody; the default variant is left out. */
+export function renderRequest(
+  choice: Choice,
+  voice: VoiceId,
+  variant: VariantId = DEFAULT_VARIANT,
+) {
+  const model = variant === DEFAULT_VARIANT ? { voice } : { voice, variant };
+  return 'midi' in choice
+    ? { ...model, midiBase64: base64(choice.midi) }
+    : { ...model, melody: choice.melody };
+}

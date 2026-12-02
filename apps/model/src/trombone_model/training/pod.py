@@ -72,7 +72,8 @@ def _body(release: Release) -> str:
     record = release.record
     metrics = "\n".join(f"| {key} | {value} |" for key, value in record["metrics"].items())
     return (
-        f"Model `{record['model']}` trained on {record['hardware']} in "
+        f"Model `{record['model']}` ({record.get('variant', 'default')} variant) trained on "
+        f"{record['hardware']} in "
         f"{record['durationSeconds'] / 60:.1f} min for ${record['costUsd']}: "
         f"{record['result']}.\n\n"
         f"| Metric | Value |\n| --- | --- |\n{metrics}\n\n"

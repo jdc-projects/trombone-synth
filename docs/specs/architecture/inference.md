@@ -5,18 +5,21 @@ model and returns audio.
 
 ## Worker contract (version 1)
 
-| Direction | Fields                                                                    |
-| --------- | ------------------------------------------------------------------------- |
-| Input     | `version`, `voice`, `f0Hz[]`, `loudnessDb[]` (equal length, at most 60 s) |
-| Output    | `audioFlacBase64`, `sampleRate`, `modelVersion`                           |
-| Error     | `error` (message)                                                         |
+| Direction | Fields                                                                                          |
+| --------- | ----------------------------------------------------------------------------------------------- |
+| Input     | `version`, `voice`, `variant` (optional), `f0Hz[]`, `loudnessDb[]` (equal length, at most 60 s) |
+| Output    | `audioFlacBase64`, `sampleRate`, `modelVersion`                                                 |
+| Error     | `error` (message)                                                                               |
 
 The input schema is generated from `packages/contracts` and used by both sides. 16-bit FLAC keeps
 the response within Runpod's payload limits (10 MB for `/run`), and the model's level is kept
-unless it would clip. `modelVersion` is the release tag the weights came from.
+unless it would clip. `modelVersion` is the release tag the weights came from. A request without a
+`variant` is rendered by the default [variant](model.md#variants), as before there were variants;
+the API leaves it out for the default, so either side can be deployed first.
 
-The worker (`apps/model/Dockerfile`, `trombone_model.serving`) loads every model in
-`apps/model/models/`, which `npm run models` fills from the lockfile, checking each asset's digest.
+The worker (`apps/model/Dockerfile`, `trombone_model.serving`) loads every variant of every model
+in `apps/model/models/`, which `npm run models` fills from the lockfile, checking each asset's
+digest. Each `run.json` says which variant its weights are.
 It renders on a GPU with the CUDA build of PyTorch (`TROMBONE_DEVICE=cuda`: a worker placed without
 a usable GPU refuses to start) and reports errors, without the request, to Sentry. Locally and in
 CI it renders on whatever the machine has.
@@ -73,6 +76,7 @@ more for the ~7 GB image. At the daily cap of 100 renders, serving costs at most
 
 The Runpod SDK's local server runs the same handler for development and tests (`npm run dev`
 starts it on port 3002 beside the other apps). With no trained model, `npm run models -- --fixture`
-writes an untrained stand-in, which the e2e and load tests use. The local server differs from
+writes untrained stand-ins, which the e2e and load tests use: each model's default, and the
+professional model's longer variant, so a variant renders end to end. The local server differs from
 Runpod in two ways the API allows for: `status` is a POST that runs the job, and a job is
 forgotten once its result has been read. Nothing in CI calls a paid service.

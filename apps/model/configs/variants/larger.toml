@@ -1,0 +1,5 @@
+# Twice as wide and a layer deeper: about 22M parameters against 5M.
+[network]
+hidden = 1024
+layers = 4
+recurrent = 1024

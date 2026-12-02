@@ -55,7 +55,7 @@ interface Job {
   voice: VoiceId;
   /** The release rendering it; the worker's own answer replaces the API's expectation. */
   version: string;
-  /** Of the renderer, voice and curves: the render's name in storage, under its release. */
+  /** Of the renderer, voice, variant and curves: the render's name in storage, under its release. */
   hash: string;
   createdAt: number;
   status: RenderStatus;
@@ -155,7 +155,15 @@ export class RenderJobs {
   /** Starts rendering `input` with model `version`, or serves or shares the same render. */
   async start(input: InferenceRequest, version: string, client: string): Promise<RenderJob> {
     const hash = createHash('sha256')
-      .update(JSON.stringify([this.renderer, input.voice, input.f0Hz, input.loudnessDb]))
+      .update(
+        JSON.stringify([
+          this.renderer,
+          input.voice,
+          input.variant ?? 'default',
+          input.f0Hz,
+          input.loudnessDb,
+        ]),
+      )
       .digest('hex');
     const job: Job = {
       id: randomUUID(),

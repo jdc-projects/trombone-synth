@@ -200,11 +200,16 @@ test('switching source carries on playing from the same moment', async ({ page }
   await expect.poll(() => position(page)).toBeGreaterThan(1);
 
   const before = await position(page);
+  const started = Date.now();
   await pick(page, /Sampled trombone/);
 
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-  expect(await position(page)).toBeGreaterThanOrEqual(before);
-  expect(await position(page)).toBeLessThan(before + 1);
+  const after = await position(page);
+  // Playing on from where it was: no further on than the time the switch took, however slow the
+  // machine, and nowhere near a restart from the beginning.
+  const elapsed = (Date.now() - started) / 1000;
+  expect(after).toBeGreaterThanOrEqual(before);
+  expect(after).toBeLessThan(before + elapsed + 0.5);
 });
 
 test('keeps the choices in the address, so a reload restores them', async ({ page }) => {

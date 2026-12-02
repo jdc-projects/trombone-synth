@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises';
 
+import { modelsLockSchema } from '@trombone-synth/contracts';
 import { describe, expect, it } from 'vitest';
 
 import evaluation from './evaluation.json';
@@ -15,11 +16,9 @@ const read = async (file: string) => readFile(new URL(file, root), 'utf8');
  */
 describe('the published evaluation', () => {
   it('is of the deployed models', async () => {
-    const lock = JSON.parse(await read('models.lock.json')) as {
-      models: Record<string, { tag: string }>;
-    };
+    const lock = modelsLockSchema.parse(JSON.parse(await read('models.lock.json')));
     const deployed = Object.fromEntries(
-      Object.entries(lock.models).map(([model, { tag }]) => [model, tag]),
+      Object.entries(lock.models).map(([model, variants]) => [model, variants.default?.tag]),
     );
 
     expect(evaluation.models).toEqual(deployed);

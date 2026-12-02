@@ -19,14 +19,22 @@ const upload = (...events: Parameters<typeof midiFile>[0][number]): RenderReques
   midiBase64: Buffer.from(midiFile([events])).toString('base64'),
 });
 
-/** A models folder with the professional model deployed, as `npm run models` lays it out. */
+/**
+ * A models folder with the professional model deployed, and its larger variant, as
+ * `npm run models` lays them out.
+ */
 function deployed(): string {
   const folder = mkdtempSync(path.join(tmpdir(), 'models-'));
-  mkdirSync(path.join(folder, 'professional'));
-  writeFileSync(
-    path.join(folder, 'professional/run.json'),
-    JSON.stringify({ releaseTag: 'model-professional-1', model: 'professional' }),
-  );
+  for (const [name, run] of [
+    ['professional', { releaseTag: 'model-professional-1', model: 'professional' }],
+    [
+      'professional-larger',
+      { releaseTag: 'model-professional-larger-1', model: 'professional', variant: 'larger' },
+    ],
+  ] as const) {
+    mkdirSync(path.join(folder, name));
+    writeFileSync(path.join(folder, name, 'run.json'), JSON.stringify(run));
+  }
   return folder;
 }
 
@@ -119,8 +127,28 @@ describe('RendersService', () => {
       { version: 1, voice: 'professional' },
       'model-professional-1',
     ]);
+    // The default variant is left out, so the worker reads the request as before variants.
+    expect(started[0]).not.toHaveProperty('0.variant');
     expect(await rendering.status('job-1')).toMatchObject({ status: 'completed' });
     expect((await rendering.audio('job-1')).toString()).toBe('fLaC');
+
+    await rendering.render({ ...upload(...note(0, BEAT, 60)), variant: 'larger' }, 'client');
+    expect(started[1]).toMatchObject([
+      { version: 1, voice: 'professional', variant: 'larger' },
+      'model-professional-larger-1',
+    ]);
+  });
+
+  it('gives only the curves for a variant that is not deployed', async () => {
+    const start = () => Promise.reject(new Error('must not start'));
+    const jobs = { start } as unknown as RenderJobs;
+    const rendering = new RendersService(melodies, new VoicesService(deployed()), jobs, metrics);
+    const render = await rendering.render(
+      { ...upload(...note(0, BEAT, 60)), variant: 'larger-longer' },
+      'client',
+    );
+
+    expect(render.job).toBeNull();
   });
 
   it.each([

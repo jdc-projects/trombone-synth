@@ -1,0 +1,8 @@
+# Both, so a larger network that loses cannot simply have been undertrained.
+[network]
+hidden = 1024
+layers = 4
+recurrent = 1024
+
+[training]
+steps = 90000

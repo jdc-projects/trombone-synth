@@ -1,10 +1,9 @@
-import { execFileSync } from 'node:child_process';
-
 import { expect, test } from '@playwright/test';
 import { renderJobSchema, renderSchema } from '@trombone-synth/contracts';
 
 import { expectAccessible } from '../shared/a11y.ts';
 import { pick } from '../shared/studio.ts';
+import { valkey } from '../shared/valkey.ts';
 
 // The stack serves the untrained fixture model through the Runpod SDK's local server, so this is
 // the whole path a deployed render takes, without paying for one.
@@ -31,6 +30,22 @@ test('renders a library melody in the professional voice, to play and download',
   expect(Buffer.concat(chunks).subarray(0, 4).toString()).toBe('fLaC');
 });
 
+test('renders the variant chosen with its own release', async ({ page }) => {
+  await page.goto('/?melody=legato-phrase&source=professional');
+  await pick(page, '90k steps');
+  await page.getByRole('button', { name: 'Render' }).click();
+
+  await expect(page.getByRole('main').getByRole('status')).toContainText(
+    'Rendered by fixture-longer.',
+    { timeout: 60_000 },
+  );
+  // No larger fixture is deployed, so that variant has nothing to render with.
+  await pick(page, 'Larger');
+  await expect(page.getByRole('radio', { name: /Professional model/ })).toHaveAccessibleDescription(
+    'Not trained yet',
+  );
+});
+
 test('serves the same render again from storage, once every job is forgotten', async ({
   request,
 }) => {
@@ -49,7 +64,7 @@ test('serves the same render again from storage, once every job is forgotten', a
     .toBe('completed');
 
   // Everything an API restart or redeploy loses, and more: the jobs and limits in Valkey.
-  execFileSync('docker', ['exec', 'trombone-synth-valkey-1', 'valkey-cli', 'FLUSHALL']);
+  valkey('FLUSHALL');
   const again = await start();
   expect(again?.status).toBe('completed');
   const audio = await request.get(`/api/v1/renders/${again?.id ?? ''}/audio`);

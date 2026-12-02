@@ -1,8 +1,9 @@
 /**
  * Train on a Runpod pod: docs/specs/architecture/training.md.
  *
- *   train.ts <all|professional|mine> [--smoke] [--dev] [--no-wait]
+ *   train.ts <all|professional|mine> [--variant <variant>]... [--smoke] [--dev] [--no-wait]
  *
+ * Each --variant is trained for each model, the default variant if none is given.
  * Locally it waits for the release and updates models.lock.json; GitHub Actions passes --no-wait
  * and the lockfile arrives as a pull request instead.
  */
@@ -13,7 +14,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { modelsLockSchema } from '@trombone-synth/contracts';
+import { modelsLockSchema, trainedVariantSchema } from '@trombone-synth/contracts';
 
 import { loadEnv, required } from './env.ts';
 import { github } from './github.ts';
@@ -26,6 +27,7 @@ loadEnv();
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    variant: { type: 'string', multiple: true, default: ['default'] },
     smoke: { type: 'boolean', default: false },
     dev: { type: 'boolean', default: false },
     'no-wait': { type: 'boolean', default: false },
@@ -33,9 +35,12 @@ const { values, positionals } = parseArgs({
 });
 const [target] = positionals;
 if (positionals.length !== 1 || !['all', 'professional', 'mine'].includes(target ?? '')) {
-  throw new Error('Usage: train.ts <all|professional|mine> [--smoke] [--dev] [--no-wait]');
+  throw new Error(
+    'Usage: train.ts <all|professional|mine> [--variant <variant>]... [--smoke] [--dev] [--no-wait]',
+  );
 }
 const models: Model[] = target === 'all' ? ['professional', 'mine'] : [target as Model];
+const variants = values.variant.map((variant) => trainedVariantSchema.parse(variant));
 
 function git(...args: string[]): string {
   return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' }).trim();
@@ -84,8 +89,11 @@ const launcher: Launcher = {
   github: releases,
   releaseGitHub: github(repository, releaseToken),
   git: workingTree,
-  tag: (model, smoke) => {
-    const args = ['run', '--locked', 'python', '-m', 'trombone_model.training', model, '--tag'];
+  tag: (model, variant, smoke) => {
+    const args = [
+      ...['run', '--locked', 'python', '-m', 'trombone_model.training', model],
+      ...['--variant', variant, '--tag'],
+    ];
     try {
       return execFileSync('uv', [...args, ...(smoke ? ['--smoke'] : [])], {
         cwd: path.join(repoRoot, 'apps/model'),
@@ -110,31 +118,32 @@ const launcher: Launcher = {
 
 const lockfile = path.join(repoRoot, 'models.lock.json');
 let failed = false;
-for (const model of models) {
+for (const [model, variant] of models.flatMap((model) =>
+  variants.map((variant) => [model, variant] as const),
+)) {
+  const named = `${model} ${variant}`;
   try {
     const outcome = await launch(launcher, {
       model,
+      variant,
       smoke: values.smoke,
       dev: values.dev,
       wait: !values['no-wait'],
       trigger: process.env.GITHUB_ACTIONS ? 'actions' : 'local',
     });
     if (outcome.kind === 'failed') {
-      console.error(`${model}: ${outcome.reason}`);
+      console.error(`${named}: ${outcome.reason}`);
       failed = true;
       // No release records this run, so its cost is only reported here.
-      console.error(`${model}: the pod billed about $${outcome.costUsd.toFixed(2)}`);
+      console.error(`${named}: the pod billed about $${outcome.costUsd.toFixed(2)}`);
     } else if (outcome.kind === 'published' && deployable(outcome.release)) {
       const current = modelsLockSchema.parse(JSON.parse(readFileSync(lockfile, 'utf8')));
-      writeFileSync(
-        lockfile,
-        `${JSON.stringify(lock(current, model, outcome.release), null, 2)}\n`,
-      );
-      console.log(`Updated models.lock.json: ${model} is ${outcome.tag}`);
+      writeFileSync(lockfile, `${JSON.stringify(lock(current, outcome.release), null, 2)}\n`);
+      console.log(`Updated models.lock.json: ${named} is ${outcome.tag}`);
     }
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
-    console.error(`${model}: ${error.message}`);
+    console.error(`${named}: ${error.message}`);
     failed = true;
   }
 }

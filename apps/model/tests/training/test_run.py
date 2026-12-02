@@ -9,6 +9,7 @@ import pytest
 
 from tests import tiny
 from trombone_model.synth import weights
+from trombone_model.synth.config import VARIANTS
 from trombone_model.training import run
 from trombone_model.training.run import Options
 
@@ -35,6 +36,7 @@ def test_a_run_produces_a_release_directory(tmp_path: Path) -> None:
     assert manifest["commit"] == record["commit"] == "b" * 40
     assert record["tag"] == folder.parent.name
     assert record["steps"] == 4
+    assert record["variant"] == "default"
     assert record["result"] == "finished"
     assert not record["smoke"]
     assert record["costUsd"] == pytest.approx(0.36 * record["durationSeconds"] / 3600, abs=1e-4)
@@ -57,6 +59,21 @@ def test_a_smoke_run_uses_its_own_steps_and_folder(tmp_path: Path) -> None:
     assert record["complete"]
     assert run.plan(options(tmp_path, smoke=True)).tag == record["tag"]
     assert run.plan(options(tmp_path)).tag == record["tag"].removesuffix("-smoke")
+
+
+def test_no_two_variants_share_a_release(tmp_path: Path) -> None:
+    tiny.dataset(tmp_path / "data")
+    tags = {
+        variant: run.plan(options(tmp_path, variant=variant), log=lambda _: None).tag
+        for variant in VARIANTS
+    }
+    assert len(set(tags.values())) == len(VARIANTS)
+    assert tags["default"].startswith("model-professional-")
+    assert tags["larger"].startswith("model-professional-larger-")
+    assert (
+        run.plan(options(tmp_path, variant="larger"), log=lambda _: None).config.network.hidden
+        == 1024
+    )
 
 
 def test_costs_the_whole_run_from_its_launch(tmp_path: Path) -> None:

@@ -13,7 +13,7 @@ import torch
 from trombone_model.data import dataset
 from trombone_model.data.sources import DATASETS
 from trombone_model.synth import config as settings
-from trombone_model.synth.config import Config, ModelName
+from trombone_model.synth.config import Config, ModelName, Variant
 from trombone_model.training import excerpts, loop, release
 
 
@@ -23,6 +23,7 @@ class Options:
     data: Path
     out: Path
     smoke: bool = False
+    variant: Variant = "default"
     config_file: Path | None = None
     stop_at: float = float("inf")
     price_per_hour: float | None = None
@@ -63,16 +64,18 @@ def plan(options: Options, log: Callable[[str], None] = print) -> Plan:
     tag says so and can never stand in for the full run.
     """
     file = options.config_file or settings.path(options.model)
-    config = settings.load(file, options.smoke)
+    variant = settings.variant_path(options.variant)
+    config = settings.load(file, options.smoke, variant)
     if config.model != options.model:
         raise ValueError(f"{file} configures {config.model}, not {options.model}")
     summary = prepared(config.dataset, options.data, log)
     hashes = {
         "codeHash": release.code_hash(),
-        "configHash": settings.config_hash(file),
+        "configHash": settings.config_hash(file, variant),
         "dataHash": summary["dataHash"],
     }
-    tag = release.release_tag(config.model, *hashes.values()) + ("-smoke" if options.smoke else "")
+    tag = release.release_tag(config.model, *hashes.values(), variant=options.variant)
+    tag += "-smoke" if options.smoke else ""
     return Plan(config, summary, hashes, tag)
 
 
@@ -105,6 +108,7 @@ def run(options: Options, log: Callable[[str], None] = print) -> Path:
     run_record = {
         "tag": tag,
         "model": config.model,
+        "variant": options.variant,
         "smoke": options.smoke,
         # A run stopped by its deadline is kept for listening but is not the finished model.
         "complete": progress.step == config.training.steps,

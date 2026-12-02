@@ -101,10 +101,11 @@ test('says when a voice has no trained model, and still shows its curves', async
             name: 'Professional (open)',
             model: 'professional',
             modelVersion: 'm',
+            variants: [{ id: 'default', modelVersion: 'm' }],
           },
-          { id: 'open', name: 'Open', model: 'mine', modelVersion: null },
-          { id: 'cup', name: 'Cup mute', model: 'mine', modelVersion: null },
-          { id: 'harmon', name: 'Harmon mute', model: 'mine', modelVersion: null },
+          { id: 'open', name: 'Open', model: 'mine', modelVersion: null, variants: [] },
+          { id: 'cup', name: 'Cup mute', model: 'mine', modelVersion: null, variants: [] },
+          { id: 'harmon', name: 'Harmon mute', model: 'mine', modelVersion: null, variants: [] },
         ],
       },
     }),
@@ -119,6 +120,43 @@ test('says when a voice has no trained model, and still shows its curves', async
   await expect(page.getByText(/There’s no audio/)).toBeVisible();
   await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
   await expectAccessible(page);
+});
+
+test('asks for the size and training chosen, for either model', async ({ page }) => {
+  await serveLibrary(page);
+  const bodies = await serveRenders(page);
+  await page.goto('/?melody=f-major-arpeggio&source=professional');
+
+  await pick(page, 'Larger');
+  await pick(page, '90k steps');
+  await expect(
+    page.getByText('Hear this melody on the professional model (larger, trained longer)'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Render' }).click();
+  await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
+  await expectAccessible(page);
+  await expect(page).toHaveURL(/source=professional&variant=larger-longer$/);
+
+  // The same variant of my model; then back to the default size, which is asked for apart.
+  await pick(page, /My model/);
+  await page.getByRole('button', { name: 'Render' }).click();
+  await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
+  await pick(page, 'Default');
+  await page.getByRole('button', { name: 'Render' }).click();
+  await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();
+
+  expect(bodies).toEqual([
+    { voice: 'professional', variant: 'larger-longer', melody: 'f-major-arpeggio' },
+    { voice: 'open', variant: 'larger-longer', melody: 'f-major-arpeggio' },
+    { voice: 'open', variant: 'longer', melody: 'f-major-arpeggio' },
+  ]);
+  // A source that is not a model has no variant to choose.
+  await pick(page, /Sine wave/);
+  await expect(page.getByRole('radiogroup', { name: 'Size' })).toBeHidden();
+  // Coming back to a model, the variant is still the one chosen.
+  await pick(page, /Professional model/);
+  await expect(page.getByRole('radio', { name: 'Larger' })).not.toBeChecked();
+  await expect(page.getByRole('radio', { name: '90k steps' })).toBeChecked();
 });
 
 test('plays an uploaded file and sends it to the model as base64', async ({ page }) => {

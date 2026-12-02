@@ -34,9 +34,11 @@ def code_hash(root: Path = MODEL) -> str:
     return digest.hexdigest()
 
 
-def release_tag(model: str, code: str, config: str, data: str) -> str:
+def release_tag(model: str, code: str, config: str, data: str, variant: str = "default") -> str:
+    """`model-<model>-<hash>`, with the variant after the model unless it is the default."""
     combined = hashlib.sha256(f"{code}\n{config}\n{data}".encode()).hexdigest()
-    return f"model-{model}-{combined[:16]}"
+    named = model if variant == "default" else f"{model}-{variant}"
+    return f"model-{named}-{combined[:16]}"
 
 
 def commit() -> str:

@@ -259,6 +259,10 @@
                         "type": "string",
                         "enum": ["professional", "open", "cup", "harmon"]
                       },
+                      "variant": {
+                        "type": "string",
+                        "enum": ["default", "longer", "larger", "larger-longer"]
+                      },
                       "melody": {
                         "type": "string",
                         "pattern": "^[a-z0-9-]{1,64}$"
@@ -273,6 +277,10 @@
                       "voice": {
                         "type": "string",
                         "enum": ["professional", "open", "cup", "harmon"]
+                      },
+                      "variant": {
+                        "type": "string",
+                        "enum": ["default", "longer", "larger", "larger-longer"]
                       },
                       "midiBase64": {
                         "type": "string",
@@ -878,9 +886,28 @@
                             "nullable": true,
                             "type": "string",
                             "minLength": 1
+                          },
+                          "variants": {
+                            "maxItems": 4,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "enum": ["default", "longer", "larger", "larger-longer"]
+                                },
+                                "modelVersion": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "required": ["id", "modelVersion"],
+                              "additionalProperties": false
+                            }
                           }
                         },
-                        "required": ["id", "name", "model", "modelVersion"],
+                        "required": ["id", "name", "model", "modelVersion", "variants"],
                         "additionalProperties": false
                       }
                     }

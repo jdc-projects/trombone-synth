@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen } from '@testing-library/react';
-import type { VoiceId } from '@trombone-synth/contracts';
+import type { VariantId, VoiceId } from '@trombone-synth/contracts';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -26,10 +26,11 @@ const respond = (body: unknown, status = 200) =>
 function Harness({
   choice = library,
   voice = 'professional',
+  variant = 'default',
   trained = true,
-}: Readonly<{ choice?: Choice; voice?: VoiceId; trained?: boolean }>) {
+}: Readonly<{ choice?: Choice; voice?: VoiceId; variant?: VariantId; trained?: boolean }>) {
   const [asked, setAsked] = useState(false);
-  const { state, retry } = useModelRender(choice, voice, asked);
+  const { state, retry } = useModelRender(choice, voice, variant, asked);
   return (
     <>
       <ModelStage
@@ -107,6 +108,23 @@ describe('A model source', () => {
       expect(fetch).toHaveBeenCalledWith(
         '/api/v1/renders',
         expect.objectContaining({ body: '{"voice":"professional","midiBase64":"AQID"}' }),
+      );
+    });
+  });
+
+  it('asks for the chosen variant', async () => {
+    const fetch = respond({ curves, notesMoved: 0, notesClamped: 0, job: null });
+    vi.stubGlobal('fetch', fetch);
+
+    renderWithQueries(<Harness variant="larger-longer" />);
+    renderPress();
+
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/v1/renders',
+        expect.objectContaining({
+          body: '{"voice":"professional","variant":"larger-longer","melody":"scale"}',
+        }),
       );
     });
   });

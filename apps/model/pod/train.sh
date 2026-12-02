@@ -2,7 +2,7 @@
 # The second stage on the training pod, run by bootstrap.sh from the cloned commit and inside its
 # time limit: install the locked environment, train, publish the release.
 #
-# Reads TROMBONE_MODEL, TROMBONE_SMOKE (1 or 0), TROMBONE_SUFFIX (tag suffix, possibly empty),
+# Reads TROMBONE_MODEL, TROMBONE_VARIANT, TROMBONE_SMOKE (1 or 0), TROMBONE_SUFFIX (tag suffix, possibly empty),
 # TROMBONE_TRIGGER (local or actions), TROMBONE_STOP_AT and TROMBONE_LAUNCHED_AT (Unix times),
 # TROMBONE_COMMIT and TROMBONE_REPOSITORY.
 set -euo pipefail
@@ -33,6 +33,7 @@ smoke=()
 price=$(uv run python -m trombone_model.training.pod price)
 log "training at \$$price an hour"
 without_credentials uv run python -m trombone_model.training "$TROMBONE_MODEL" "${smoke[@]}" \
+  --variant "${TROMBONE_VARIANT:-default}" \
   --device cuda --out /work/runs \
   --stop-at "$TROMBONE_STOP_AT" --launched-at "$TROMBONE_LAUNCHED_AT" \
   --price-per-hour "$price" --commit "$TROMBONE_COMMIT"

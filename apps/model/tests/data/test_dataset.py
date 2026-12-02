@@ -1,7 +1,7 @@
 import io
 import json
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, Literal
 
@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from tests.data.synth import hz, melody, silence, tone
+from tests.data.synth import hz, melody, quick_pitch, silence, tone
 from trombone_model.data import download, features, statistics
 from trombone_model.data.audio import PEAK, load
 from trombone_model.data.dataset import build, shown
@@ -84,13 +84,27 @@ def _scope(fixture_name: str, config: pytest.Config) -> Literal["function", "mod
     return "function" if "mutants" in Path(__file__).parts else "module"
 
 
+@pytest.fixture(autouse=True)
+def quick_tracker(request: pytest.FixtureRequest) -> Iterator[None]:
+    """
+    These tests are about how takes are cut, stored, split and summarised, so they track pitch
+    with a quick stand-in; the real tracker has its own tests, and one build here uses it.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        if not request.node.get_closest_marker("real_tracker"):
+            patch.setattr(features, "pitch", quick_pitch)
+        yield
+
+
 @pytest.fixture(scope=_scope)
 def built(
     tmp_path_factory: pytest.TempPathFactory,
-) -> tuple[Path, tuple[Source, ...], dict[str, Any]]:
+) -> Iterator[tuple[Path, tuple[Source, ...], dict[str, Any]]]:
     data = tmp_path_factory.mktemp("data")
     sources = make_sources(data)
-    return data, sources, build("tiny", sources, data)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(features, "pitch", quick_pitch)
+        yield data, sources, build("tiny", sources, data)
 
 
 def contents(folder: Path) -> dict[str, bytes]:
@@ -435,3 +449,12 @@ def test_downloads_into_the_data_folder_s_downloads(
     build("tiny", sources[1:2], tmp_path / "data")
     # Compared as text: a case-insensitive disk would take DOWNLOADS for downloads.
     assert [str(folder) for folder in fetched] == [str(tmp_path / "data" / "downloads")]
+
+
+@pytest.mark.real_tracker
+def test_measures_the_voice_with_the_real_pitch_tracker(tmp_path: Path) -> None:
+    summary = build("tiny", make_sources(tmp_path / "data"), tmp_path / "data")
+    statistics = summary["statistics"]["professional"]
+    assert (statistics["lowestNote"], statistics["highestNote"]) == (57, 69)
+    examples = statistics["examples"]
+    assert (examples["notes"], examples["slurred"], examples["tongued"]) == (42, 4, 4)

@@ -24,7 +24,9 @@ Test features and outcomes, not implementation. Push coverage where it adds valu
   dataset building (`[tool.mutmut]` in `apps/model/pyproject.toml`), not the training loop or the
   networks, whose mutants mostly time out. It must catch every mutant. One that no test could
   ever catch, such as a keyword argument equal to the library's default, is marked
-  `# pragma: no mutate` with the reason beside it.
+  `# pragma: no mutate` with the reason beside it. It is slow on the CI runners, so it has a CI
+  job of its own, Python mutation, which Turbo skips when the model is unchanged. Its dataset
+  tests track pitch with a quick stand-in; the real tracker has its own tests and one build.
 
 ## Guardrails
 

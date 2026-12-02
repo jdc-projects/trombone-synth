@@ -81,6 +81,7 @@ reportUnknownMemberType = false
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = ["real_tracker: build with the real pitch tracker, not the quick stand-in"]
 filterwarnings = ["error"]
 addopts = "--cov=trombone_model --cov-report=term-missing --cov-fail-under=90"
 

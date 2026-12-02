@@ -53,7 +53,23 @@ jobs:
       - run: npm run test:integration
       - run: npm run test:contract
       - run: npm run test:python
-      - run: npm run test:mutation
+      # The model's mutation testing has a job of its own (below).
+      - run: npx turbo run test:mutation --filter='!@trombone-synth/model'
+
+  mutation-python:
+    name: Python mutation
+    runs-on: self-hosted
+    # About 72 CPU-minutes locally, and the runners' cores are much slower; Turbo skips it when
+    # the model is unchanged.
+    timeout-minutes: 45
+    permissions:
+      contents: read # check out the code
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npx turbo run test:mutation --filter=@trombone-synth/model
 
   browser:
     name: Web, end-to-end, load

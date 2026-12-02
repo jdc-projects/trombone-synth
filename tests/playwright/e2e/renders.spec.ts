@@ -1,10 +1,9 @@
-import { execFileSync } from 'node:child_process';
-
 import { expect, test } from '@playwright/test';
 import { renderJobSchema, renderSchema } from '@trombone-synth/contracts';
 
 import { expectAccessible } from '../shared/a11y.ts';
 import { pick } from '../shared/studio.ts';
+import { valkey } from '../shared/valkey.ts';
 
 // The stack serves the untrained fixture model through the Runpod SDK's local server, so this is
 // the whole path a deployed render takes, without paying for one.
@@ -65,7 +64,7 @@ test('serves the same render again from storage, once every job is forgotten', a
     .toBe('completed');
 
   // Everything an API restart or redeploy loses, and more: the jobs and limits in Valkey.
-  execFileSync('docker', ['exec', 'trombone-synth-valkey-1', 'valkey-cli', 'FLUSHALL']);
+  valkey('FLUSHALL');
   const again = await start();
   expect(again?.status).toBe('completed');
   const audio = await request.get(`/api/v1/renders/${again?.id ?? ''}/audio`);

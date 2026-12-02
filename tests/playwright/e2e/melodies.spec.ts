@@ -6,6 +6,7 @@ import { midiFile, note } from '@trombone-synth/performance/writing';
 import { frequencyAt, readWav } from '../shared/audio.ts';
 import { expectAccessible } from '../shared/a11y.ts';
 import { pick, upload } from '../shared/studio.ts';
+import { forgetRenderRates } from '../shared/valkey.ts';
 
 test('plays a library melody through the proxy, slides intact', async ({ page }) => {
   await page.goto('/');
@@ -98,6 +99,7 @@ test('moves an uploaded melody into each voice’s own range and says so', async
     ['Harmon mute', '1 note'],
   ] as const) {
     await pick(page, voice);
+    forgetRenderRates();
     await page.getByRole('button', { name: 'Render' }).click();
     await expect(status).toContainText(`${moved} moved by octaves to fit this voice’s range.`, {
       timeout: 60_000,

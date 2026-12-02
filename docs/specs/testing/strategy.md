@@ -10,7 +10,7 @@ Test features and outcomes, not implementation. Push coverage where it adds valu
 | Web           | Playwright                                                | Built web, API mocked                                      | `tests/playwright/web`                        | `test:web`                                     |
 | End to end    | Playwright                                                | Whole built stack                                          | `tests/playwright/e2e`                        | `test:e2e`                                     |
 | Accessibility | axe-core, WCAG 2.2 AA                                     | Every UI state, inside both Playwright suites              | `tests/playwright`                            |                                                |
-| Mutation      | Stryker                                                   | TypeScript logic                                           | Per package                                   | `test:mutation`                                |
+| Mutation      | Stryker, mutmut                                           | TypeScript logic; the model's metrics, features and data   | Per package                                   | `test:mutation`                                |
 | Load          | Artillery                                                 | Built stack locally; deployed when absolute numbers matter | `tests/artillery`                             | `test:load`                                    |
 
 - Unit and integration tests need no build. No suite runs against dev mode.
@@ -20,6 +20,11 @@ Test features and outcomes, not implementation. Push coverage where it adds valu
 - Mutation runs write no CI job summary: their failing tests are injected bugs being caught.
 - The MIDI conversion has the highest bar: example-based tests per rule and mutation testing.
 - Python model code is tested with tiny tensors on CPU.
+- mutmut mutates the model's pure logic: the evaluation metrics, feature extraction, splits and
+  dataset building (`[tool.mutmut]` in `apps/model/pyproject.toml`), not the training loop or the
+  networks, whose mutants mostly time out. It must catch every mutant. One that no test could
+  ever catch, such as a keyword argument equal to the library's default, is marked
+  `# pragma: no mutate` with the reason beside it.
 
 ## Guardrails
 
@@ -27,8 +32,10 @@ Test features and outcomes, not implementation. Push coverage where it adds valu
 | ------------------------------------------- | ------------------------------------------------------------------------ |
 | Formatting                                  | Prettier, Ruff                                                           |
 | Lint                                        | ESLint (with Next, React and React Compiler rules), Ruff, react-doctor   |
+| Python dependencies                         | deptry: declared, imported and dev-only dependencies agree               |
 | Types                                       | `tsc --noEmit`, Pyright                                                  |
-| Dead code, duplication, complexity          | fallow                                                                   |
+| Dead code, duplication, complexity          | fallow; for Python, vulture and Ruff (`C90`, `PLR`)                      |
+| Python security                             | Ruff (`S`, Bandit's checks)                                              |
 | Monorepo consistency                        | sherif                                                                   |
 | Workflows, Dockerfiles, Markdown links, IaC | actionlint, hadolint, lychee, `tofu validate`                            |
 | Security                                    | [Access and security](../operations/access-and-security.md#supply-chain) |

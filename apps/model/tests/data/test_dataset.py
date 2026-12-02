@@ -3,21 +3,22 @@ import json
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pytest
 import soundfile as sf
 
 from tests.data.synth import hz, melody, silence, tone
-from trombone_model.data import statistics
-from trombone_model.data.audio import load
-from trombone_model.data.dataset import REPOSITORY, build
+from trombone_model.data import download, features, statistics
+from trombone_model.data.audio import PEAK, load
+from trombone_model.data.dataset import build, shown
 from trombone_model.data.download import sha256
 from trombone_model.data.features import SAMPLE_RATE, frame_count
 from trombone_model.data.sources import Folder, Source, Take
-from trombone_model.data.splits import assign
+from trombone_model.data.splits import assign, data_hash
 from trombone_model.data.statistics import StatisticsError
+from trombone_model.paths import REPOSITORY
 
 RUN = tuple(range(57, 70))
 SLURRED = melody([(57, 0.4), (60, 0.4), (62, 0.4)])
@@ -75,7 +76,15 @@ def make_sources(data: Path) -> tuple[Source, ...]:
     )
 
 
-@pytest.fixture(scope="module")
+def _scope(fixture_name: str, config: pytest.Config) -> Literal["function", "module"]:
+    """
+    Built once a module, except under mutation testing, which runs from a copy in `mutants/`: it
+    credits a test only with the code the test itself runs, so there each test builds its own.
+    """
+    return "function" if "mutants" in Path(__file__).parts else "module"
+
+
+@pytest.fixture(scope=_scope)
 def built(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> tuple[Path, tuple[Source, ...], dict[str, Any]]:
@@ -240,3 +249,189 @@ def test_builds_committed_recordings_by_voice_without_the_test_tunes(
         for file in summary["files"]
     }
     assert peaks["cup"] == pytest.approx(peaks["open"] / 2, rel=0.01)
+
+
+def test_describes_the_dataset_in_full(
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
+) -> None:
+    data, _, summary = built
+    out = data / "tiny"
+    assert sorted(path.name for path in data.iterdir()) == ["downloads", "raw", "tiny"]
+    assert sorted(path.name for path in out.iterdir()) == ["audio", "dataset.json", "features"]
+    assert (out / "dataset.json").read_text() == json.dumps(summary, indent=2) + "\n"
+    assert list(summary) == [
+        "dataset",
+        "dataHash",
+        "sampleRate",
+        "frameRate",
+        "pitchTracker",
+        "sources",
+        "splits",
+        "statistics",
+        "files",
+    ]
+    assert (summary["dataset"], summary["sampleRate"], summary["frameRate"]) == (
+        "tiny",
+        SAMPLE_RATE,
+        features.FRAME_RATE,
+    )
+    assert summary["pitchTracker"] == features.TRACKER
+    files = summary["files"]
+    assert summary["dataHash"] == data_hash(
+        (file["id"], file["memberSha256"], file["split"]) for file in files
+    )
+    assert summary["splits"] == {
+        split: len([file for file in files if file["split"] == split])
+        for split in ("train", "validation")
+    }
+
+
+def test_describes_each_source_and_where_it_came_from(
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
+) -> None:
+    data, sources, summary = built
+    for source in sources:
+        raw = data / "raw" / source.name
+        members = sorted(
+            path for path in raw.rglob("*.wav") if "recordings/test" not in path.as_posix()
+        )
+        stored = [file for file in summary["files"] if file["source"] == source.name]
+        prepared = sum(len(load(data / "tiny/audio" / f"{file['id']}.flac")) for file in stored)
+        assert summary["sources"][source.name] == {
+            "url": source.url,
+            "sha256": source.sha256,
+            "files": len(members),
+            "takes": len(stored),
+            "recordedSeconds": round(sum(sf.info(path).duration for path in members), 1),
+            "preparedSeconds": round(prepared / SAMPLE_RATE, 1),
+        }
+
+
+def test_describes_each_file_and_stores_its_features(
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
+) -> None:
+    data, _, summary = built
+    for file in summary["files"]:
+        assert list(file) == [
+            "id",
+            "source",
+            "voice",
+            "member",
+            "memberSha256",
+            "split",
+            "seconds",
+            "note",
+            "articulation",
+        ]
+        assert file["id"].split("/")[0] == file["source"]
+        assert file["memberSha256"] == sha256(data / "raw" / file["source"] / file["member"])
+        stored = load(data / "tiny/audio" / f"{file['id']}.flac")
+        assert file["seconds"] == round(len(stored) / SAMPLE_RATE, 3)
+    first = summary["files"][0]["id"]
+    table = np.load(data / "tiny/features" / f"{first}.npy")
+    expected = features.extract(load(data / "tiny/audio" / f"{first}.flac"))
+    assert np.array_equal(table, expected)
+
+
+def test_keeps_each_take_s_note_and_articulation(
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
+) -> None:
+    files = {file["id"]: file for file in built[2]["files"]}
+    assert [files[f"singles/single-{index}"]["note"] for index in (1, 2, 3)] == [60, 60, 60]
+    phrases = [file for file in files.values() if file["source"] == "phrases"]
+    assert {(file["note"], file["articulation"]) for file in phrases} == {
+        (None, "legato"),
+        (None, "staccato"),
+    }
+
+
+def test_brings_each_source_s_loudest_peak_to_the_same_level(
+    built: tuple[Path, tuple[Source, ...], dict[str, Any]],
+) -> None:
+    data, sources, summary = built
+    for source in sources:
+        peak = max(
+            float(np.abs(load(data / "tiny/audio" / f"{file['id']}.flac")).max())
+            for file in summary["files"]
+            if file["source"] == source.name
+        )
+        assert peak == pytest.approx(PEAK, rel=1e-3)
+
+
+def test_shows_a_folder_from_the_repository_s_root_when_inside_it(tmp_path: Path) -> None:
+    assert shown(REPOSITORY / "recordings") == "recordings"
+    assert shown(tmp_path) == str(tmp_path)
+
+
+def test_names_files_safely_but_keeps_dots_and_dashes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    downloads = tmp_path / "data" / "downloads"
+    downloads.mkdir(parents=True)
+    odd = source(
+        downloads,
+        "odd",
+        {"a b+c.d-e.wav": separate((60,), 0.3)},
+        lambda _: Take("professional", (60,), False, "normal"),
+    )
+
+    def unmeasured(_items: list[statistics.Item]) -> dict[str, Any]:
+        return {"examples": {}}
+
+    def unchecked(_voice: str, found: dict[str, Any]) -> dict[str, Any]:
+        return found
+
+    monkeypatch.setattr(statistics, "measure", unmeasured)
+    monkeypatch.setattr("trombone_model.data.dataset._checked", unchecked)
+    summary = build("odd", (odd,), tmp_path / "data")
+    assert [file["id"] for file in summary["files"]] == ["odd/a-b-c.d-e"]
+
+
+def _unmeasured(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Statistics need a whole range of notes; these tests build from a take or two."""
+
+    def measure(_items: list[statistics.Item]) -> dict[str, Any]:
+        return {"examples": {}}
+
+    def unchecked(_voice: str, found: dict[str, Any]) -> dict[str, Any]:
+        return found
+
+    monkeypatch.setattr(statistics, "measure", measure)
+    monkeypatch.setattr("trombone_model.data.dataset._checked", unchecked)
+
+
+def test_records_seconds_to_the_millisecond(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A take that sounds to the very end of its file is as long as the file, to the sample.
+    folder = tmp_path / "recordings"
+    folder.mkdir()
+    sf.write(
+        folder / "cut.wav", np.concatenate([silence(0.3), tone(hz(60), 0.5)[:-7]]), SAMPLE_RATE
+    )
+    source = Folder("cut", folder, "*.wav", lambda _: Take("open", (60,), False, "normal"))
+    _unmeasured(monkeypatch)
+
+    summary = build("cut", (source,), tmp_path / "data")
+
+    stored = load(tmp_path / "data/cut/audio/cut/cut.flac")
+    assert len(stored) % (SAMPLE_RATE // 1000)
+    assert summary["files"][0]["seconds"] == round(len(stored) / SAMPLE_RATE, 3)
+
+
+def test_downloads_into_the_data_folder_s_downloads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sources = make_sources(tmp_path / "data")
+    fetched: list[Path] = []
+    fetch = download.fetch
+
+    def recorded(source: Source, folder: Path) -> Path:
+        fetched.append(folder)
+        return fetch(source, folder)
+
+    monkeypatch.setattr(download, "fetch", recorded)
+    _unmeasured(monkeypatch)
+    build("tiny", sources[1:2], tmp_path / "data")
+    # Compared as text: a case-insensitive disk would take DOWNLOADS for downloads.
+    assert [str(folder) for folder in fetched] == [str(tmp_path / "data" / "downloads")]

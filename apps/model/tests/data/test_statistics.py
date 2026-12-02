@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -8,9 +7,10 @@ from jsonschema import Draft202012Validator
 
 from tests.data.synth import hz, table
 from trombone_model.data.statistics import Item, StatisticsError, measure
+from trombone_model.paths import CONTRACTS
 
 SILENT = -100.0
-VOICE_SCHEMA = Path(__file__).parents[4] / "packages/contracts/generated/voice-manifest.schema.json"
+VOICE_SCHEMA = CONTRACTS / "voice-manifest.schema.json"
 
 
 def note(midi: int, level: float, label: int | None = None, attack: int = 10) -> Item:

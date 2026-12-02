@@ -24,7 +24,8 @@ def assign(file_id: str) -> Split:
     adding one moves no other.
     """
     draw = int.from_bytes(hashlib.sha256(file_id.encode()).digest()[:8]) / 2**64
-    return "validation" if draw < VALIDATION_SHARE else "train"
+    # A draw lands exactly on the share once in 2^64 files, so either comparison will do.
+    return "validation" if draw < VALIDATION_SHARE else "train"  # pragma: no mutate
 
 
 def data_hash(files: Iterable[tuple[str, str, Split]]) -> str:

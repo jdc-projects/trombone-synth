@@ -11,3 +11,4 @@ LICENSE
 **/test-results/
 **/playwright-report/
 **/.stryker-tmp/
+**/mutants/

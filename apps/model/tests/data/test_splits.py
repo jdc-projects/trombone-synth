@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -53,3 +54,11 @@ def test_the_hash_changes_with_any_file_its_input_or_its_split(
     changed: list[tuple[str, str, Split]],
 ) -> None:
     assert data_hash(changed) != data_hash(FILES)
+
+
+def test_the_hash_is_of_each_file_on_its_own_line() -> None:
+    # Pinned: the hash names every dataset and model release, so changing how it is made would
+    # rename them all.
+    files: list[tuple[str, str, Split]] = [("a", "1", "train"), ("b", "2", "validation")]
+    lines = b'["a", "1", "train"]\n["b", "2", "validation"]'
+    assert data_hash(files) == hashlib.sha256(lines).hexdigest()

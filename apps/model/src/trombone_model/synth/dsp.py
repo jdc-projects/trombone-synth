@@ -9,8 +9,8 @@ import math
 from typing import Any
 
 import torch
-import torch.nn.functional as functional
 from torch import Tensor, nn
+from torch.nn import functional
 
 from trombone_model.data.features import HOP, SAMPLE_RATE
 

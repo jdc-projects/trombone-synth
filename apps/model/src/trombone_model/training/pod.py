@@ -7,6 +7,7 @@ import json
 import os
 import sys
 from dataclasses import dataclass
+from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,7 @@ def price(environment: dict[str, str], transport: httpx.BaseTransport | None = N
     with httpx.Client(base_url=RUNPOD_API, transport=transport, timeout=30) as client:
         for key in filter(None, keys):
             response = client.get(f"/v2/pods/{pod}", headers={"Authorization": f"Bearer {key}"})
-            if response.status_code == 200:
+            if response.status_code == HTTPStatus.OK:
                 return float(response.json()["cost"])
     raise RuntimeError(f"No key could read pod {pod}")
 
@@ -97,7 +98,7 @@ def publish(
     }
     with httpx.Client(headers=headers, transport=transport, timeout=120) as client:
         existing = client.get(f"{GITHUB_API}/repos/{repository}/releases/tags/{release.tag}")
-        if existing.status_code == 200:
+        if existing.status_code == HTTPStatus.OK:
             if not release.prerelease:
                 print(f"{release.tag} is already published", file=sys.stderr)
                 return existing.json()["html_url"]
@@ -107,7 +108,7 @@ def publish(
             deleted = client.delete(f"{GITHUB_API}/repos/{repository}/git/refs/tags/{release.tag}")
             if deleted.status_code not in (204, 404, 422):
                 deleted.raise_for_status()
-        elif existing.status_code != 404:
+        elif existing.status_code != HTTPStatus.NOT_FOUND:
             existing.raise_for_status()
 
         created = client.post(
@@ -151,16 +152,17 @@ def _attach(client: httpx.Client, release: Release, repository: str, draft: int)
 
 
 def main(arguments: list[str], environment: dict[str, str]) -> None:
-    if arguments == ["price"]:
-        print(price(environment))
-    elif len(arguments) == 2 and arguments[0] == "publish":
-        release = plan(Path(arguments[1]), environment)
-        url = publish(
-            release, environment["TROMBONE_REPOSITORY"], environment["RELEASE_GITHUB_TOKEN"]
-        )
-        print(url)
-    else:
-        raise SystemExit(__doc__)
+    match arguments:
+        case ["price"]:
+            print(price(environment))
+        case ["publish", folder]:
+            release = plan(Path(folder), environment)
+            url = publish(
+                release, environment["TROMBONE_REPOSITORY"], environment["RELEASE_GITHUB_TOKEN"]
+            )
+            print(url)
+        case _:
+            raise SystemExit(__doc__)
 
 
 if __name__ == "__main__":  # pragma: no cover - the pod's entry point

@@ -11,14 +11,15 @@ import argparse
 import json
 from pathlib import Path
 
-from trombone_model.data.dataset import DATA, REPOSITORY
+from trombone_model.data.dataset import DATA
 from trombone_model.data.sources import DATASETS, RECORDINGS
 from trombone_model.evaluation import report, studies
+from trombone_model.paths import MODEL, REPOSITORY
 from trombone_model.serving.handler import load_models
 from trombone_model.training.run import prepared
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--models", type=Path, default=REPOSITORY / "apps/model/models")
+parser.add_argument("--models", type=Path, default=MODEL / "models")
 parser.add_argument("--data", type=Path, default=DATA)
 parser.add_argument("--readme", type=Path, default=REPOSITORY / "README.md")
 parser.add_argument("--app", type=Path, default=REPOSITORY / "apps/web/src/content/evaluation.json")

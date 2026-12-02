@@ -1,6 +1,7 @@
 """The pod's bootstrap, run with stand-ins for curl and git: it must always terminate the pod."""
 
 import os
+import shutil
 import signal
 import stat
 import subprocess
@@ -9,7 +10,9 @@ from pathlib import Path
 
 import pytest
 
-BOOTSTRAP = Path(__file__).parents[2] / "pod/bootstrap.sh"
+from trombone_model.paths import MODEL
+
+BOOTSTRAP = MODEL / "pod/bootstrap.sh"
 
 CURL = """#!/usr/bin/env bash
 echo "$@" >> "$CALLS"
@@ -54,8 +57,9 @@ def pod(tmp_path: Path) -> dict[str, str]:
 
 def start(pod: dict[str, str], training: str) -> subprocess.Popen[str]:
     Path(pod["FAKE_TRAIN"]).write_text(f'touch "$RAN"\n{training}\n')
-    return subprocess.Popen(
-        ["bash", str(BOOTSTRAP)],
+    # The repository's own bootstrap script, under bash as the pod runs it.
+    return subprocess.Popen(  # noqa: S603
+        [shutil.which("bash") or "/bin/bash", str(BOOTSTRAP)],
         env=pod,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,

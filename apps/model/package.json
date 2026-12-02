@@ -5,7 +5,7 @@
   "license": "GPL-3.0-only",
   "scripts": {
     "setup:python": "uv sync --locked",
-    "lint": "uv run --locked ruff check && uv run --locked ruff format --check",
+    "lint": "uv run --locked ruff check && uv run --locked ruff format --check && uv run --locked deptry src && uv run --locked vulture src tests scripts vulture_allowlist.py",
     "typecheck": "uv run --locked pyright",
     "test:python": "uv run --locked pytest",
     "data:professional": "uv run --locked python -m trombone_model.data professional",
@@ -13,7 +13,8 @@
     "fit": "uv run --locked python -m trombone_model.training",
     "dev": "uv run --locked python -m trombone_model.serving.local",
     "start": "uv run --locked python -m trombone_model.serving.local",
-    "evaluate": "uv run --locked python -m trombone_model.evaluation"
+    "evaluate": "uv run --locked python -m trombone_model.evaluation",
+    "test:mutation": "uv run --locked mutmut run && uv run --locked mutmut export-cicd-stats && uv run --locked python scripts/mutation_score.py"
   },
   "dependencies": {
     "@trombone-synth/contracts": "*"

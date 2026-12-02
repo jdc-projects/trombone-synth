@@ -6,7 +6,9 @@ from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any, Literal, cast
 
-CONFIGS = Path(__file__).parents[3] / "configs"
+from trombone_model.paths import MODEL
+
+CONFIGS = MODEL / "configs"
 
 type ModelName = Literal["professional", "mine"]
 

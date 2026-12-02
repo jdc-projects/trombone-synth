@@ -72,11 +72,17 @@ def _ends_at_one(curve: Curve) -> Curve:
     return (curve - curve[0]) / (curve[-1] - curve[0])
 
 
+# How far from silence to the note's level counts as having reached it, and as near silence.
+AT_LEVEL = 0.95
+NEAR_SILENCE = 0.05
+SEMITONES_PER_OCTAVE = 12
+
+
 # Half a note's voiced frames are at or above its level, so both find somewhere at the level.
 def _attack(progress: Curve) -> Curve | None:
     """From the last moment near silence to the first at the note's level."""
-    end = int(np.flatnonzero(progress >= 0.95)[0])
-    quiet = np.flatnonzero(progress[:end] <= 0.05)
+    end = int(np.flatnonzero(progress >= AT_LEVEL)[0])
+    quiet = np.flatnonzero(progress[:end] <= NEAR_SILENCE)
     if not len(quiet):
         return None
     return _ends_at_one(progress[int(quiet[-1]) : end + 1])
@@ -84,8 +90,8 @@ def _attack(progress: Curve) -> Curve | None:
 
 def _release(progress: Curve) -> Curve | None:
     """From the last moment at the note's level to the first near silence after it."""
-    start = int(np.flatnonzero(progress >= 0.95)[-1])
-    quiet = np.flatnonzero(progress[start:] <= 0.05)
+    start = int(np.flatnonzero(progress >= AT_LEVEL)[-1])
+    quiet = np.flatnonzero(progress[start:] <= NEAR_SILENCE)
     if not len(quiet):
         return None
     return _ends_at_one(1 - progress[start : start + int(quiet[0]) + 1])
@@ -225,7 +231,7 @@ def measure(items: list[Item]) -> dict[str, Any]:
         progress = (note.item.loudness - silence) / (level - silence)
         attacks += [curve for curve in [_attack(progress)] if curve is not None]
         releases += [curve for curve in [_release(progress)] if curve is not None]
-    if highest - lowest < 12:
+    if highest - lowest < SEMITONES_PER_OCTAVE:
         raise StatisticsError(
             "The range is under an octave, so not every note can be moved into it"
         )

@@ -42,17 +42,25 @@ def level_matched(audio: Audio) -> Audio:
 
 def log_mel(audio: Audio) -> Spectrogram:
     """Mel bands by frame, in dB."""
+    # Lines marked `no mutate` state settings that equal librosa's defaults, or a cast to the type
+    # the value already has: mutating them changes nothing, so no test could tell.
     power: Any = librosa.feature.melspectrogram(
-        y=audio, sr=SAMPLE_RATE, n_fft=N_FFT, hop_length=MEL_HOP, n_mels=MEL_BANDS, power=2.0
+        y=audio,
+        sr=SAMPLE_RATE,
+        n_fft=N_FFT,  # pragma: no mutate
+        hop_length=MEL_HOP,
+        n_mels=MEL_BANDS,  # pragma: no mutate
+        power=2.0,  # pragma: no mutate
     )
+    squared = np.asarray(power, dtype=np.float64)  # pragma: no mutate
     with np.errstate(divide="ignore"):
-        decibels = 10 * np.log10(np.asarray(power, dtype=np.float64))
+        decibels = 10 * np.log10(squared)
     return np.maximum(decibels, MEL_FLOOR_DB)
 
 
 def in_step(first: Spectrogram, second: Spectrogram) -> Pairs:
     """Frame pairs for two signals that keep the same time, up to the shorter."""
-    frames = np.arange(min(first.shape[1], second.shape[1]), dtype=np.int64)
+    frames = np.arange(min(first.shape[1], second.shape[1]), dtype=np.int64)  # pragma: no mutate
     return np.stack([frames, frames], axis=1)
 
 
@@ -62,16 +70,30 @@ def aligned(first: Audio, second: Audio) -> Pairs:
     compared note with note. Chroma follows pitch class and not timbre, so warping cannot hide a
     difference in sound by pairing whichever frames sound most alike.
     """
-    # The floor gives a silent frame a flat chroma, so rests pair with rests instead of failing.
-    chroma = [
-        CHROMA_FLOOR
-        + np.asarray(
-            librosa.feature.chroma_stft(y=audio, sr=SAMPLE_RATE, n_fft=N_FFT, hop_length=MEL_HOP)
-        )
-        for audio in (first, second)
-    ]
-    path: Any = librosa.sequence.dtw(X=chroma[0], Y=chroma[1], metric="cosine", backtrack=True)[1]
-    return np.asarray(path, dtype=np.int64)[::-1]
+    path: Any = librosa.sequence.dtw(
+        X=chroma(first),
+        Y=chroma(second),
+        metric="cosine",  # pragma: no mutate SciPy reads it in any case
+        backtrack=True,  # pragma: no mutate librosa's default
+    )[1]
+    pairs = np.asarray(path, dtype=np.int64)  # pragma: no mutate
+    # librosa lists the path from the end.
+    return pairs[::-1]
+
+
+def chroma(audio: Audio) -> Spectrogram:
+    """
+    Pitch classes by frame, at the log-mel spectrogram's frame rate. The floor gives a silent
+    frame a flat chroma, so rests pair with rests instead of failing.
+    """
+    classes: Any = librosa.feature.chroma_stft(
+        y=audio,
+        sr=SAMPLE_RATE,
+        n_fft=N_FFT,  # pragma: no mutate librosa's default
+        hop_length=MEL_HOP,
+    )
+    values = np.asarray(classes, dtype=np.float64)  # pragma: no mutate
+    return CHROMA_FLOOR + values
 
 
 def spectral_distance(first: Spectrogram, second: Spectrogram, pairs: Pairs) -> float | None:
@@ -106,7 +128,8 @@ def loudness_errors(wanted_db: Curve, wanted: Mask, made: npt.NDArray[np.void]) 
 def moving(f0_hz: Curve) -> Mask:
     """Frames where the requested pitch is changing: slides, slurs and the steps between notes."""
     cents = 1200 * np.abs(np.diff(np.log2(f0_hz), prepend=np.log2(f0_hz[:1])))
-    return cents > MOVING_CENTS_PER_FRAME
+    # A step of exactly one cent is never computed exactly, so either comparison will do.
+    return cents > MOVING_CENTS_PER_FRAME  # pragma: no mutate
 
 
 def summary(values: list[Curve]) -> dict[str, float | None]:

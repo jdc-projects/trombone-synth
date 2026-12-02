@@ -88,6 +88,7 @@ def test_silence_is_unvoiced_at_the_lowest_pitch() -> None:
 
 def test_evens_out_a_tracker_a_frame_short_or_over() -> None:
     assert fit_frames(np.array([1.0, 2.0]), 4).tolist() == [1, 2, 2, 2]
+    assert fit_frames(np.array([1.0, 2.0, 3.0]), 5).tolist() == [1, 2, 3, 3, 3]
     assert fit_frames(np.array([1.0, 2.0, 3.0]), 2).tolist() == [1, 2]
 
 
@@ -105,3 +106,11 @@ def test_follows_slow_and_fast_slides_without_flattening_them() -> None:
     # Flattening would leave the quick slide's turn hundreds of cents short.
     assert np.percentile(cents, 95) < 15
     assert cents.max() < 40
+
+
+def test_holds_the_pitch_after_a_note_that_starts_at_once() -> None:
+    f0, voiced = pitch(np.concatenate([tone(220, 0.4, ramp=0.001), silence(0.3)]))
+    assert voiced[0]
+    assert not voiced[-20:].any()
+    last = np.flatnonzero(voiced)[-1]
+    assert f0[-20:] == pytest.approx(f0[last])

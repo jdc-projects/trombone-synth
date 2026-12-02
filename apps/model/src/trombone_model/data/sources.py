@@ -9,7 +9,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-RECORDINGS = Path(__file__).parents[5] / "recordings"
+from trombone_model.paths import REPOSITORY
+
+RECORDINGS = REPOSITORY / "recordings"
 
 STEPS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 

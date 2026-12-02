@@ -18,12 +18,11 @@ import torch
 from jsonschema import Draft202012Validator
 
 from trombone_model.data.features import SAMPLE_RATE, Audio
+from trombone_model.paths import CONTRACTS
 from trombone_model.synth import weights
 from trombone_model.synth.network import Voice
 
-SCHEMA_PATH = (
-    Path(__file__).parents[5] / "packages/contracts/generated/inference-request.schema.json"
-)
+SCHEMA_PATH = CONTRACTS / "inference-request.schema.json"
 MODELS = Path(os.environ.get("TROMBONE_MODELS", "/models"))
 
 type Job = dict[str, Any]

@@ -41,3 +41,6 @@ cluster.yml
 
 # Arrays from the pitch tracker comparison (decision 0019)
 docs/decisions/0019-pitch-tracker/out/
+
+# mutmut's working copy and results
+/apps/model/mutants/

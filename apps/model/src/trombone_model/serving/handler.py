@@ -51,17 +51,30 @@ def device(requested: str | None = None) -> torch.device:
     return torch.device(requested or ("cuda" if torch.cuda.is_available() else "cpu"))
 
 
-def load_models(folder: Path = MODELS, on: torch.device | None = None) -> dict[str, Model]:
-    """Each voice's model, from one folder per model release: its weights and its `run.json`."""
+# A voice and a variant of its model.
+type Key = tuple[str, str]
+
+
+def load_models(folder: Path = MODELS, on: torch.device | None = None) -> dict[Key, Model]:
+    """
+    Each voice's model in each variant, from one folder per model release: its weights and its
+    `run.json`, which names the variant (a release from before variants is the default).
+    """
     target = on or device()
-    models: dict[str, Model] = {}
+    models: dict[Key, Model] = {}
     releases = sorted(path for path in folder.glob("*") if (path / "model.safetensors").exists())
     for release in releases:
         record = json.loads((release / "run.json").read_text())
         voice = weights.load_voice(release / "model.safetensors").to(target)
         model = Model(voice, record["releaseTag"])
-        models |= dict.fromkeys(model.voice.config.voices, model)
+        variant = record.get("variant", "default")
+        models |= {(id_, variant): model for id_ in model.voice.config.voices}
     return models
+
+
+def of_variant(models: dict[Key, Model], variant: str = "default") -> dict[str, Model]:
+    """One variant's model for each voice that has it."""
+    return {voice: model for (voice, kind), model in models.items() if kind == variant}
 
 
 def flac_base64(audio: Audio) -> str:
@@ -74,7 +87,7 @@ def flac_base64(audio: Audio) -> str:
 
 
 def make_handler(
-    models: dict[str, Model], validator: Draft202012Validator | None = None
+    models: dict[Key, Model], validator: Draft202012Validator | None = None
 ) -> Handler:
     check = validator or load_validator()
 
@@ -85,9 +98,10 @@ def make_handler(
             return {"error": f"Invalid request: {errors[0]}"}
         if len(request["f0Hz"]) != len(request["loudnessDb"]):
             return {"error": "Invalid request: f0Hz and loudnessDb must be the same length"}
-        model = models.get(request["voice"])
+        variant = request.get("variant", "default")
+        model = models.get((request["voice"], variant))
         if model is None:
-            return {"error": f"No model is loaded for the {request['voice']} voice"}
+            return {"error": f"No {variant} model is loaded for the {request['voice']} voice"}
         audio = weights.render(
             model.voice,
             request["voice"],

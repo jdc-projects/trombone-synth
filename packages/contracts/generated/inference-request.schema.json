@@ -10,6 +10,10 @@
       "type": "string",
       "enum": ["professional", "open", "cup", "harmon"]
     },
+    "variant": {
+      "type": "string",
+      "enum": ["default", "longer", "larger", "larger-longer"]
+    },
     "f0Hz": {
       "minItems": 1,
       "maxItems": 15000,

@@ -31,6 +31,7 @@ VALID: dict[str, Any] = {
 def handle(tmp_path_factory: pytest.TempPathFactory) -> Any:
     folder = tmp_path_factory.mktemp("models")
     fixture.write(folder, tiny.CONFIG)
+    fixture.write(folder, tiny.CONFIG, "larger")
     return make_handler(load_models(folder))
 
 
@@ -39,6 +40,7 @@ INVALID: list[Any] = [
     {},
     VALID | {"voice": "flute"},
     VALID | {"version": 2},
+    VALID | {"variant": "huge"},
     VALID | {"f0Hz": []},
     VALID | {"extra": True},
     VALID | {"loudnessDb": [-30.0, -31.0]},
@@ -61,10 +63,24 @@ def test_renders_flac_covering_every_frame(handle: Any) -> None:
     assert np.isfinite(audio).all()
 
 
-def test_says_which_voice_has_no_model(handle: Any) -> None:
+def test_renders_the_variant_asked_for(handle: Any) -> None:
+    assert handle({"input": VALID | {"variant": "larger"}})["modelVersion"] == "fixture-larger"
+    assert handle({"input": VALID | {"variant": "default"}})["modelVersion"] == fixture.TAG
+
+
+def test_says_which_voice_and_variant_has_no_model(handle: Any) -> None:
     assert handle({"input": VALID | {"voice": "harmon"}}) == {
-        "error": "No model is loaded for the harmon voice"
+        "error": "No default model is loaded for the harmon voice"
     }
+    assert handle({"input": VALID | {"variant": "longer"}}) == {
+        "error": "No longer model is loaded for the professional voice"
+    }
+
+
+def test_a_release_from_before_variants_is_the_default(tmp_path: Path) -> None:
+    release = fixture.write(tmp_path, tiny.CONFIG)
+    (release / "run.json").write_text(json.dumps({"releaseTag": "old", "model": "professional"}))
+    assert set(load_models(tmp_path)) == {("professional", "default")}
 
 
 def test_loads_nothing_from_an_empty_folder(tmp_path: Path) -> None:
@@ -85,7 +101,8 @@ def test_never_clips_and_otherwise_keeps_the_level() -> None:
 def test_the_real_fixtures_stand_in_for_both_models(tmp_path: Path) -> None:
     assert fixture.write(tmp_path).name == "professional"
     assert fixture.write(tmp_path, fixture.MINE).name == "mine"
-    assert set(load_models(tmp_path)) == {"professional", "open", "cup", "harmon"}
+    voices = {"professional", "open", "cup", "harmon"}
+    assert set(load_models(tmp_path)) == {(voice, "default") for voice in voices}
     assert not (tmp_path / "professional/manifest.json").exists()
     manifest = json.loads((tmp_path / "mine/manifest.json").read_text())
     validator = Draft202012Validator(json.loads(MANIFEST_SCHEMA.read_text()))

@@ -42,6 +42,8 @@ The published write-up must say so.
 | Professional model                        | Endpoint | Model B                           |
 | My model: Open, Cup or Harmon             | Endpoint | Model A                           |
 
+- For either model, choose its size (default or larger) and how long it trained (30k or 90k steps),
+  to hear whether either makes a difference ([variants](../architecture/model.md#variants)).
 - Play, seek and download the result, following the melody on a piano roll.
 - Model sources render only when asked, as each render is paid for.
 - See the pitch and loudness curves the model received.

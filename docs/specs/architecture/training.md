@@ -10,6 +10,10 @@ Training runs on a short-lived Runpod pod and publishes its result as a
 | Local          | `npm run train` (`train:professional`, `train:mine`)                  | Waits, then updates `models.lock.json` locally; no PR                   |
 | GitHub Actions | Manual dispatch only, with a model selector (all, professional, mine) | Starts the pod and exits; the lockfile change arrives as a pull request |
 
+Both train the default [variant](model.md#variants) unless told otherwise: `--variant <variant>`,
+repeated for several, or the workflow's variant selector. Each variant of each model is its own
+run, on its own pod (`trombone-synth-train-<model>[-<variant>]`), so variants train side by side.
+
 ## Flow
 
 ```mermaid
@@ -61,6 +65,11 @@ merely stopped by the process ending.
 | Limit                | Smoke run | Full run |
 | -------------------- | --------- | -------- |
 | Deadline from launch | 20 min    | 4 h      |
+
+A full run's deadline is sized to its variant: 4 h for the default, the larger and the second
+seed, 6 h for the longer and 9 h for the larger and longer. The default trains in under an hour on
+the full-run GPUs; three times the steps take about three times as long, and the larger network
+about half as long again a step. A smoke run keeps its 20 minutes whatever the variant.
 
 1. The launcher passes an absolute deadline, so a restart cannot start a fresh timer. Training
    stops early enough to leave time for the metrics and publishing (4 min for smoke, 20 min

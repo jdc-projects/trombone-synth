@@ -45,29 +45,34 @@ describe('records', () => {
     expect(deployable(release({ tag_name: `${TAG}-partial-1`, prerelease: true }))).toBe(false);
   });
 
-  it('locks a model to its release and asset digests', () => {
-    const current = { version: 1 as const, models: { professional: null, mine: null } };
+  it('locks a model’s variant to its release and asset digests, keeping the others', () => {
+    const assets = {
+      'model.safetensors': digest('a'),
+      'manifest.json': digest('b'),
+      'run.json': digest('c'),
+    };
+    const earlier = { tag: 'model-professional-larger-ffffffffffffffff', assets };
+    const current = {
+      version: 2 as const,
+      models: { professional: { larger: earlier }, mine: {} },
+    };
 
-    expect(lock(current, 'professional', release())).toEqual({
-      version: 1,
-      models: {
-        professional: {
-          tag: TAG,
-          assets: {
-            'model.safetensors': digest('a'),
-            'manifest.json': digest('b'),
-            'run.json': digest('c'),
-          },
-        },
-        mine: null,
-      },
+    expect(lock(current, release())).toEqual({
+      version: 2,
+      models: { professional: { larger: earlier, default: { tag: TAG, assets } }, mine: {} },
     });
+    expect(
+      lock(current, release({ tag_name: 'model-mine-longer-0123456789abcdef' })).models.mine,
+    ).toEqual({ longer: { tag: 'model-mine-longer-0123456789abcdef', assets } });
   });
 
-  it('refuses a release missing a digest', () => {
-    const current = { version: 1 as const, models: { professional: null, mine: null } };
+  it('refuses a release missing a digest, or one that is not deployable', () => {
+    const current = { version: 2 as const, models: { professional: {}, mine: {} } };
 
-    expect(() => lock(current, 'professional', release({ assets: [] }))).toThrow(/no digest/);
+    expect(() => lock(current, release({ assets: [] }))).toThrow(/no digest/);
+    expect(() => lock(current, release({ tag_name: `${TAG}-smoke` }))).toThrow(
+      /not a deployable release/,
+    );
   });
 
   it('appends a run to the experiment log', () => {

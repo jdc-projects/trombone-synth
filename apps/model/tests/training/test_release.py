@@ -49,6 +49,12 @@ def test_the_tag_names_the_model_and_its_hashes() -> None:
     assert release.release_tag("professional", "c", "f", "e") != tag
 
 
+def test_a_variant_s_tag_names_it_after_the_model() -> None:
+    tag = release.release_tag("mine", "c", "f", "d", variant="larger-longer")
+    assert re.fullmatch(r"model-mine-larger-longer-[0-9a-f]{16}", tag)
+    assert tag.endswith(release.release_tag("mine", "c", "f", "d").removeprefix("model-mine"))
+
+
 def test_the_commit_is_the_checked_out_one() -> None:
     assert re.fullmatch(r"[0-9a-f]{40}", release.commit())
 

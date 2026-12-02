@@ -6,6 +6,10 @@
  * a slow link. Instead each pushed image carries its build cache inline and is also tagged
  * `cache`, and the next build reuses its unchanged layers. Downloading them is quick; their digests
  * stay the same, so the registry already has them and the push skips them.
+ *
+ * A reused layer never changes, so one that takes the OS's security fixes would keep the fixes of
+ * the day it was first built. The date is passed as `OS_UPDATES`, which the Dockerfiles declare
+ * just before taking them, so that layer, and those after it, are built again each day.
  */
 
 /** The tag the deploy moves to each image it pushes, for the next build to reuse. */
@@ -17,15 +21,25 @@ interface Build {
   labels?: Record<string, string>;
   /** The image whose layers to reuse, such as `ghcr.io/owner/repo/web:cache`; none builds afresh. */
   cacheFrom?: string;
+  /** When the build runs; only its UTC date is used. */
+  now?: Date;
 }
 
 /** Arguments for `docker` that build the image and load it into the local Docker. */
-export function buildArgs({ dockerfile, tags, labels = {}, cacheFrom }: Build): string[] {
+export function buildArgs({
+  dockerfile,
+  tags,
+  labels = {},
+  cacheFrom,
+  now = new Date(),
+}: Build): string[] {
   return [
     'build',
     '--load',
     '--file',
     dockerfile,
+    '--build-arg',
+    `OS_UPDATES=${now.toISOString().slice(0, 10)}`,
     ...Object.entries(labels).flatMap(([key, value]) => ['--label', `${key}=${value}`]),
     ...tags.flatMap((tag) => ['--tag', tag]),
     // Inline: the cache travels in the image itself, which the runners' Docker driver can write.

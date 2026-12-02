@@ -1,0 +1,3 @@
+# Three times the steps; the learning rate's decay stretches over all of them.
+[training]
+steps = 90000

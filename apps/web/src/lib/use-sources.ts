@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { VoiceId } from '@trombone-synth/contracts';
+import type { VariantId, VoiceId } from '@trombone-synth/contracts';
 import { useState } from 'react';
 
 import type { Readiness } from '../components/source-picker';
@@ -74,19 +74,24 @@ const NO_MODELS = {
   recording: undefined,
 } as const;
 
-/** The voices whose render has been asked for, and asking for the chosen model's. */
-function useAsked(source: SourceId, voice: VoiceId) {
-  const [asked, setAsked] = useState<ReadonlySet<VoiceId>>(new Set());
+const modelKey = (voice: VoiceId, variant: VariantId) => `${voice}/${variant}`;
+
+/** The voices and variants whose render has been asked for, and asking for the chosen model's. */
+function useAsked(source: SourceId, voice: VoiceId, variant: VariantId) {
+  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
   const ask = () => {
-    if (isModel(source)) setAsked((before) => new Set([...before, voiceOf(source, voice)]));
+    if (!isModel(source)) return;
+    setAsked((before) => new Set([...before, modelKey(voiceOf(source, voice), variant)]));
   };
   return [asked, ask] as const;
 }
 
-/** A saved sound's name: the melody, then the source, or the voice for a model. */
-function fileStem(choice: Choice, source: SourceId, voice: VoiceId) {
+/** A saved sound's name: the melody, then the source, or the voice and variant for a model. */
+function fileStem(choice: Choice, source: SourceId, voice: VoiceId, variant: VariantId) {
   if (source === 'recording') return `${choice.name}-recording-${voice}`;
-  return `${choice.name}-${isModel(source) ? voiceOf(source, voice) : source}`;
+  if (!isModel(source)) return `${choice.name}-${source}`;
+  const model = `${choice.name}-${voiceOf(source, voice)}`;
+  return variant === 'default' ? model : `${model}-${variant}`;
 }
 
 /**
@@ -95,13 +100,12 @@ function fileStem(choice: Choice, source: SourceId, voice: VoiceId) {
  */
 export function useSources(
   choice: Choice,
-  source: SourceId,
-  voice: VoiceId,
+  { source, voice, variant }: { source: SourceId; voice: VoiceId; variant: VariantId },
   recorded: readonly VoiceId[],
 ) {
   const notes = useNotes(choice);
   const { data: voices } = useVoices();
-  const [asked, ask] = useAsked(source, voice);
+  const [asked, ask] = useAsked(source, voice, variant);
 
   const sounds = {
     'pitch-reference': useBrowserSound(choice, 'pitch-reference'),
@@ -109,14 +113,19 @@ export function useSources(
     recording: useRecording(choice, voice, source === 'recording' && recorded.includes(voice)),
   };
   const models = {
-    professional: useModelRender(choice, 'professional', asked.has('professional')),
-    mine: useModelRender(choice, voice, asked.has(voice)),
+    professional: useModelRender(
+      choice,
+      'professional',
+      variant,
+      asked.has(modelKey('professional', variant)),
+    ),
+    mine: useModelRender(choice, voice, variant, asked.has(modelKey(voice, variant))),
   };
   const trained: Record<SourceId, boolean | undefined> = {
     'pitch-reference': undefined,
     'sampled-trombone': undefined,
-    professional: isTrained(voices, 'professional'),
-    mine: isTrained(voices, voice),
+    professional: isTrained(voices, 'professional', variant),
+    mine: isTrained(voices, voice, variant),
     recording: undefined,
   };
 
@@ -147,7 +156,7 @@ export function useSources(
     render,
     problem,
     trained: trained[source],
-    save: saveFor(buffer, ready, fileStem(choice, source, voice)),
+    save: saveFor(buffer, ready, fileStem(choice, source, voice, variant)),
     status: statusText({
       problem,
       melodyRead: notes.data !== undefined,

@@ -4,6 +4,7 @@ import {
   renderSchema,
   type Render,
   type RenderJob,
+  type VariantId,
   type VoiceId,
 } from '@trombone-synth/contracts';
 
@@ -22,17 +23,18 @@ async function refusal(response: Response): Promise<RenderRefused> {
 
 /**
  * Ask the API for the curves a voice's model receives for the chosen melody, which also starts
- * the model's render when the voice has a deployed model.
+ * the model's render when the voice has that variant of its model deployed.
  */
 export async function requestRender(
   choice: Choice,
   voice: VoiceId,
+  variant: VariantId,
   signal: AbortSignal,
 ): Promise<Render> {
   const response = await fetch('/api/v1/renders', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(renderRequest(choice, voice)),
+    body: JSON.stringify(renderRequest(choice, voice, variant)),
     signal,
   });
   if (EXPLAINED.has(response.status)) throw await refusal(response);

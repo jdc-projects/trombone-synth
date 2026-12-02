@@ -1,6 +1,6 @@
 'use client';
 
-import { VOICES, type Render, type VoiceId } from '@trombone-synth/contracts';
+import type { Render, VariantId, VoiceId } from '@trombone-synth/contracts';
 import { ChevronDown, Info, Music } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useEffect, type Ref } from 'react';
@@ -17,13 +17,14 @@ import {
 import type { Choice } from '../lib/choice';
 import { useNotes } from '../lib/melodies';
 import { describeRoll } from '../lib/roll';
-import { inMyVoice, SOURCES, sourcesFor, voicesFor, type SourceId } from '../lib/sounds';
+import { modelName } from '../lib/naming';
+import { inMyVoice, isModel, SOURCES, sourcesFor, voicesFor, type SourceId } from '../lib/sounds';
 import { focusRing } from '../lib/styles';
 import { useSources } from '../lib/use-sources';
 import { usePosition, useTransport, useTransportState } from '../lib/use-transport';
 import { ModelStage } from './model-stage';
 import { PianoRoll } from './piano-roll';
-import { SourcePicker, VoicePicker } from './source-picker';
+import { SourcePicker, VariantPicker, VoicePicker } from './source-picker';
 import { TransportBar } from './transport-bar';
 import { Card } from './ui';
 
@@ -37,13 +38,6 @@ const CurvesChart = dynamic(() => import('./curves-chart').then(({ CurvesChart }
 interface About {
   source: string;
   licence: string;
-}
-
-/** How the panel names the chosen model, for its offer and progress. */
-function modelName(source: SourceId, voice: VoiceId): string {
-  if (source !== 'mine') return 'professional model';
-  const name = VOICES.find(({ id }) => id === voice)?.name ?? voice;
-  return `model of my playing (${name.toLowerCase()})`;
 }
 
 function AboutMelody({ about }: Readonly<{ about: About }>) {
@@ -153,23 +147,27 @@ export function Listen({
   about,
   source,
   voice,
+  variant,
   recorded,
   onSource,
   onVoice,
+  onVariant,
   transportRef,
 }: Readonly<{
   choice: Choice;
   about: About | undefined;
   source: SourceId;
   voice: VoiceId;
+  variant: VariantId;
   /** The voices the melody was really recorded in: none unless it is a test tune. */
   recorded: readonly VoiceId[];
   onSource: (source: SourceId) => void;
   onVoice: (voice: VoiceId) => void;
+  onVariant: (variant: VariantId) => void;
   transportRef?: Ref<HTMLDivElement>;
 }>) {
   const transport = useTransport();
-  const sources = useSources(choice, source, voice, recorded);
+  const sources = useSources(choice, { source, voice, variant }, recorded);
   const { model, render, problem, buffer } = sources;
 
   // The playhead carries on from where it was in whichever sound is chosen.
@@ -200,6 +198,7 @@ export function Listen({
           offered={voicesFor(source, recorded)}
           onChange={onVoice}
         />
+        <VariantPicker shown={isModel(source)} variant={variant} onChange={onVariant} />
         <p className="text-sm text-ink-muted">{SOURCES[source].description}</p>
 
         {/* The model's offer or progress covers the roll, growing the box if it needs more room. */}
@@ -210,7 +209,7 @@ export function Listen({
           {model && (
             <ModelStage
               state={model.state}
-              model={modelName(source, voice)}
+              model={modelName(source, voice, variant)}
               trained={sources.trained}
               onRender={sources.ask}
               onRetry={model.retry}

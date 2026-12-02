@@ -31,6 +31,22 @@ test('renders a library melody in the professional voice, to play and download',
   expect(Buffer.concat(chunks).subarray(0, 4).toString()).toBe('fLaC');
 });
 
+test('renders the variant chosen with its own release', async ({ page }) => {
+  await page.goto('/?melody=legato-phrase&source=professional');
+  await pick(page, '90k steps');
+  await page.getByRole('button', { name: 'Render' }).click();
+
+  await expect(page.getByRole('main').getByRole('status')).toContainText(
+    'Rendered by fixture-longer.',
+    { timeout: 60_000 },
+  );
+  // No larger fixture is deployed, so that variant has nothing to render with.
+  await pick(page, 'Larger');
+  await expect(page.getByRole('radio', { name: /Professional model/ })).toHaveAccessibleDescription(
+    'Not trained yet',
+  );
+});
+
 test('serves the same render again from storage, once every job is forgotten', async ({
   request,
 }) => {

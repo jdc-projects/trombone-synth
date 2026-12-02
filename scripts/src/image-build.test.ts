@@ -9,6 +9,7 @@ describe('buildArgs', () => {
       tags: ['repo/web:abc', 'repo/web:cache'],
       labels: { 'org.opencontainers.image.revision': 'abc' },
       cacheFrom: 'repo/web:cache',
+      now: new Date('2026-12-02T23:59:00Z'),
     });
 
     expect(args).toEqual([
@@ -16,6 +17,8 @@ describe('buildArgs', () => {
       '--load',
       '--file',
       'apps/web/Dockerfile',
+      '--build-arg',
+      'OS_UPDATES=2026-12-02',
       '--label',
       'org.opencontainers.image.revision=abc',
       '--tag',

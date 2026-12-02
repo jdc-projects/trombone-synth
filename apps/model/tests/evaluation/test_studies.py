@@ -12,7 +12,7 @@ from tests.data.synth import melody
 from trombone_model.data import audio, features
 from trombone_model.evaluation import studies
 from trombone_model.serving import fixture
-from trombone_model.serving.handler import Model, load_models
+from trombone_model.serving.handler import Model, load_models, of_variant
 
 TUNE = melody([(48, 0.3), (None, 0.2), (53, 0.4)], amplitude=0.25)
 
@@ -28,7 +28,7 @@ def models(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Model]:
     )
     fixture.write(folder, tiny.CONFIG)
     fixture.write(folder, mine)
-    return load_models(folder)
+    return of_variant(load_models(folder))
 
 
 def _inputs(folder: Path) -> studies.Inputs:

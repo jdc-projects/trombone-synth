@@ -275,11 +275,15 @@ export interface operations {
           | {
               /** @enum {string} */
               voice: 'professional' | 'open' | 'cup' | 'harmon';
+              /** @enum {string} */
+              variant?: 'default' | 'longer' | 'larger' | 'larger-longer';
               melody: string;
             }
           | {
               /** @enum {string} */
               voice: 'professional' | 'open' | 'cup' | 'harmon';
+              /** @enum {string} */
+              variant?: 'default' | 'longer' | 'larger' | 'larger-longer';
               /** Format: base64 */
               midiBase64: string;
             };
@@ -528,6 +532,11 @@ export interface operations {
               /** @enum {string} */
               model: 'professional' | 'mine';
               modelVersion: string | null;
+              variants: {
+                /** @enum {string} */
+                id: 'default' | 'longer' | 'larger' | 'larger-longer';
+                modelVersion: string;
+              }[];
             }[];
           };
         };

@@ -1,10 +1,10 @@
 'use client';
 
-import { VOICES, type VoiceId } from '@trombone-synth/contracts';
 import { Music } from 'lucide-react';
 import { useState } from 'react';
 
-import { inMyVoice, playable, recordedVoices, SOURCES, type SourceId } from '../lib/sounds';
+import { sourceLabel } from '../lib/naming';
+import { playable, recordedVoices } from '../lib/sounds';
 import { TransportContext } from '../lib/use-transport';
 import { useAddress, useChoice, useInView, usePageTransport } from '../lib/use-studio';
 import { DockedPlayer } from './docked-player';
@@ -12,12 +12,6 @@ import { Listen } from './listen';
 import { MelodyList } from './melody-list';
 import { Card } from './ui';
 import { Upload } from './upload';
-
-/** The source as the docked player names it, with the voice for my model or recording. */
-function sourceLabel(source: SourceId, voice: VoiceId): string {
-  if (!inMyVoice(source)) return SOURCES[source].label;
-  return `${SOURCES[source].label}, ${VOICES.find(({ id }) => id === voice)?.name ?? voice}`;
-}
 
 function NothingChosen() {
   return (
@@ -66,12 +60,16 @@ export function Studio() {
               about={library}
               source={source}
               voice={voice}
+              variant={address.variant}
               recorded={recorded}
               onSource={(source) => {
                 setAddress({ source });
               }}
               onVoice={(voice) => {
                 setAddress({ voice });
+              }}
+              onVariant={(variant) => {
+                setAddress({ variant });
               }}
               transportRef={setBar}
             />
@@ -81,7 +79,11 @@ export function Studio() {
         </section>
       </div>
       {choice && (
-        <DockedPlayer title={choice.title} source={sourceLabel(source, voice)} hidden={barInView} />
+        <DockedPlayer
+          title={choice.title}
+          source={sourceLabel(source, voice, address.variant)}
+          hidden={barInView}
+        />
       )}
     </TransportContext>
   );

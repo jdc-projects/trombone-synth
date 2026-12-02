@@ -2,6 +2,8 @@
  * Launching a training pod safely: docs/specs/architecture/training.md. Everything with side
  * effects arrives in `Launcher`, so the rules can be tested against fakes.
  */
+import type { TrainedVariant } from '@trombone-synth/contracts';
+
 import type { GitHub, Release } from '../github.ts';
 import { RunpodError, secretReference, type CreatePod, type Pod, type Runpod } from '../runpod.ts';
 
@@ -45,6 +47,18 @@ export const KINDS = {
   },
 } as const;
 
+/**
+ * A full run's deadline by variant. The default takes under an hour on these GPUs; three times the
+ * steps take about three times as long, and the larger network about half as long again a step.
+ */
+export const FULL_DEADLINE_MS: Record<TrainedVariant, number> = {
+  default: KINDS.full.deadlineMs,
+  'second-seed': KINDS.full.deadlineMs,
+  larger: KINDS.full.deadlineMs,
+  longer: 6 * 60 * MINUTE,
+  'larger-longer': 9 * 60 * MINUTE,
+};
+
 export interface Git {
   /** Paths with uncommitted changes, untracked files included. */
   changes(): string[];
@@ -64,7 +78,7 @@ export interface Launcher {
   releaseGitHub: GitHub;
   git: Git;
   /** The release tag a run would publish, from the model's own code (`--tag`). */
-  tag(model: Model, smoke: boolean): string;
+  tag(model: Model, variant: TrainedVariant, smoke: boolean): string;
   bootstrap: string;
   repository: string;
   releaseToken: string;
@@ -76,6 +90,7 @@ export interface Launcher {
 
 export interface Request {
   model: Model;
+  variant: TrainedVariant;
   smoke: boolean;
   dev: boolean;
   wait: boolean;
@@ -91,8 +106,9 @@ type Outcome =
 
 export class Refusal extends Error {}
 
-export function podName(model: Model, smoke: boolean): string {
-  return `${POD_PREFIX}${model}${smoke ? '-smoke' : ''}`;
+export function podName(model: Model, variant: TrainedVariant, smoke: boolean): string {
+  const named = variant === 'default' ? model : `${model}-${variant}`;
+  return `${POD_PREFIX}${named}${smoke ? '-smoke' : ''}`;
 }
 
 const RETRIES = 3;
@@ -202,7 +218,7 @@ function podBody(
   times: { launchedAt: number; deadline: number; stopAt: number },
 ): (gpu: string) => CreatePod {
   return (gpu) => ({
-    name: podName(request.model, request.smoke),
+    name: podName(request.model, request.variant, request.smoke),
     image: IMAGE,
     gpu: { id: gpu, count: 1, minCudaVersion: MIN_CUDA },
     cloud: 'SECURE',
@@ -213,6 +229,7 @@ function podBody(
       TROMBONE_STOP_AT: seconds(times.stopAt),
       TROMBONE_LAUNCHED_AT: seconds(times.launchedAt),
       TROMBONE_MODEL: request.model,
+      TROMBONE_VARIANT: request.variant,
       TROMBONE_SMOKE: request.smoke ? '1' : '0',
       TROMBONE_SUFFIX: from.suffix,
       TROMBONE_TRIGGER: request.trigger,
@@ -228,19 +245,19 @@ function podBody(
 
 /** Checks every rule, then starts the pod; with `wait`, also waits for its release. */
 export async function launch(launcher: Launcher, request: Request): Promise<Outcome> {
-  const { model, smoke, dev } = request;
-  const kind = smoke ? KINDS.smoke : KINDS.full;
+  const { model, variant, smoke, dev } = request;
+  const kind = smoke ? KINDS.smoke : { ...KINDS.full, deadlineMs: FULL_DEADLINE_MS[variant] };
   if (!dev) checkTree(launcher);
   await checkBalance(launcher);
 
-  const base = launcher.tag(model, smoke);
+  const base = launcher.tag(model, variant, smoke);
   // A full run with the same code, config and data has nothing new to learn. Smoke and dev runs
   // prove the path and replace their last release, so they always run.
   if (!smoke && !dev && (await launcher.github.release(base))) {
     launcher.log(`${base} is already published; nothing to do`);
     return { kind: 'exists', tag: base };
   }
-  await checkPod(launcher, podName(model, smoke));
+  await checkPod(launcher, podName(model, variant, smoke));
 
   // Only once every check has passed, so a refused run leaves no branch behind.
   const from = source(launcher, dev);

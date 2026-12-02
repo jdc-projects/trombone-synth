@@ -5,25 +5,26 @@ pipes; the OpenAPI document is generated from the same schemas.
 
 ## Endpoints
 
-| Method and path                                | Purpose                                                    |
-| ---------------------------------------------- | ---------------------------------------------------------- |
-| `GET /api/v1/health`                           | Liveness                                                   |
-| `GET /api/v1/voices`                           | Voices, with each voice's playable range and model version |
-| `GET /api/v1/melodies`                         | [Library](../data/melody-library.md) entries               |
-| `GET /api/v1/melodies/{id}/midi`               | Library MIDI file                                          |
-| `GET /api/v1/melodies/{id}/recordings/{voice}` | Real recording of a test tune (FLAC, as recorded)          |
-| `POST /api/v1/renders`                         | Start a render from a library id or an uploaded MIDI file  |
-| `GET /api/v1/renders/{id}`                     | Render status                                              |
-| `GET /api/v1/renders/{id}/audio`               | Rendered audio (FLAC)                                      |
-| `GET /metrics`                                 | Prometheus scrape; not routed by the edge                  |
+| Method and path                                | Purpose                                                            |
+| ---------------------------------------------- | ------------------------------------------------------------------ |
+| `GET /api/v1/health`                           | Liveness                                                           |
+| `GET /api/v1/voices`                           | Voices, each with its model's deployed variants and their releases |
+| `GET /api/v1/melodies`                         | [Library](../data/melody-library.md) entries                       |
+| `GET /api/v1/melodies/{id}/midi`               | Library MIDI file                                                  |
+| `GET /api/v1/melodies/{id}/recordings/{voice}` | Real recording of a test tune (FLAC, as recorded)                  |
+| `POST /api/v1/renders`                         | Start a render from a library id or an uploaded MIDI file          |
+| `GET /api/v1/renders/{id}`                     | Render status                                                      |
+| `GET /api/v1/renders/{id}/audio`               | Rendered audio (FLAC)                                              |
+| `GET /metrics`                                 | Prometheus scrape; not routed by the edge                          |
 
 Each melody lists the voices it has a real recording in: my three voices for a test tune, none
 otherwise. The API image carries `recordings/test/` for them.
 
-`POST /api/v1/renders` takes JSON: a `voice` and either a library `melody` id or an uploaded file
-as `midiBase64` ([why](../../decisions/0016-midi-upload.md)). It answers `202` with the job, the
+`POST /api/v1/renders` takes JSON: a `voice`, optionally a model `variant`
+([variants](model.md#variants); the default if left out), and either a library `melody` id or an
+uploaded file as `midiBase64` ([why](../../decisions/0016-midi-upload.md)). It answers `202` with the job, the
 [curves](performance-conversion.md) sent to the model and the numbers of notes moved and
-clamped; for a voice with no deployed model, `200` with the curves and no job. A malformed
+clamped; for a voice whose variant has no deployed model, `200` with the curves and no job. A malformed
 request answers `400`, an unknown melody `404`, and a file that is not a readable melody or is
 too long `422`, saying why; a limit answers `429` or `503`, also saying why, as does any render
 request while Valkey is unreachable (`503`). Status is one of
@@ -52,7 +53,7 @@ The API keeps no state of its own, so it runs as several replicas.
 
 - **Renders are kept for good.** A render is deterministic (the worker seeds its noise), so the
   same curves in the same voice from the same model always sound the same. Each is
-  `renders/<release tag>/<sha256 of worker image, voice and curves>.flac`. A new model changes
+  `renders/<release tag>/<sha256 of worker image, voice, variant and curves>.flac`. A new model changes
   the tag, a new worker image (inference code changed without a new model) the hash, and changed
   conversion code the curves, so stale audio is never served. An unchanged worker is not rebuilt
   ([deployment](deployment.md)), so its digest, and the renders it made, last.

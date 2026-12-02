@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { FRAME_RATE_HZ, MAX_FRAMES } from './inference.ts';
 import { melodyIdSchema } from './melodies.ts';
-import { voiceIdSchema } from './voices.ts';
+import { variantIdSchema, voiceIdSchema } from './voices.ts';
 
 /** The largest MIDI file a client may upload. */
 export const MAX_UPLOAD_BYTES = 256 * 1024;
@@ -19,10 +19,13 @@ const midiBase64 = z
   .max(Math.ceil(MAX_UPLOAD_BYTES / 3) * 4, TOO_BIG)
   .refine((base64) => decodedBytes(base64) <= MAX_UPLOAD_BYTES, TOO_BIG);
 
+/** Which model renders: the voice, and the variant of its model (the default if left out). */
+const chosen = { voice: voiceIdSchema, variant: variantIdSchema.optional() };
+
 /** Render a library melody, or an uploaded MIDI file sent as base64. */
 export const renderRequestSchema = z.union([
-  z.strictObject({ voice: voiceIdSchema, melody: melodyIdSchema }),
-  z.strictObject({ voice: voiceIdSchema, midiBase64 }),
+  z.strictObject({ ...chosen, melody: melodyIdSchema }),
+  z.strictObject({ ...chosen, midiBase64 }),
 ]);
 export type RenderRequest = z.infer<typeof renderRequestSchema>;
 

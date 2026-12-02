@@ -7,6 +7,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
+  DEFAULT_VARIANT,
   FRAME_RATE_HZ,
   MAX_MELODY_SECONDS,
   type Render,
@@ -48,13 +49,16 @@ export class RendersService {
    * render of them when the voice has a deployed model.
    */
   async render(request: RenderRequest, client: string): Promise<Render> {
+    const { voice, variant = DEFAULT_VARIANT } = request;
     const prepared = this.curves(request);
-    this.metrics.observeNotesMoved(request.voice, prepared.notesMoved);
-    const version = this.voices.modelVersion(request.voice);
+    this.metrics.observeNotesMoved(voice, prepared.notesMoved);
+    const version = this.voices.modelVersion(voice, variant);
     if (!version || !this.jobs) return { ...prepared, job: null };
     const { f0Hz, loudnessDb } = prepared.curves;
+    // The default is left out, so a request reads as it did before there were variants.
+    const chosen = variant === DEFAULT_VARIANT ? {} : { variant };
     const job = await refusing(
-      this.jobs.start({ version: 1, voice: request.voice, f0Hz, loudnessDb }, version, client),
+      this.jobs.start({ version: 1, voice, ...chosen, f0Hz, loudnessDb }, version, client),
     );
     return { ...prepared, job };
   }
@@ -83,7 +87,7 @@ export class RendersService {
       if (melody.duration > MAX_MELODY_SECONDS) {
         throw new MidiError(`The melody must last at most ${String(MAX_MELODY_SECONDS)} s.`);
       }
-      const voice = this.voices.manifest(request.voice);
+      const voice = this.voices.manifest(request.voice, request.variant);
       const { f0Hz, loudnessDb, notesMoved, notesClamped } = perform(melody, voice);
       return { curves: { frameRate: FRAME_RATE_HZ, f0Hz, loudnessDb }, notesMoved, notesClamped };
     } catch (error) {

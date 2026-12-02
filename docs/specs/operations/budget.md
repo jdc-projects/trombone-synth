@@ -10,6 +10,12 @@ Running out is a serious failure. **Aim to spend well under $50.**
 | Serving, including reviewers        | $15             |
 | Reserve                             | $10             |
 
+Full training includes the [model variants](../architecture/model.md#variants): each model's
+longer, larger and larger-and-longer variants and a second seed of the default, about $5 a model
+from the default's $0.40–0.45 a run, three times the steps for the longer and about half as long
+again a step for the larger. Each variant's deadline bounds its pod
+([training](../architecture/training.md#never-leave-a-pod-running)).
+
 ## Thresholds
 
 | Balance    | Effect                                                   |

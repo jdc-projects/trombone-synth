@@ -10,9 +10,33 @@ export const voiceSchema = z.object({
 });
 export type Voice = z.infer<typeof voiceSchema>;
 
-/** A voice as deployed: the release its model came from, or null while it has none. */
+/** A model's variants: its size and how long it trained. `default` is the original model. */
+export const variantIdSchema = z.enum(['default', 'longer', 'larger', 'larger-longer']);
+export type VariantId = z.infer<typeof variantIdSchema>;
+
+export const DEFAULT_VARIANT: VariantId = 'default';
+
+/** Each variant as the two choices it is made of. */
+export const VARIANTS: readonly {
+  id: VariantId;
+  size: 'default' | 'larger';
+  training: 'default' | 'longer';
+}[] = [
+  { id: 'default', size: 'default', training: 'default' },
+  { id: 'longer', size: 'default', training: 'longer' },
+  { id: 'larger', size: 'larger', training: 'default' },
+  { id: 'larger-longer', size: 'larger', training: 'longer' },
+];
+
+/**
+ * A voice as deployed: the release its default model came from, or null while it has none, and
+ * every variant that is deployed.
+ */
 export const deployedVoiceSchema = voiceSchema.extend({
   modelVersion: z.string().min(1).nullable(),
+  variants: z
+    .array(z.object({ id: variantIdSchema, modelVersion: z.string().min(1) }))
+    .max(VARIANTS.length),
 });
 export type DeployedVoice = z.infer<typeof deployedVoiceSchema>;
 

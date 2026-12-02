@@ -1,5 +1,5 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { renderSchema, VOICES } from '@trombone-synth/contracts';
+import { renderSchema, VARIANTS, VOICES } from '@trombone-synth/contracts';
 import type { paths } from '@trombone-synth/contracts/openapi';
 import createClient from 'openapi-fetch';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -31,6 +31,23 @@ describe('Renders contract', () => {
       expect(curves.loudnessDb).toHaveLength(curves.f0Hz.length);
     },
   );
+
+  it.each(VARIANTS.map(({ id }) => id))('accepts the %s variant', async (variant) => {
+    const { response } = await client.POST('/api/v1/renders', {
+      body: { voice: 'professional', variant, melody: 'slide-showcase' },
+    });
+
+    expect(response.status).toBe(200);
+  });
+
+  it('rejects a variant it does not offer', async () => {
+    const { response } = await client.POST('/api/v1/renders', {
+      // @ts-expect-error -- the second seed is trained only for the evaluation.
+      body: { voice: 'professional', variant: 'second-seed', melody: 'slide-showcase' },
+    });
+
+    expect(response.status).toBe(400);
+  });
 
   it('documents refusals', async () => {
     const { error, response } = await client.POST('/api/v1/renders', {

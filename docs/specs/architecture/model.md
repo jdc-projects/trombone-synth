@@ -40,3 +40,27 @@ auraloss's, weights are safetensors.
 | Noise    | White noise through one linear-phase filter per frame, overlap-added                                                             |
 | Training | Random excerpts of training files, validation over every validation file; checkpoints so a run resumes, and a stop time          |
 | Metrics  | Losses, and resynthesis of the validation files: median pitch error in cents and loudness error in dB                            |
+
+## Variants
+
+Each model is trained in four variants, so the network's size and the length of training can be
+judged apart. The app offers all four for every voice, defaulting to the original.
+
+| Variant         | Network                    | Steps  | Parameters |
+| --------------- | -------------------------- | ------ | ---------- |
+| `default`       | 3 layers of 512, GRU 512   | 30,000 | about 5M   |
+| `longer`        | As the default             | 90,000 | about 5M   |
+| `larger`        | 4 layers of 1024, GRU 1024 | 30,000 | about 22M  |
+| `larger-longer` | As the larger              | 90,000 | about 22M  |
+
+- The larger-and-longer variant is there because a bigger network usually needs more steps:
+  without it, a larger model that lost could simply have been undertrained.
+- Every variant learns from the same data, with the same 1-second excerpts, synth and loss. The
+  learning rate decays over however many steps there are.
+- A fifth, `second-seed`, repeats the default from another seed. The app never offers it: it
+  measures how much two runs of the same settings differ, which any other difference must beat
+  before it counts ([evaluation](../testing/model-evaluation.md)).
+- A variant is a small file, `apps/model/configs/variants/<variant>.toml`, applied over the model's
+  own. It may change only the network's size, the number of steps and the seed, and a test holds
+  it to that. The default variant is the model's file alone, so the releases trained before there
+  were variants are still the default.

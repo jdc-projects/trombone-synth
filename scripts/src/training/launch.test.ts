@@ -4,6 +4,7 @@ import type { GitHub, Release } from '../github.ts';
 import { RunpodError, type CreatePod, type Pod, type Runpod } from '../runpod.ts';
 import {
   BALANCE_FLOOR,
+  FULL_DEADLINE_MS,
   KINDS,
   launch,
   podName,
@@ -19,7 +20,7 @@ const TAG = 'model-professional-0123456789abcdef';
 function pod(overrides: Partial<Pod> = {}): Pod {
   return {
     id: 'pod1',
-    name: podName('professional', false),
+    name: podName('professional', 'default', false),
     status: 'RUNNING',
     cost: 0.69,
     createdAt: new Date(NOW).toISOString(),
@@ -128,7 +129,9 @@ function fake(
       snapshot: () => ({ commit: 'd'.repeat(40), branch: 'train/dev-ddddddd' }),
       discard: (branch) => discarded.push(branch),
     },
-    tag: (_, smoke) => TAG + (smoke ? '-smoke' : ''),
+    tag: (_, variant, smoke) =>
+      (variant === 'default' ? TAG : TAG.replace('professional', `professional-${variant}`)) +
+      (smoke ? '-smoke' : ''),
     bootstrap: 'echo bootstrap',
     repository: 'owner/repo',
     releaseToken: 'RELEASE-VALUE',
@@ -145,6 +148,7 @@ function fake(
 
 const FULL: Request = {
   model: 'professional',
+  variant: 'default',
   smoke: false,
   dev: false,
   wait: false,
@@ -184,6 +188,35 @@ describe('launch', () => {
     expect(body?.name).toBe('trombone-synth-train-professional-smoke');
     expect(body?.env.TROMBONE_SMOKE).toBe('1');
     expect(body?.env.TROMBONE_DEADLINE).toBe(String((NOW + 20 * 60_000) / 1000));
+  });
+
+  it('names a variant’s pod and tag after it, and sizes its deadline to it', async () => {
+    const run = fake();
+    const outcome = await launch(run.launcher, { ...FULL, variant: 'larger-longer' });
+
+    expect(outcome.tag).toBe('model-professional-larger-longer-0123456789abcdef');
+    const [body] = run.created;
+    expect(body?.name).toBe('trombone-synth-train-professional-larger-longer');
+    expect(body?.env.TROMBONE_VARIANT).toBe('larger-longer');
+    expect(body?.env.TROMBONE_DEADLINE).toBe(
+      String((NOW + FULL_DEADLINE_MS['larger-longer']) / 1000),
+    );
+    expect(FULL_DEADLINE_MS['larger-longer']).toBeGreaterThan(KINDS.full.deadlineMs);
+  });
+
+  it('keeps a variant’s smoke run short', async () => {
+    const run = fake();
+    await launch(run.launcher, { ...FULL, variant: 'larger-longer', smoke: true });
+
+    expect(run.created[0]?.env.TROMBONE_DEADLINE).toBe(
+      String((NOW + KINDS.smoke.deadlineMs) / 1000),
+    );
+  });
+
+  it('trains variants of one model side by side', async () => {
+    const run = fake({ pods: [pod()] });
+
+    expect((await launch(run.launcher, { ...FULL, variant: 'longer' })).kind).toBe('launched');
   });
 
   it('refuses a tree with uncommitted changes', async () => {
@@ -237,7 +270,7 @@ describe('launch', () => {
 
   it('ignores terminated pods and other models', async () => {
     const run = fake({
-      pods: [pod({ status: 'TERMINATED' }), pod({ name: podName('mine', false) })],
+      pods: [pod({ status: 'TERMINATED' }), pod({ name: podName('mine', 'default', false) })],
     });
 
     expect((await launch(run.launcher, FULL)).kind).toBe('launched');

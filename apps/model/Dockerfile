@@ -1,5 +1,6 @@
 # The inference worker. Build from the repository root, with the deployed model releases in
-# apps/model/models/<model>/ (`npm run models`), or with FIXTURE=1 for an untrained stand-in:
+# apps/model/models/<model>/ and <model>-<variant>/ (`npm run models`), or with FIXTURE=1 for
+# untrained stand-ins:
 #   docker build -f apps/model/Dockerfile .
 #
 # One stage, so the CUDA build of PyTorch (about 7 GB installed) is stored once: uv is mounted for

@@ -82,12 +82,13 @@ test('plays the sine wave, pauses it, and plays it to the end', async ({ page })
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await expect.poll(() => position(page)).toBeGreaterThan(0.5);
-  await expectAccessible(page);
 
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   // Paused where it got to, not back at the start.
   expect(await position(page)).toBeGreaterThan(0.5);
+  // Checked while paused: on a slow machine the scan outlasts the 4 s melody.
+  await expectAccessible(page);
 
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({

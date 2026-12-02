@@ -34,7 +34,11 @@ const RUN: RunRecord = {
   steps: 30000,
   result: 'finished',
   metrics: { validationLoss: 3.21, pitchErrorCentsMedian: null },
-  settings: { training: { batch: 16, excerpt_seconds: 1, learning_rate: 0.001 } },
+  settings: {
+    seed: 1,
+    network: { layers: 4, hidden: 1024 },
+    training: { batch: 16, excerpt_seconds: 1, learning_rate: 0.001 },
+  },
 };
 
 describe('records', () => {
@@ -79,7 +83,7 @@ describe('records', () => {
     const log = '# Experiment log\n\n| Date | Run |\n| ---- | --- |\n';
 
     expect(logExperiment(log, RUN, 'https://github.com/r', new Date('2026-11-30T12:00:00Z'))).toBe(
-      `${log}| 2026-11-30 | [${TAG}](https://github.com/r) | professional | 30000 steps, batch 16, 1 s excerpts, lr 0.001 | NVIDIA GeForce RTX 4090 | 90.0 min | 1.04 | finished; validationLoss 3.210, pitchErrorCentsMedian n/a |\n`,
+      `${log}| 2026-11-30 | [${TAG}](https://github.com/r) | professional | 30000 steps, batch 16, 1 s excerpts, lr 0.001, 4 layers of 1024, seed 1 | NVIDIA GeForce RTX 4090 | 90.0 min | 1.04 | finished; validationLoss 3.210, pitchErrorCentsMedian n/a |\n`,
     );
   });
 });

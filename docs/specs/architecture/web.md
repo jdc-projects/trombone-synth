@@ -39,7 +39,8 @@ On narrow screens the two parts stack, and a player docked to the foot of the sc
 the main one is out of view.
 
 The melody, source, voice and variant are kept in the address
-(`?melody=…&source=…&voice=…&variant=…`, the voice and variant only where they apply) so a choice
+(`?melody=…&source=…&voice=…&variant=…`, the voice only where it applies; the variant stays while
+another source plays, so it is still chosen on coming back to a model) so a choice
 can be shared and survives a reload; an uploaded file cannot be, so choosing one drops the melody.
 
 ## Browser sources

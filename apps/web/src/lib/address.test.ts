@@ -33,7 +33,7 @@ describe('The address', () => {
     });
   });
 
-  it('writes only what differs from the defaults, the voice only for my voices and the variant only for a model', () => {
+  it('writes only what differs from the defaults, and the voice only for my voices', () => {
     expect(writeAddress(address({}))).toBe('');
     expect(writeAddress(address({ melody: 'scale', source: 'professional', voice: 'cup' }))).toBe(
       '?melody=scale&source=professional',
@@ -45,7 +45,7 @@ describe('The address', () => {
       writeAddress(
         address({ melody: 'low-tide', source: 'recording', voice: 'harmon', variant: 'longer' }),
       ),
-    ).toBe('?melody=low-tide&source=recording&voice=harmon');
+    ).toBe('?melody=low-tide&source=recording&voice=harmon&variant=longer');
     expect(writeAddress(address({ source: 'professional', variant: 'larger-longer' }))).toBe(
       '?source=professional&variant=larger-longer',
     );

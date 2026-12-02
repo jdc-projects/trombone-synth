@@ -46,7 +46,7 @@ deployed from, with a checksum per asset:
 ```
 
 A variant that is left out is not trained yet, and the app does not offer it; a model with no
-default leaves its voices without a model. Only [training](../architecture/training.md) changes it,
+default leaves its voices without a model and none of its other variants fetched. Only [training](../architecture/training.md) changes it,
 and each release must sit under the model and variant its tag names. `npm run models` fetches the
 default into `apps/model/models/<model>/` and every other variant into `<model>-<variant>/`; the
 second seed only with `--all`, for the evaluation. Until a voice's model is deployed, the API

@@ -60,6 +60,11 @@ if (values.fixture) {
   );
   const served = new Set<string>(variantIdSchema.options);
   for (const [model, variants] of Object.entries(lock.models)) {
+    // The default is the model; its other variants are offered beside it, never instead.
+    if (!variants.default) {
+      console.log(`${model}: not trained yet, so its voices are disabled`);
+      continue;
+    }
     for (const [variant, locked] of Object.entries(variants)) {
       if (!values.all && !served.has(variant)) continue;
       const release = await releases.release(locked.tag);
@@ -80,6 +85,5 @@ if (values.fixture) {
       }
       console.log(`${model} ${variant}: ${locked.tag}`);
     }
-    if (!variants.default) console.log(`${model}: not trained yet, so its voices are disabled`);
   }
 }

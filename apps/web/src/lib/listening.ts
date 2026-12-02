@@ -61,7 +61,6 @@ export const modelReadiness = (
   return trained === false ? 'untrained' : 'idle';
 };
 
-/** Whether a voice has a deployed model, or nothing while the API has not said. */
 /** Whether the voice has this variant of its model deployed; undefined until that is known. */
 export function isTrained(
   voices: DeployedVoice[] | undefined,

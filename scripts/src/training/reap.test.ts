@@ -54,7 +54,8 @@ describe('reap', () => {
   it('falls back to the longest run when a pod has no deadline', () => {
     const bare = pod({ env: {} });
 
-    expect(deadline(bare)).toBe(Date.parse(bare.createdAt) + 4 * 3_600_000);
+    // The larger and longer variant may run 9 h; no healthy pod is cut short.
+    expect(deadline(bare)).toBe(Date.parse(bare.createdAt) + 9 * 3_600_000);
   });
 
   it('carries on past a pod it cannot terminate, then fails', async () => {

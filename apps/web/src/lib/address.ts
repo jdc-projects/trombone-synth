@@ -6,7 +6,7 @@ import {
   type VoiceId,
 } from '@trombone-synth/contracts';
 
-import { inMyVoice, isModel, SOURCE_IDS, type SourceId } from './sounds';
+import { inMyVoice, SOURCE_IDS, type SourceId } from './sounds';
 
 /** The choices kept in the page's address, so they can be shared and survive a reload. */
 export interface Address {
@@ -40,15 +40,15 @@ export function readAddress(params: URLSearchParams): Address {
 }
 
 /**
- * The query string for the choices, leaving out defaults, the voice unless it applies and the
- * variant unless a model is chosen.
+ * The query string for the choices, leaving out defaults and the voice unless it applies. The
+ * variant is kept whatever the source, so it is still chosen on coming back to a model.
  */
 export function writeAddress({ melody, source, voice, variant }: Address): string {
   const params = new URLSearchParams();
   if (melody) params.set('melody', melody);
   if (source !== DEFAULT_SOURCE) params.set('source', source);
   if (inMyVoice(source) && voice !== DEFAULT_VOICE) params.set('voice', voice);
-  if (isModel(source) && variant !== DEFAULT_VARIANT) params.set('variant', variant);
+  if (variant !== DEFAULT_VARIANT) params.set('variant', variant);
   const query = params.toString();
   return query ? `?${query}` : '';
 }

@@ -9,7 +9,8 @@
  *
  * A reused layer never changes, so one that takes the OS's security fixes would keep the fixes of
  * the day it was first built. The date is passed as `OS_UPDATES`, which the Dockerfiles declare
- * just before taking them, so that layer, and those after it, are built again each day.
+ * just before taking them, so a build on a new day takes that day's. An app whose inputs have not
+ * changed is not built at all (release.ts), so its image keeps the fixes of its last build.
  */
 
 /** The tag the deploy moves to each image it pushes, for the next build to reuse. */

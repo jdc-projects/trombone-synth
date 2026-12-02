@@ -180,7 +180,11 @@ async function checkBalance(launcher: Launcher): Promise<void> {
   launcher.log(`Balance $${balance.toFixed(2)}`);
 }
 
-/** One run per model at a time, and a release token the pod can actually use. */
+/**
+ * One run per model and variant at a time, and a release token the pod can actually use. Several
+ * variants may run together: the balance floor is checked as each starts, so start no more than
+ * the balance above it can carry at their deadlines (docs/specs/operations/budget.md).
+ */
 async function checkPod(launcher: Launcher, name: string): Promise<void> {
   const running = (await launcher.runpod.pods()).filter(
     (pod) => pod.name === name && pod.status !== 'TERMINATED',

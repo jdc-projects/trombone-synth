@@ -58,6 +58,7 @@ describe('parseReleaseTag', () => {
     ['model-professional-longer-0123456789abcdef', { model: 'professional', variant: 'longer' }],
     ['model-mine-0123456789abcdef-smoke', undefined],
     ['model-mine-huge-0123456789abcdef', undefined],
+    ['model-mine-default-0123456789abcdef', undefined],
   ])('reads %s', (tag, expected) => {
     expect(parseReleaseTag(tag)).toEqual(expected);
   });

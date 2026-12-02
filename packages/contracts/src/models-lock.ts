@@ -18,8 +18,9 @@ export type TrainedVariant = z.infer<typeof trainedVariantSchema>;
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 
 /** `model-<model>[-<variant>]-<hash>`: the default variant's tag names no variant. */
+const NAMED = trainedVariantSchema.options.filter((variant) => variant !== 'default');
 const TAG = new RegExp(
-  `^model-(${modelNameSchema.options.join('|')})(?:-(${trainedVariantSchema.options.join('|')}))?-[0-9a-f]{16}$`,
+  `^model-(${modelNameSchema.options.join('|')})(?:-(${NAMED.join('|')}))?-[0-9a-f]{16}$`,
 );
 
 /** The model and variant a full release's tag names, or undefined if it is not one. */

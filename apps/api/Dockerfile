@@ -16,9 +16,9 @@ RUN npx turbo run build --filter=@trombone-synth/api \
 
 FROM base AS runtime
 ENV NODE_ENV=production
-# Take Alpine's security fixes before the node image is rebuilt with them, afresh each day: the
-# build passes the date, so a reused layer cannot keep old fixes (scripts/src/image-build.ts). The
-# runtime never installs packages, so drop npm and its dependency tree.
+# Take Alpine's security fixes before the node image is rebuilt with them. The build passes the
+# date, so a reused layer cannot keep older fixes than the build's day (scripts/src/image-build.ts).
+# The runtime never installs packages, so drop npm and its dependency tree.
 ARG OS_UPDATES
 RUN apk upgrade --no-cache \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx

@@ -153,6 +153,10 @@ test('asks for the size and training chosen, for either model', async ({ page })
   // A source that is not a model has no variant to choose.
   await pick(page, /Sine wave/);
   await expect(page.getByRole('radiogroup', { name: 'Size' })).toBeHidden();
+  // Coming back to a model, the variant is still the one chosen.
+  await pick(page, /Professional model/);
+  await expect(page.getByRole('radio', { name: 'Larger' })).not.toBeChecked();
+  await expect(page.getByRole('radio', { name: '90k steps' })).toBeChecked();
 });
 
 test('plays an uploaded file and sends it to the model as base64', async ({ page }) => {

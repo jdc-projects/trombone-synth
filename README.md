@@ -121,8 +121,9 @@ What the numbers say, and what they cannot:
   one-second excerpts, or the recordings themselves.
 - **The noise between runs is one pair of runs,** so a difference of about twice it is a hint, not
   a finding. Nor do the two differ in seed alone: each default was trained before the variants, on
-  slightly older training code, and my default on an RTX 3090 rather than a 4090. Whether any variant can be told apart by ear has not been judged yet: choose Size and
-  Training beside the voice in the app to hear them.
+  slightly older training code, and my default on an RTX 3090 rather than a 4090.
+- **No one has judged whether any variant can be told apart by ear.** Choose Size and Training
+  beside the voice in the app to hear them for yourself.
 - **Small and unblinded:** two tunes, one player, and spectral distance rather than ears. No
   listening test was run. To hear the difference, open a test tune in the app and switch between
   the renders and the recording.

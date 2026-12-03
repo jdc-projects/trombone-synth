@@ -78,9 +78,3 @@ variable "worker_image" {
     error_message = "Deploy images by digest."
   }
 }
-
-variable "is_db_hibernate" {
-  type        = bool
-  description = "Whether the database is hibernated, as the homelab's nightly backup does to it."
-  default     = false
-}

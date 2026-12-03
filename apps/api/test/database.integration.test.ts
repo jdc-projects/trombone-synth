@@ -102,6 +102,18 @@ describe('VoteTotals', () => {
     await expect(totals.all()).rejects.toBeInstanceOf(DatabaseUnavailableError);
   });
 
+  it('reports a fault that is not an outage as it is', async () => {
+    const prisma = database();
+    await prisma.$executeRaw`ALTER TABLE vote_totals RENAME TO vote_totals_away`;
+    try {
+      await expect(new VoteTotals(prisma).all()).rejects.not.toBeInstanceOf(
+        DatabaseUnavailableError,
+      );
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE vote_totals_away RENAME TO vote_totals`;
+    }
+  });
+
   it('says the database is unavailable when there is none', async () => {
     await expect(new VoteTotals(null).record(vote())).rejects.toBeInstanceOf(
       DatabaseUnavailableError,

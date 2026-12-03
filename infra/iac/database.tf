@@ -24,14 +24,16 @@ resource "kubernetes_manifest" "database" {
         "velero.io/exclude-from-backup" = "true"
       }
 
+      # The nightly backup turns it on and off again. A deploy wakes the database, as the
+      # migration job and the API need it.
       annotations = {
-        "cnpg.io/hibernation" = var.is_db_hibernate ? "on" : "off"
+        "cnpg.io/hibernation" = "off"
       }
     }
 
     spec = {
       # The Postgres the local stack and the tests run (infra/compose.yaml), as CloudNativePG builds it.
-      imageName = "ghcr.io/cloudnative-pg/postgresql:16.14-standard-trixie@sha256:2c81856361c9155d325f3b709b03fbf46a2c34e5c8a2a379a4390ff96f81bb80"
+      imageName = "ghcr.io/cloudnative-pg/postgresql:19.0-standard-trixie@sha256:9a7265791a44b34f03d87782b3e727b2b5ced6e0cad518ed14818bd25265a587"
 
       instances = local.database_instances
 
@@ -95,10 +97,7 @@ resource "kubernetes_manifest" "database" {
   ]
 
   wait {
-    fields = var.is_db_hibernate ? {
-      "status.phase"                                        = "Cluster in healthy state"
-      "status.danglingPVC[${local.database_instances - 1}]" = "*"
-      } : {
+    fields = {
       "status.phase"                                       = "Cluster in healthy state"
       "status.readyInstances"                              = local.database_instances
       "status.healthyPVC[${local.database_instances - 1}]" = "*"

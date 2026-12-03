@@ -12,7 +12,7 @@ export default defineConfig({
   test: {
     projects: [
       project('unit', ['src/**/*.test.ts']),
-      // Against the local stack's Valkey and RustFS, which the setup starts in Docker.
+      // Against the local stack's Valkey, RustFS and Postgres, which the setup starts in Docker.
       project('integration', ['test/**/*.integration.test.ts'], ['test/support/backends.setup.ts']),
       project('contract', ['test/**/*.contract.test.ts']),
     ],

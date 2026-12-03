@@ -292,7 +292,8 @@ def _midi_distance(renders: Renders, recordings: Path, model: str) -> float | No
                 metrics.log_mel(real), metrics.log_mel(made), metrics.aligned(real, made)
             )
             if distance is not None:
-                distances.append(distance)
+                # Rounded as the per-tune table publishes it, so the two agree.
+                distances.append(round(distance, 2))
     return round(float(np.mean(distances)), 2) if distances else None
 
 

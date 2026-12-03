@@ -13,12 +13,12 @@ describe('variant results', () => {
   it('lists the test tunes only for a model that has them', () => {
     expect(measures(row('default', 6.5, 14))).toEqual({
       Validation: 6.5,
-      'MIDI against my recordings': 14,
+      'MIDI against recordings': 14,
     });
     expect(Object.keys(measures(row('default', 4.5, 9.4, 6)))).toEqual([
       'Validation',
       'Test tunes',
-      'MIDI against my recordings',
+      'MIDI against recordings',
     ]);
   });
 
@@ -31,7 +31,7 @@ describe('variant results', () => {
 
     expect(noiseBetweenRuns(rows)).toEqual({
       Validation: 0.25,
-      'MIDI against my recordings': null,
+      'MIDI against recordings': null,
     });
   });
 

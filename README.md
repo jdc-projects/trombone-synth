@@ -104,19 +104,24 @@ What the numbers say, and what they cannot:
   loudness within about a decibel and a half. The cup mute is the hardest to reproduce. My cup and Harmon voices have no
   validation takes (the split is by file, and none of theirs fell into it), so their only
   held-out audio is the two test tunes: a little over a minute each.
-- **Longer training helps the professional model, and only that.** Three times the steps brings
-  its resynthesis of the validation takes 0.8 dB closer, eight times the gap between the two seeds
-  of the default. My model gains nothing: its resynthesis is 0.3 dB further off, as if the extra
+- **Longer training makes the professional model resynthesise better, but not play MIDI more like
+  my recordings.** Three times the steps brings its resynthesis of the validation takes 0.8 dB
+  closer, eight times the gap between the two seeds of the default; yet its MIDI renders of the
+  test tunes land about 0.6 dB further from my recordings, nearly twice that gap. It plays its own
+  player's notes more faithfully, not mine, which is all that measure can show for a model trained
+  on someone else. My model gains nothing: its resynthesis is 0.3 dB further off, as if the extra
   steps learn my 28 minutes of playing too closely; its validation loss had stopped improving by
   10,000 steps.
 - **A larger network helps neither model.** At the default length it is 0.8 dB worse for the
   professional model and no different for mine; with three times the steps it only edges past the
-  professional default, by about twice the gap between seeds. Both larger variants of my model are
+  professional default in resynthesis, by about twice the gap between seeds, and is further from my
+  recordings. Both larger variants of my model are
   about 0.6 dB further from my recordings of the test tunes, also about twice that gap.
 - **What limits my model is not its size or its training length,** so more likely the synth, the
   one-second excerpts, or the recordings themselves.
-- **The noise between runs is one pair of seeds,** so a difference of about twice it is a hint, not
-  a finding. Whether any variant can be told apart by ear has not been judged yet: choose Size and
+- **The noise between runs is one pair of runs,** so a difference of about twice it is a hint, not
+  a finding. Nor do the two differ in seed alone: each default was trained before the variants, on
+  slightly older training code, and my default on an RTX 3090 rather than a 4090. Whether any variant can be told apart by ear has not been judged yet: choose Size and
   Training beside the voice in the app to hear them.
 - **Small and unblinded:** two tunes, one player, and spectral distance rather than ears. No
   listening test was run. To hear the difference, open a test tune in the app and switch between
@@ -180,9 +185,9 @@ Professional model:
 | Longer               | 3 layers of 512  | 90,000 | 5.71            | 14.99                        |
 | Larger               | 4 layers of 1024 | 30,000 | 7.30            | 15.41                        |
 | Larger and longer    | 4 layers of 1024 | 90,000 | 6.28            | 14.95                        |
-| Default, second seed | 3 layers of 512  | 30,000 | 6.42            | 13.96                        |
+| Default, second seed | 3 layers of 512  | 30,000 | 6.42            | 13.97                        |
 
-Noise between runs, the second seed's distance from the default: 0.10 dB on Validation, 0.38 dB on MIDI against recordings.
+Noise between runs, the second seed's distance from the default: 0.10 dB on Validation, 0.37 dB on MIDI against recordings.
 
 My model:
 

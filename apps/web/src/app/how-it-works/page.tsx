@@ -32,6 +32,10 @@ const NAMES: Record<string, string> = {
 };
 const TUNES: Record<string, string> = { 'low-tide': 'Low Tide', clockwork: 'Clockwork' };
 const MODELS: Record<string, string> = { professional: 'Professional', mine: 'Mine' };
+const MODEL_NAMES: Record<string, string> = {
+  professional: 'Professional model',
+  mine: 'My model',
+};
 const VARIANT_NAMES: Record<string, string> = {
   default: 'Default',
   longer: 'Longer',
@@ -313,7 +317,7 @@ function VariantTable({ model, rows }: { model: string; rows: VariantRow[] }) {
   return (
     <div className="grid gap-2">
       <Table
-        caption={`${MODELS[model] ?? model} model: spectral distance (dB) of each variant, lower is closer.`}
+        caption={`${MODEL_NAMES[model] ?? model}: spectral distance (dB) of each variant, lower is closer.`}
         header={['Variant', ...names]}
         rows={rows.map((row) => ({
           key: row.variant,
@@ -342,23 +346,26 @@ function Variants() {
       <ul className="grid list-disc gap-2 pl-5">
         <li>
           <strong className="font-medium">
-            Longer training helps the professional model, and only that.
+            Longer training makes the professional model resynthesise better,
           </strong>{' '}
-          Three times the steps brings its resynthesis 0.8 dB closer to audio it never trained on,
-          eight times the gap between two runs of the default. My model gains nothing from it: its
-          resynthesis is a little further off, as if the extra steps learn my 28 minutes of playing
-          too closely.
+          bringing it 0.8 dB closer to audio it never trained on, eight times the gap between two
+          runs of the default. Yet its MIDI renders land a little further from my recordings: it
+          plays its own player’s notes more faithfully, not mine. My model gains nothing from it:
+          its resynthesis is a little further off, as if the extra steps learn my 28 minutes of
+          playing too closely.
         </li>
         <li>
           <strong className="font-medium">A larger network helps neither.</strong> At the default
           length it is worse for the professional model and no better for mine; given three times
-          the steps, it only edges past the default. Both larger variants of my model are a little
-          further from my recordings of the test tunes, by about twice the gap between runs.
+          the steps, it only edges past the default in resynthesis. Both larger variants of my model
+          are a little further from my recordings of the test tunes, by about twice the gap between
+          runs.
         </li>
         <li>
           <strong className="font-medium">Treat small gaps with care.</strong> The noise between
-          runs comes from a single pair of seeds, so a difference of twice it is a hint, not a
-          finding. Choose Size and Training beside the voice in the app to hear them for yourself.
+          runs comes from a single pair of runs, which also differ a little in training code and,
+          for my model, GPU, so a difference of twice it is a hint, not a finding. Choose Size and
+          Training beside the voice in the app to hear them for yourself.
         </li>
       </ul>
       {Object.entries(variants).map(([model, rows]) => (

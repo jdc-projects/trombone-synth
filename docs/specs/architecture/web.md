@@ -9,7 +9,8 @@ One page, styled with Tailwind CSS and built from React Aria Components
 ([0018](../../decisions/0018-web-interface.md)), in light and dark. A header links to a
 "How it works" page and the source code. That page explains the pipeline, the two models and
 what the professional model's data means for its sound, the training runs, the evaluation results
-with links that open each test tune's recording and my model's render, and the cost. Its tables
+with links that open each test tune's recording and my model's render, how the variants compare,
+and the cost. Its tables
 come from the evaluation ([model evaluation](../testing/model-evaluation.md)).
 
 1. **Melody** (left on wide screens): the library as cards in groups, each with its title, length and

@@ -119,6 +119,17 @@ def test_tabulates_each_variant_with_the_noise_between_runs() -> None:
     assert "No second seed was trained, so the noise between runs is unknown." in section
 
 
+def test_names_only_the_deployed_models_when_no_variant_is_trained() -> None:
+    defaults: dict[str, Any] = {
+        **RESULTS,
+        "models": {"professional": {"default": "model-professional-1"}, "mine": {}},
+    }
+
+    section = report.section(defaults)
+
+    assert "from the deployed models, `model-professional-1`. Errors" in section
+
+
 def test_refuses_a_readme_without_markers() -> None:
     with pytest.raises(ValueError, match="no <!-- evaluation:start -->"):
         report.replaced("# Title\n", RESULTS)

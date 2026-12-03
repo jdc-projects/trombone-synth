@@ -2,7 +2,7 @@
 
 The results are published in the README and on the app's "How it works" page. One command,
 `npm run evaluate`, renders everything locally from the deployed models and rewrites the README's
-tables and the page's data (`apps/web/src/content/evaluation.json`), with each deployed model's
+tables and the page's data (`apps/web/src/content/evaluation.json`), with every released model's
 training run; the commentary beside them is written by hand, in both places.
 
 The published results must be of the released models: a test fails when `models.lock.json` names

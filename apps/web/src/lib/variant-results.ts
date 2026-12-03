@@ -11,7 +11,7 @@ export function measures(row: VariantRow): Record<string, number | null> {
   return {
     Validation: row.validation.spectralDistanceDb,
     ...(row.testTunes ? { 'Test tunes': row.testTunes.spectralDistanceDb } : {}),
-    'MIDI against my recordings': row.midiSpectralDistanceDb,
+    'MIDI against recordings': row.midiSpectralDistanceDb,
   };
 }
 

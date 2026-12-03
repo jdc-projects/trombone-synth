@@ -70,7 +70,7 @@
     "check": "run-s format:check check:source build lint typecheck check:built security",
     "smoke": "node scripts/src/smoke.ts",
     "release": "node scripts/src/release.ts",
-    "evaluate": "npm run models && node --conditions=trombone-source apps/web/scripts/evaluation-inputs.ts apps/model/models data/evaluation/inputs && npm run evaluate -w @trombone-synth/model && prettier --write README.md apps/web/src/content/evaluation.json"
+    "evaluate": "npm run models -- --all --out data/evaluation/models && node --conditions=trombone-source apps/web/scripts/evaluation-inputs.ts data/evaluation/models data/evaluation/inputs && npm run evaluate -w @trombone-synth/model -- --models ../../data/evaluation/models && prettier --write README.md apps/web/src/content/evaluation.json"
   },
   "devDependencies": {
     "fallow": "^3",

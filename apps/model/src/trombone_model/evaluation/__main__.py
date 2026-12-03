@@ -28,9 +28,23 @@ arguments = parser.parse_args()
 out = arguments.data / "evaluation"
 for name in DATASETS:
     prepared(name, arguments.data, print)
-models = of_variant(load_models(arguments.models))
+every = load_models(arguments.models)
+models = of_variant(every)
 inputs = studies.Inputs(out / "inputs")
 renders = studies.Renders(models, inputs, out / "renders")
+
+
+def folder(model: str, variant: str) -> Path:
+    """Where `npm run models` put a variant's release."""
+    return arguments.models / (model if variant == "default" else f"{model}-{variant}")
+
+
+trained = {
+    model: [
+        variant for variant in studies.VARIANTS if (folder(model, variant) / "run.json").exists()
+    ]
+    for model in ("professional", "mine")
+}
 manifests = {
     voice["id"]: voice
     for model in ("professional", "mine")
@@ -38,16 +52,26 @@ manifests = {
 }
 
 results = {
-    "models": {model.voice.config.model: model.tag for model in models.values()},
+    "models": {
+        model: {
+            variant: json.loads((folder(model, variant) / "run.json").read_text())["releaseTag"]
+            for variant in variants
+        }
+        for model, variants in trained.items()
+    },
     "training": {
-        model: report.training(json.loads((arguments.models / model / "run.json").read_text()))
-        for model in ("professional", "mine")
+        model: {
+            variant: report.training(json.loads((folder(model, variant) / "run.json").read_text()))
+            for variant in variants
+        }
+        for model, variants in trained.items()
     },
     "resynthesis": studies.resynthesis(models, arguments.data, RECORDINGS, print),
     "midiAgainstRecordings": studies.midi_against_recordings(renders, RECORDINGS, print),
     "professionalAgainstOpen": studies.professional_against_open(
         renders, {voice: manifests[voice]["loudnessDb"]["min"] for voice in manifests}, print
     ),
+    "variants": studies.variants(every, renders, arguments.data, RECORDINGS, print),
 }
 (out / "results.json").write_text(json.dumps(results, indent=2) + "\n")
 arguments.readme.write_text(report.replaced(arguments.readme.read_text(), results))

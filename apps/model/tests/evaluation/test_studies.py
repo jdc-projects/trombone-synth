@@ -131,3 +131,48 @@ def test_professional_and_open_are_compared_on_every_melody(
     assert [row["melody"] for row in study["melodies"]] == ["tune", "scale"]
     assert study["melodies"][0]["notesMoved"] == {"professional": 0, "open": 1}
     assert study["melodies"][0]["spectralDistanceDb"] > 0
+
+
+def test_variants_compare_every_trained_variant_of_each_model(tmp_path: Path) -> None:
+    folder = tmp_path / "models"
+    mine = folder / "mine.toml"
+    folder.mkdir()
+    mine.write_text(
+        tiny.CONFIG.read_text()
+        .replace('model = "professional"', 'model = "mine"')
+        .replace('voices = ["professional"]', 'voices = ["open", "cup", "harmon"]')
+    )
+    fixture.write(folder, tiny.CONFIG)
+    fixture.write(folder, tiny.CONFIG, "second-seed")
+    fixture.write(folder, mine)
+    every = load_models(folder)
+    tiny.dataset(tmp_path / "data", "professional")
+    dataset = tiny.dataset(tmp_path / "data", "mine")
+    summary: dict[str, Any] = json.loads((dataset / "dataset.json").read_text())
+    for file in summary["files"]:
+        file["voice"] = "cup"
+    (dataset / "dataset.json").write_text(json.dumps(summary))
+    inputs = _inputs(tmp_path / "inputs")
+    renders = studies.Renders(of_variant(every), inputs, tmp_path / "renders")
+    lines: list[str] = []
+
+    study = studies.variants(
+        every, renders, tmp_path / "data", _recordings(tmp_path / "rec"), lines.append
+    )
+
+    assert [row["variant"] for row in study["professional"]] == ["default", "second-seed"]
+    assert [row["variant"] for row in study["mine"]] == ["default"]
+    assert study["professional"][1]["tag"] == "fixture-second-seed"
+    assert set(study["professional"][0]) == {
+        "variant",
+        "tag",
+        "validation",
+        "midiSpectralDistanceDb",
+    }
+    assert study["mine"][0]["testTunes"]["takes"] == 1
+    assert study["professional"][0]["midiSpectralDistanceDb"] > 0
+    # A variant's renders are kept apart from the default's.
+    assert (
+        tmp_path / "renders" / "variants" / "second-seed" / "tune" / "professional.flac"
+    ).exists()
+    assert lines[:2] == ["Variants: professional, default", "Variants: professional, second-seed"]

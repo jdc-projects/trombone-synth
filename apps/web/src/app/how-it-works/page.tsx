@@ -3,6 +3,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import evaluation from '../../content/evaluation.json';
+import { measures, noiseBetweenRuns, type VariantRow } from '../../lib/variant-results';
 import { REPOSITORY } from '../../lib/links';
 
 export const metadata: Metadata = { title: 'How it works' };
@@ -30,9 +31,21 @@ const NAMES: Record<string, string> = {
   harmon: 'Harmon',
 };
 const TUNES: Record<string, string> = { 'low-tide': 'Low Tide', clockwork: 'Clockwork' };
+const MODELS: Record<string, string> = { professional: 'Professional', mine: 'Mine' };
+const MODEL_NAMES: Record<string, string> = {
+  professional: 'Professional model',
+  mine: 'My model',
+};
+const VARIANT_NAMES: Record<string, string> = {
+  default: 'Default',
+  longer: 'Longer',
+  larger: 'Larger',
+  'larger-longer': 'Larger and longer',
+  'second-seed': 'Default, second seed',
+};
 
 /** The spend so far, read from the Runpod balance: written by hand, so dated. */
-const SPENT = { usd: 1.14, on: '1 December 2026' };
+const SPENT = { usd: 9.28, on: '3 December 2026' };
 
 const number = (value: number | null) => (value === null ? 'n/a' : value.toFixed(2));
 const spread = ({ median, p90 }: { median: number | null; p90: number | null }) =>
@@ -101,15 +114,21 @@ function Table({
   );
 }
 
-const { training, midiAgainstRecordings, professionalAgainstOpen, resynthesis, definitions } =
-  evaluation;
-const trainingCost = training.professional.costUsd + training.mine.costUsd;
+const {
+  training,
+  midiAgainstRecordings,
+  professionalAgainstOpen,
+  resynthesis,
+  variants,
+  definitions,
+} = evaluation;
+/** Every released run, model by model, default first. */
+const runs = Object.entries(training).flatMap(([model, byVariant]) =>
+  Object.entries(byVariant).map(([variant, run]) => ({ model, variant, run })),
+);
+const trainingCost = runs.reduce((total, { run }) => total + run.costUsd, 0);
 
 function Training() {
-  const models = [
-    ['Professional', training.professional],
-    ['Mine', training.mine],
-  ] as const;
   return (
     <Section id="training" title="Training">
       <p>
@@ -124,14 +143,20 @@ function Training() {
         learns to turn those curves back into the original audio, scored on how close the spectra
         are at six resolutions.
       </p>
+      <p>
+        Each model is trained in four variants, so the network’s size and the length of training can
+        be judged apart: the default, trained three times as long, a larger network, and both. A
+        fifth run repeats the default from another random seed. The app never offers it: it shows
+        how much two runs of the same settings differ, which any other difference has to beat.
+      </p>
       <Table
-        caption="The deployed models’ training runs."
-        header={['Model', 'Voices', 'Network', 'Steps', 'GPU', 'Training', 'Cost']}
-        rows={models.map(([name, run]) => ({
-          key: name,
+        caption="Every released model’s training run."
+        header={['Model', 'Variant', 'Network', 'Steps', 'GPU', 'Training', 'Cost']}
+        rows={runs.map(({ model, variant, run }) => ({
+          key: `${model}-${variant}`,
           cells: [
-            name,
-            run.voices.map((voice) => NAMES[voice] ?? voice).join(', '),
+            MODELS[model] ?? model,
+            VARIANT_NAMES[variant] ?? variant,
             `${String(run.layers)} × ${String(run.hidden)}, GRU ${String(run.recurrent)}`,
             `${run.steps.toLocaleString('en-GB')} × ${String(run.batch)}`,
             run.hardware.replace('NVIDIA GeForce ', ''),
@@ -274,8 +299,8 @@ function Results() {
         </dl>
       </details>
       <p className="text-sm text-ink-muted">
-        From {evaluation.models.professional} and {evaluation.models.mine}. Every table, with more
-        detail, is in the{' '}
+        From {evaluation.models.professional.default} and {evaluation.models.mine.default}, and
+        their variants. Every table, with more detail, is in the{' '}
         <a href={`${REPOSITORY}#results`} className={LINK}>
           README
         </a>
@@ -285,15 +310,80 @@ function Results() {
   );
 }
 
+/** One model's variants on each measure, with the noise between runs beneath. */
+function VariantTable({ model, rows }: { model: string; rows: VariantRow[] }) {
+  const names = rows[0] ? Object.keys(measures(rows[0])) : [];
+  const noise = noiseBetweenRuns(rows);
+  return (
+    <div className="grid gap-2">
+      <Table
+        caption={`${MODEL_NAMES[model] ?? model}: spectral distance (dB) of each variant, lower is closer.`}
+        header={['Variant', ...names]}
+        rows={rows.map((row) => ({
+          key: row.variant,
+          cells: [
+            VARIANT_NAMES[row.variant] ?? row.variant,
+            ...Object.values(measures(row)).map(number),
+          ],
+        }))}
+      />
+      {noise && (
+        <p className="text-sm text-ink-muted">
+          Noise between runs, the second seed’s gap from the default:{' '}
+          {Object.entries(noise)
+            .map(([name, gap]) => `${number(gap)} dB on ${name}`)
+            .join(', ')}
+          .
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Variants() {
+  return (
+    <Section id="variants" title="Variants: size and training length">
+      <ul className="grid list-disc gap-2 pl-5">
+        <li>
+          <strong className="font-medium">
+            Longer training makes the professional model resynthesise better,
+          </strong>{' '}
+          bringing it 0.8 dB closer to audio it never trained on, eight times the gap between two
+          runs of the default. Yet its MIDI renders land a little further from my recordings: it
+          plays its own player’s notes more faithfully, not mine. My model gains nothing from it:
+          its resynthesis is a little further off, as if the extra steps learn my 28 minutes of
+          playing too closely.
+        </li>
+        <li>
+          <strong className="font-medium">A larger network helps neither.</strong> At the default
+          length it is worse for the professional model and no better for mine; given three times
+          the steps, it only edges past the default in resynthesis. Both larger variants of my model
+          are a little further from my recordings of the test tunes, by about twice the gap between
+          runs.
+        </li>
+        <li>
+          <strong className="font-medium">Treat small gaps with care.</strong> The noise between
+          runs comes from a single pair of runs, which also differ a little in training code and,
+          for my model, GPU, so a difference of twice it is a hint, not a finding. Choose Size and
+          Training beside the voice in the app to hear them for yourself.
+        </li>
+      </ul>
+      {Object.entries(variants).map(([model, rows]) => (
+        <VariantTable key={model} model={model} rows={rows} />
+      ))}
+    </Section>
+  );
+}
+
 function Cost() {
   return (
     <Section id="cost" title="Cost">
       <p>
-        Training both deployed models cost {dollars(trainingCost)} in GPU time. Everything on Runpod
-        so far, including development runs and serving the app, came to {dollars(SPENT.usd)} by{' '}
-        {SPENT.on}, of a $200 budget. The GPU endpoint has no workers running while idle, and the
-        app limits renders a day and keeps every one it makes, so a melody already played in a voice
-        costs nothing again.
+        Training every released model, ten runs in all, cost {dollars(trainingCost)} in GPU time.
+        Everything on Runpod so far, including development runs and serving the app, came to{' '}
+        {dollars(SPENT.usd)} by {SPENT.on}, of a $200 budget. The GPU endpoint has no workers
+        running while idle, and the app limits renders a day and keeps every one it makes, so a
+        melody already played in a voice costs nothing again.
       </p>
     </Section>
   );
@@ -325,6 +415,7 @@ export default function HowItWorks() {
       <Models />
       <Training />
       <Results />
+      <Variants />
       <Cost />
       <p className="mt-10">
         The{' '}

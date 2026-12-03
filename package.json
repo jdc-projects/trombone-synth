@@ -85,6 +85,7 @@
     "typescript": "^6"
   },
   "overrides": {
+    "effect": "^3.22.1",
     "openapi-typescript": {
       "typescript": "$typescript"
     },
@@ -94,6 +95,8 @@
   },
   "allowScripts": {
     "lefthook": true,
+    "prisma": true,
+    "@prisma/engines": true,
     "@scarf/scarf": false,
     "protobufjs": false,
     "unix-dgram": false,

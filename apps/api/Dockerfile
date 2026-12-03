@@ -8,14 +8,18 @@ RUN npx --yes turbo@2 prune @trombone-synth/api --docker
 
 FROM base AS build
 COPY --from=prune /repo/out/json/ ./
-RUN npm ci --ignore-scripts
+# The one install script the image needs fetches Prisma's migration engine for this platform.
+RUN npm ci --ignore-scripts \
+    && node node_modules/@prisma/engines/scripts/postinstall.js
 COPY --from=prune /repo/out/full/ ./
 RUN npx turbo run build --filter=@trombone-synth/api \
     && npm prune --omit=dev --ignore-scripts \
     && mkdir -p apps/api/node_modules
 
 FROM base AS runtime
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    CHECKPOINT_DISABLE=1 \
+    PRISMA_HIDE_UPDATE_MESSAGE=1
 # Take Alpine's security fixes before the node image is rebuilt with them. The build passes the
 # date, so a reused layer cannot keep older fixes than the build's day (scripts/src/image-build.ts).
 # The runtime never installs packages, so drop npm and its dependency tree.
@@ -28,6 +32,9 @@ COPY --from=build /repo/apps/api/package.json ./apps/api/package.json
 # Versions that clash with the workspace root are installed beside the app.
 COPY --from=build /repo/apps/api/node_modules ./apps/api/node_modules
 COPY --from=build /repo/apps/api/dist ./apps/api/dist
+# What the migration job applies before the API is rolled out: `npm run migrate` without npm.
+COPY --from=build /repo/apps/api/prisma ./apps/api/prisma
+COPY --from=build /repo/apps/api/prisma.config.ts ./apps/api/prisma.config.ts
 # The deployed models, as `npm run models` fetched them: the API reads their manifests.
 COPY apps/model/models ./apps/model/models
 # The test tunes' real recordings, which the API serves beside the renders.

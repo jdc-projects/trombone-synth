@@ -45,6 +45,16 @@ describe('MetricsService', () => {
     expect(await service.registry.metrics()).not.toContain('runpod_endpoint_workers{');
   });
 
+  it('reports whether the database answers', async () => {
+    const service = new MetricsService();
+    let up = true;
+    service.watchDatabase(() => up);
+
+    expect(await service.registry.metrics()).toContain('database_up 1');
+    up = false;
+    expect(await service.registry.metrics()).toContain('database_up 0');
+  });
+
   it('records renders, refusals and their timings', async () => {
     const service = new MetricsService();
     const events = service.renderEvents();

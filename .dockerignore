@@ -9,7 +9,7 @@
 **/mutants
 .git
 .cache
-.generated
+**/.generated
 data
 recordings
 # The API serves the test tunes' real recordings.

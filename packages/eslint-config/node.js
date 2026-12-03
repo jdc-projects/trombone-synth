@@ -13,6 +13,7 @@ export const ignores = globalIgnores([
   '.stryker-tmp/**',
   'next-env.d.ts',
   'generated/**',
+  '**/.generated/**',
 ]);
 
 export const testRules = {

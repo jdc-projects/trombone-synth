@@ -3,6 +3,8 @@ import path from 'node:path';
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 
+import { Database, PRISMA, prismaFrom } from './database/database.ts';
+import { VoteTotals } from './database/vote-totals.ts';
 import { HealthController } from './health/health.controller.ts';
 import { MelodiesController } from './melodies/melodies.controller.ts';
 import { MelodiesService, RECORDINGS_DIR } from './melodies/melodies.service.ts';
@@ -19,6 +21,8 @@ import { VoicesController } from './voices/voices.controller.ts';
 import { MODELS_DIR, VoicesService } from './voices/voices.service.ts';
 import type { Valkey } from 'iovalkey';
 
+import type { PrismaClient } from './.generated/prisma/client.ts';
+
 @Module({
   controllers: [
     HealthController,
@@ -33,6 +37,7 @@ import type { Valkey } from 'iovalkey';
     RenderBackends,
     RendersService,
     VoicesService,
+    VoteTotals,
     // The deployed models, which `npm run models` fetches; the API reads their manifests.
     {
       provide: MODELS_DIR,
@@ -42,6 +47,17 @@ import type { Valkey } from 'iovalkey';
     {
       provide: RECORDINGS_DIR,
       useValue: process.env['RECORDINGS_DIR'] ?? path.resolve('../../recordings/test'),
+    },
+    // The listening test's vote totals; without a database everything but voting still works.
+    { provide: PRISMA, useFactory: () => prismaFrom(process.env) },
+    {
+      provide: Database,
+      inject: [PRISMA, MetricsService],
+      useFactory: (prisma: PrismaClient | null, metrics: MetricsService) => {
+        const database = new Database(prisma);
+        if (prisma) metrics.watchDatabase(() => database.state() === 'up');
+        return database;
+      },
     },
     { provide: VALKEY, useFactory: () => valkeyFrom(process.env) },
     { provide: RENDER_STORE, useFactory: () => storeFrom(process.env) },

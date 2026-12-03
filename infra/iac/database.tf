@@ -1,0 +1,211 @@
+# Postgres for the listening test's vote totals, on the homelab's pattern for every app's
+# database (iac/*/postgres.tf there): a CloudNativePG cluster on a volume the nightly Velero backup
+# snapshots while the cluster is hibernated, its own resource left out of Velero, and a pod
+# monitor. CloudNativePG generates the credentials; the API and the migration job read them from
+# its secret, so they never pass through OpenTofu or the repository.
+
+locals {
+  database_name      = "${local.name}-db"
+  database_instances = 2
+  # What CloudNativePG generates: <cluster>-app, whose `uri` is the connection string.
+  database_secret = "${local.database_name}-app"
+}
+
+resource "kubernetes_manifest" "database" {
+  manifest = {
+    apiVersion = "postgresql.cnpg.io/v1"
+    kind       = "Cluster"
+
+    metadata = {
+      name      = local.database_name
+      namespace = local.namespace
+
+      labels = {
+        "velero.io/exclude-from-backup" = "true"
+      }
+
+      annotations = {
+        "cnpg.io/hibernation" = var.is_db_hibernate ? "on" : "off"
+      }
+    }
+
+    spec = {
+      # The Postgres the local stack and the tests run (infra/compose.yaml), as CloudNativePG builds it.
+      imageName = "ghcr.io/cloudnative-pg/postgresql:16.14-standard-trixie@sha256:2c81856361c9155d325f3b709b03fbf46a2c34e5c8a2a379a4390ff96f81bb80"
+
+      instances = local.database_instances
+
+      monitoring = {
+        enablePodMonitor = true
+      }
+
+      postgresql = {
+        parameters = {
+          shared_buffers = "128MB"
+        }
+      }
+
+      bootstrap = {
+        initdb = {
+          database = "trombone_synth"
+          owner    = "trombone_synth"
+        }
+      }
+
+      storage = {
+        # Backed up: the votes cannot be rebuilt.
+        storageClass = "openebs-zfs-localpv-random"
+        # Totals only: a row per pair of sources per passage.
+        size = "1Gi"
+
+        pvcTemplate = {
+          accessModes = ["ReadWriteOnce"]
+        }
+      }
+
+      # For snapshots taken on demand, such as before a restore (docs/runbooks/database-restore.md).
+      backup = {
+        volumeSnapshot = {
+          className = "openebs-zfs-localpv"
+        }
+      }
+
+      resources = {
+        requests = { cpu = "50m", memory = "256Mi" }
+        limits   = { cpu = "500m", memory = "512Mi" }
+      }
+
+      primaryUpdateStrategy = "unsupervised"
+      primaryUpdateMethod   = "switchover"
+
+      logLevel = "info"
+    }
+  }
+
+  field_manager {
+    force_conflicts = true
+  }
+
+  # The nightly backup hibernates the cluster by its annotation, and the operator fills in the rest.
+  computed_fields = [
+    "metadata.labels",
+    "metadata.annotations",
+    "spec.postgresql.parameters",
+    "spec.monitoring",
+  ]
+
+  wait {
+    fields = var.is_db_hibernate ? {
+      "status.phase"                                        = "Cluster in healthy state"
+      "status.danglingPVC[${local.database_instances - 1}]" = "*"
+      } : {
+      "status.phase"                                       = "Cluster in healthy state"
+      "status.readyInstances"                              = local.database_instances
+      "status.healthyPVC[${local.database_instances - 1}]" = "*"
+    }
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# Applies the API image's migrations before the API that expects them is rolled out. A new image
+# gives the job a new name, so each runs once; a failed migration fails the deploy and leaves the
+# running API alone.
+resource "kubernetes_job_v1" "migrate" {
+  # The image arrives as a variable, which Checkov cannot follow; variable validation requires a digest.
+  # checkov:skip=CKV_K8S_43:digest enforced by variable validation
+  # checkov:skip=CKV_K8S_14:digest enforced by variable validation
+
+  depends_on = [kubernetes_manifest.database]
+
+  metadata {
+    name      = "${local.name}-migrate-${substr(sha256(var.api_image), 0, 8)}"
+    namespace = local.namespace
+  }
+
+  wait_for_completion = true
+
+  timeouts {
+    create = "10m"
+  }
+
+  spec {
+    backoff_limit = 3
+
+    template {
+      metadata {
+        labels = { app = "${local.name}-migrate" }
+      }
+
+      spec {
+        automount_service_account_token = false
+        enable_service_links            = false
+        restart_policy                  = "Never"
+
+        image_pull_secrets {
+          name = kubernetes_secret_v1.registry.metadata[0].name
+        }
+
+        security_context {
+          run_as_non_root = true
+          run_as_user     = 1000
+          run_as_group    = 1000
+
+          seccomp_profile {
+            type = "RuntimeDefault"
+          }
+        }
+
+        container {
+          name              = "migrate"
+          image             = var.api_image
+          image_pull_policy = "Always"
+          # `prisma migrate deploy`, from the API's folder, where its config and migrations are.
+          command = ["node", "/repo/node_modules/prisma/build/index.js", "migrate", "deploy"]
+
+          env {
+            name = "DATABASE_URL"
+
+            value_from {
+              secret_key_ref {
+                name = local.database_secret
+                key  = "uri"
+              }
+            }
+          }
+
+          security_context {
+            allow_privilege_escalation = false
+            read_only_root_filesystem  = true
+            run_as_non_root            = true
+            run_as_user                = 1000
+
+            capabilities {
+              drop = ["ALL"]
+            }
+          }
+
+          resources {
+            requests = { cpu = "50m", memory = "128Mi" }
+            limits   = { cpu = "1", memory = "512Mi" }
+          }
+
+          volume_mount {
+            name       = "tmp"
+            mount_path = "/tmp"
+          }
+        }
+
+        volume {
+          name = "tmp"
+
+          empty_dir {
+            size_limit = "64Mi"
+          }
+        }
+      }
+    }
+  }
+}

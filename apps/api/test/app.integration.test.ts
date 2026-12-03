@@ -19,7 +19,7 @@ describe('API', () => {
     const response = await get('/api/v1/health');
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ status: 'ok' });
+    expect(response.json()).toEqual({ status: 'ok', database: 'none' });
   });
 
   it('serves library MIDI files privately cached', async () => {

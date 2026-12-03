@@ -1,0 +1,18 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "generate:prisma": {
+      "inputs": ["prisma/schema.prisma"],
+      "outputs": ["src/.generated/**"]
+    },
+    "build": { "dependsOn": ["$TURBO_EXTENDS$", "generate:prisma"] },
+    "lint": { "dependsOn": ["$TURBO_EXTENDS$", "generate:prisma"] },
+    "typecheck": { "dependsOn": ["$TURBO_EXTENDS$", "generate:prisma"] },
+    "test:unit": { "dependsOn": ["$TURBO_EXTENDS$", "generate:prisma"] },
+    "test:integration": { "dependsOn": ["$TURBO_EXTENDS$", "generate:prisma"] },
+    "test:contract": { "dependsOn": ["$TURBO_EXTENDS$", "generate:prisma"] },
+    "test:mutation": { "dependsOn": ["$TURBO_EXTENDS$", "generate:prisma"] },
+    "dev": { "dependsOn": ["$TURBO_EXTENDS$", "generate:prisma"] }
+  }
+}

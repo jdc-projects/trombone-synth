@@ -28,6 +28,19 @@ Sentry is off locally (no DSN), and logs are readable rather than JSON under `np
 - <http://localhost:8080> lists the melody library.
 - `npm run check` passes (the first run pulls tool images and takes longer).
 
-If ports clash, set `PROXY_PORT`, `VALKEY_PORT` (6379) or `STORAGE_PORT` (9000); web and API use
-3000 and 3001. To forget every locally kept render, `docker volume rm trombone-synth_renders`
-while the stack is stopped.
+If ports clash, set `PROXY_PORT`, `VALKEY_PORT` (6379), `STORAGE_PORT` (9000) or `DATABASE_PORT`
+(5432); web and API use 3000 and 3001. The stack applies the database's migrations each time it
+starts. To forget every locally kept render or vote, `docker volume rm trombone-synth_renders` or
+`trombone-synth_votes` while the stack is stopped.
+
+## Change the database schema
+
+With the stack running, edit `apps/api/prisma/schema.prisma`, then create the migration and read
+the SQL it writes ([rules](../specs/architecture/database.md#schema-and-migrations)):
+
+```bash
+cd apps/api
+DATABASE_URL=postgresql://trombone_synth:local-votes-only@localhost:5432/trombone_synth \
+  npx prisma migrate dev --create-only --name <change>
+npx prisma generate
+```

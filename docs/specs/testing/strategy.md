@@ -5,7 +5,7 @@ Test features and outcomes, not implementation. Push coverage where it adds valu
 | Suite         | Tool                                                      | Target                                                     | Lives in                                      | Command                                        |
 | ------------- | --------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------- |
 | Unit          | Vitest, pytest                                            | Source                                                     | Beside the code                               | `test:unit`, `test:python`                     |
-| Integration   | Vitest + Nest testing                                     | API source                                                 | `apps/api/test`                               | `test:integration`                             |
+| Integration   | Vitest + Nest testing; Valkey, RustFS and Postgres        | API source                                                 | `apps/api/test`                               | `test:integration`                             |
 | Contract      | Vitest + openapi-fetch; generated files checked for drift | Source                                                     | `apps/api/test`, `packages/contracts/scripts` | `test:contract` (worker side in `test:python`) |
 | Web           | Playwright                                                | Built web, API mocked                                      | `tests/playwright/web`                        | `test:web`                                     |
 | End to end    | Playwright                                                | Whole built stack                                          | `tests/playwright/e2e`                        | `test:e2e`                                     |
@@ -32,7 +32,8 @@ Test features and outcomes, not implementation. Push coverage where it adds valu
 
 | Concern                                     | Tool                                                                     |
 | ------------------------------------------- | ------------------------------------------------------------------------ |
-| Formatting                                  | Prettier, Ruff                                                           |
+| Formatting                                  | Prettier, Ruff, `prisma format --check`                                  |
+| Database schema                             | `prisma validate`; migrations checked against the schema for drift       |
 | Lint                                        | ESLint (with Next, React and React Compiler rules), Ruff, react-doctor   |
 | Python dependencies                         | deptry: declared, imported and dev-only dependencies agree               |
 | Types                                       | `tsc --noEmit`, Pyright                                                  |

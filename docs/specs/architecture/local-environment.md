@@ -5,13 +5,16 @@
 | Dev   | `npm run dev`                | Live reload                |
 | Start | `npm run build && npm start` | Built artefacts, prod-like |
 
-Both run Traefik, Valkey and RustFS in Docker (or Podman) from `infra/compose.yaml`; Traefik
-serves the routes from `infra/routing` at `http://localhost:8080`. All browser, API and live-test
-traffic goes through the proxy. There is no authentication locally. Renders kept locally last
-between runs, in the `renders` volume.
+Both run Traefik, Valkey, RustFS and Postgres in Docker (or Podman) from `infra/compose.yaml`, and
+apply the [database](database.md)'s migrations before the apps start; Traefik serves the routes
+from `infra/routing` at `http://localhost:8080`. All browser, API and live-test traffic goes
+through the proxy. There is no authentication locally. Renders and votes kept locally last between
+runs, in the `renders` and `votes` volumes.
 
-The compose file pins Valkey and RustFS by digest for every environment: the API's integration
-tests start their own copies of both, and OpenTofu deploys the same images.
+The compose file pins Valkey, RustFS and Postgres by digest for every environment: the API's
+integration tests start their own copies of all three, and OpenTofu deploys the same Valkey and
+RustFS images. The cluster's Postgres is CloudNativePG's build of the same version, as the
+official image cannot run under its operator.
 
 The inference worker runs locally through the Runpod SDK's local server with small fixture models,
 so nothing local or in CI spends money.

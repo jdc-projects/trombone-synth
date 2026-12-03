@@ -337,6 +337,107 @@
       }
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "id": 14,
+      "type": "timeseries",
+      "title": "Database: primary, connections, API reach",
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(cnpg_pg_replication_in_recovery{namespace=\"trombone-synth\", pod=~\"trombone-synth-db-[0-9]+\"} == 0)",
+          "legendFormat": "primaries"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(cnpg_backends_total{namespace=\"trombone-synth\", pod=~\"trombone-synth-db-[0-9]+\"})",
+          "legendFormat": "connections"
+        },
+        {
+          "refId": "C",
+          "expr": "min(database_up{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"})",
+          "legendFormat": "reached by every API replica"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "id": 15,
+      "type": "timeseries",
+      "title": "Database size and commits",
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(cnpg_pg_database_size_bytes{namespace=\"trombone-synth\", pod=~\"trombone-synth-db-[0-9]+\", datname=\"trombone_synth\"})",
+          "legendFormat": "size"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(cnpg_pg_stat_database_xact_commit{namespace=\"trombone-synth\", pod=~\"trombone-synth-db-[0-9]+\", datname=\"trombone_synth\"}[5m]))",
+          "legendFormat": "commits per second"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "size"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "commits per second"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ops"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": 7,
       "type": "logs",
       "title": "Logs",
@@ -346,7 +447,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 48,
         "w": 24,
         "h": 12
       },

@@ -34,14 +34,17 @@ await writeFile(
   JSON.stringify(proxyConfig(routes, 'host.docker.internal'), null, 2),
 );
 
-// Valkey and RustFS in containers, which the API reaches on the host's ports. The storage
-// credentials guard nothing but local renders.
+// Valkey, RustFS and Postgres in containers, which the API reaches on the host's ports. The
+// credentials guard nothing but local renders and votes.
 const backends = {
   VALKEY_PORT: process.env['VALKEY_PORT'] ?? '6379',
   STORAGE_PORT: process.env['STORAGE_PORT'] ?? '9000',
   STORAGE_ACCESS_KEY: 'local-renders',
   STORAGE_SECRET_KEY: 'local-renders-only',
+  DATABASE_PORT: process.env['DATABASE_PORT'] ?? '5432',
+  DATABASE_PASSWORD: 'local-votes-only',
 };
+const databaseUrl = `postgresql://trombone_synth:${backends.DATABASE_PASSWORD}@localhost:${backends.DATABASE_PORT}/trombone_synth`;
 const env = { ...process.env, ...backends };
 
 // Docker Desktop and Podman resolve host.docker.internal themselves; Linux engines need telling.
@@ -50,6 +53,16 @@ const compose = ['compose', '-f', 'infra/compose.yaml', ...overrides];
 const docker = (args: string[]) =>
   spawnSync('docker', [...compose, ...args], { cwd: repoRoot, env, stdio: 'inherit' }).status;
 if (docker(['up', '--detach', '--wait']) !== 0) {
+  docker(['down']);
+  process.exit(1);
+}
+// The schema as the migrations leave it, as the deploy's migration job does.
+const migrate = spawnSync('npm', ['run', 'migrate', '-w', '@trombone-synth/api'], {
+  cwd: repoRoot,
+  env: { ...env, DATABASE_URL: databaseUrl },
+  stdio: 'inherit',
+});
+if (migrate.status !== 0) {
   docker(['down']);
   process.exit(1);
 }
@@ -65,6 +78,7 @@ const apps = spawn('npx', ['turbo', 'run', mode, filter], {
     HOSTNAME: '0.0.0.0',
     VALKEY_URL: `redis://localhost:${backends.VALKEY_PORT}`,
     STORAGE_URL: `http://localhost:${backends.STORAGE_PORT}`,
+    DATABASE_URL: databaseUrl,
     // The API renders on the worker that `turbo run dev|start` serves locally, both reading the
     // same models: apps/model/models unless MODELS_DIR (the e2e fixture) says otherwise.
     RUNPOD_ENDPOINT_URL: process.env['RUNPOD_ENDPOINT_URL'] ?? 'http://localhost:3002',

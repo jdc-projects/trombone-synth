@@ -1,6 +1,7 @@
 /**
- * Check a deployment through the edge: closed without credentials, working with them, and, when
- * the professional model is deployed, rendering the shortest library melody end to end.
+ * Check a deployment through the edge: closed without credentials, working with them, reaching its
+ * database, and, when the professional model is deployed, rendering the shortest library melody
+ * end to end.
  *
  *   SMOKE_URL=https://... BASIC_AUTH_USERNAME=... BASIC_AUTH_PASSWORD=... smoke.ts
  */
@@ -69,6 +70,30 @@ export async function smokeUntilPassing(
     failures = await smoke(target, authorised);
   }
   return [...failures, ...(await smoke(target, (check) => !check.authorised))];
+}
+
+/**
+ * The API reports the database it reaches; a new pod reads it within a few seconds of starting, so
+ * the check is retried.
+ */
+export async function smokeDatabase(
+  { baseUrl, username, password }: Target,
+  attempts: number,
+  delayMs: number,
+): Promise<string[]> {
+  const authorization = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
+  let state = 'unknown';
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    state = await fetch(new URL('/api/v1/health', baseUrl), {
+      headers: { authorization },
+      signal: AbortSignal.timeout(10_000),
+    })
+      .then((response) => response.json() as Promise<{ database?: string }>)
+      .then(({ database }) => database ?? 'not reported', String);
+    if (state === 'up') return [];
+  }
+  return [`database: expected up, got ${state}`];
 }
 
 interface Fetched {
@@ -166,6 +191,11 @@ if (import.meta.main) {
     5000,
   );
   failures.push(
+    ...(await smokeDatabase(
+      { baseUrl: SMOKE_URL, username: BASIC_AUTH_USERNAME, password: BASIC_AUTH_PASSWORD },
+      12,
+      5000,
+    )),
     ...(await smokeRender({
       baseUrl: SMOKE_URL,
       username: BASIC_AUTH_USERNAME,

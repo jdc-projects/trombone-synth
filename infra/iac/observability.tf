@@ -57,6 +57,8 @@ resource "kubernetes_manifest" "alerts" {
       namespace = local.name
       # The ingress module names the service, which Prometheus uses as the job.
       api_job = "${local.app_names["api"]}-internal"
+      # The pods of the CloudNativePG cluster are named after it.
+      database = local.database_name
     }))
   }
 }

@@ -1,0 +1,29 @@
+// The listening test's votes, kept only as totals. Every change comes with a new migration
+// (docs/specs/architecture/database.md#schema-and-migrations).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/.generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// How often one clip was picked over another of the same passage. A clip is named by what made
+/// it: its source and the model release (empty for a recording or the sampled trombone), the
+/// voice and the tune. No vote is stored on its own.
+model VoteTotal {
+  voice         String
+  tune          String
+  winnerSource  String @map("winner_source")
+  winnerRelease String @map("winner_release")
+  loserSource   String @map("loser_source")
+  loserRelease  String @map("loser_release")
+  votes         Int    @default(0)
+
+  @@id([voice, tune, winnerSource, winnerRelease, loserSource, loserRelease])
+  @@map("vote_totals")
+}

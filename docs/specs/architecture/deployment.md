@@ -13,8 +13,9 @@ flowchart LR
   lock[models.lock.json] --> fetch[Download model releases]
   fetch --> images[Build, scan and push images<br/>web · api · worker]
   images --> tofu[tofu apply]
-  tofu --> k8s[Homelab: web, api, Valkey, RustFS,<br/>ingress, monitoring, Sentry]
+  tofu --> db[Homelab: Postgres,<br/>then the migration job]
   tofu --> rp[Runpod: template and endpoint]
+  db -. migrations applied .-> k8s[Homelab: web, api, Valkey, RustFS,<br/>ingress, monitoring, Sentry]
   rp -. every worker on the new image .-> k8s
   tofu --> smoke[Smoke test through the edge]
 ```
@@ -22,6 +23,7 @@ flowchart LR
 | Target                                  | How                                                                                                                                              |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Homelab workloads                       | `hashicorp/kubernetes` provider                                                                                                                  |
+| Postgres                                | A CloudNativePG `Cluster`, as the homelab's other apps run theirs                                                                                |
 | Ingress                                 | The homelab `ingress` module, pinned to a commit SHA                                                                                             |
 | Runpod endpoint and registry credential | Official `runpod/runpod` provider                                                                                                                |
 | Sentry projects                         | `jianyuan/sentry` provider                                                                                                                       |
@@ -36,4 +38,8 @@ flowchart LR
 - A missing model release in the lockfile disables that model's voices rather than failing.
 - The web app and API are updated only once every Runpod worker runs the new worker image, so they
   never offer a model the workers cannot yet render
-  ([inference](inference.md#deploying-a-new-image)).
+  ([inference](inference.md#deploying-a-new-image)), and once the new API image's migrations are
+  applied ([database](database.md#schema-and-migrations)).
+- A deploy during the homelab's nightly backup wakes the database it has hibernated, as for every
+  other app's database there; the deploy's `is_db_hibernate` variable, false by default, keeps it
+  asleep instead.

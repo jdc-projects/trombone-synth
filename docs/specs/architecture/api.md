@@ -7,7 +7,7 @@ pipes; the OpenAPI document is generated from the same schemas.
 
 | Method and path                                | Purpose                                                            |
 | ---------------------------------------------- | ------------------------------------------------------------------ |
-| `GET /api/v1/health`                           | Liveness                                                           |
+| `GET /api/v1/health`                           | Liveness and readiness; reports the [database](database.md)        |
 | `GET /api/v1/voices`                           | Voices, each with its model's deployed variants and their releases |
 | `GET /api/v1/melodies`                         | [Library](../data/melody-library.md) entries                       |
 | `GET /api/v1/melodies/{id}/midi`               | Library MIDI file                                                  |
@@ -44,12 +44,13 @@ A job still queued after 10 minutes is cancelled.
 
 The API keeps no state of its own, so it runs as several replicas.
 
-| What                                      | Where  | For how long                                         |
-| ----------------------------------------- | ------ | ---------------------------------------------------- |
-| Finished renders                          | RustFS | For good, until their model is no longer deployed    |
-| Render jobs                               | Valkey | 30 minutes; a job whose audio is in RustFS, 24 hours |
-| Per-client rate limit, daily render count | Valkey | A minute; two days                                   |
-| A finished render while RustFS is down    | Valkey | 30 minutes                                           |
+| What                                      | Where    | For how long                                         |
+| ----------------------------------------- | -------- | ---------------------------------------------------- |
+| Finished renders                          | RustFS   | For good, until their model is no longer deployed    |
+| Render jobs                               | Valkey   | 30 minutes; a job whose audio is in RustFS, 24 hours |
+| Per-client rate limit, daily render count | Valkey   | A minute; two days                                   |
+| A finished render while RustFS is down    | Valkey   | 30 minutes                                           |
+| The listening test's vote totals          | Postgres | For good ([database](database.md))                   |
 
 - **Renders are kept for good.** A render is deterministic (the worker seeds its noise), so the
   same curves in the same voice from the same model always sound the same. Each is
@@ -69,7 +70,9 @@ The API keeps no state of its own, so it runs as several replicas.
     instead.
   - With Valkey unreachable, every render request answers `503`: nothing renders without its
     spend limits. Voices, melodies and the curves of voices without a model still work.
-- Neither is backed up: losing RustFS costs re-renders, and losing Valkey the day's count and the
-  jobs under way. Valkey appends every write to disk, so a restart keeps both.
+  - With Postgres unreachable, only voting stops.
+- Neither Valkey nor RustFS is backed up: losing RustFS costs re-renders, and losing Valkey the
+  day's count and the jobs under way. Valkey appends every write to disk, so a restart keeps both.
+  Postgres is backed up nightly ([restore](../../runbooks/database-restore.md)).
 
 Uploaded files are not persisted. The Runpod key never reaches the browser.

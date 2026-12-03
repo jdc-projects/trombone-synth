@@ -95,9 +95,15 @@ or variant that only the new image holds would answer "No … model is loaded".
 
 So the deploy updates the endpoint first, then waits until every worker runs the new image
 (`scripts/src/rollout.ts`, run by `tofu apply`), and only then updates the API and web app, which
-start offering the new models. An endpoint with no workers has nothing to replace, and the wait
-ends at once. Waiting costs nothing: the old workers are idle. After 30 minutes the deploy fails,
-leaving the app on the old release, which the old workers can still serve.
+start offering the new models. An endpoint with no workers has nothing to replace, and the wait ends
+after its second listing. Waiting costs nothing: the old workers are idle. After 30 minutes the
+deploy fails, leaving the app on the old release, which the old workers can still serve. A failed
+listing is asked again; a wrong key or endpoint fails at once. The wait ends only when two listings
+in a row, 30 s apart, find every worker on the new image's digest.
+
+The order suits adding models. Removing one reverses the problem: the old app offers it until the
+new workers have all started, and they answer "No … model is loaded". No model has been removed so
+far, and removing one would need the reverse order, which is not built.
 
 ## Locally and in CI
 

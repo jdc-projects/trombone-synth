@@ -58,9 +58,9 @@ jobs:
     name: Apply and smoke test
     needs: images
     runs-on: self-hosted
-    # Room for the worker rollout (30 minutes) and both app rollouts to time out, so the runner
-    # never kills tofu holding the state lock.
-    timeout-minutes: 70
+    # Room for the state lock (10 minutes), the worker rollout (30) and both app rollouts (10 each)
+    # to time out, and the smoke test, so the runner never kills tofu holding the state lock.
+    timeout-minutes: 80
     permissions:
       contents: read # check out the code
     concurrency:

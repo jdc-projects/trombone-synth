@@ -29,6 +29,14 @@ export interface CreatePod {
   cmd: string[];
 }
 
+/** A serverless worker; `isStale` marks one still on an older version of its endpoint. */
+export interface Worker {
+  id: string;
+  image: string;
+  isStale: boolean;
+  status: string;
+}
+
 interface Secret {
   id: string;
   name: string;
@@ -56,6 +64,8 @@ export interface Runpod {
   terminate(id: string): Promise<void>;
   /** Stores `value` under `name`, creating or rotating the secret. */
   putSecret(name: string, value: string): Promise<void>;
+  /** The live workers of a serverless endpoint. */
+  workers(endpoint: string): Promise<Worker[]>;
 }
 
 /** A client for `key`; `fetcher` is injectable so tests can fake the API. */
@@ -120,6 +130,11 @@ export function runpod(key: string, fetcher: typeof fetch = fetch): Runpod {
       await (existing
         ? call('PATCH', `/v2/account/secrets/${encodeURIComponent(existing.id)}`, { value })
         : call('POST', '/v2/account/secrets', { name, value }));
+    },
+    async workers(endpoint) {
+      const response = await call('GET', `/v2/serverless/${encodeURIComponent(endpoint)}/workers`);
+      if (response.status === 404) throw new RunpodError(404, `no endpoint ${endpoint}`);
+      return ((await response.json()) as { workers: Worker[] }).workers;
     },
   };
 }

@@ -58,8 +58,9 @@ jobs:
     name: Apply and smoke test
     needs: images
     runs-on: self-hosted
-    # Room for both rollouts to time out, so the runner never kills tofu holding the state lock.
-    timeout-minutes: 40
+    # Room for the worker rollout (30 minutes) and both app rollouts to time out, so the runner
+    # never kills tofu holding the state lock.
+    timeout-minutes: 70
     permissions:
       contents: read # check out the code
     concurrency:
@@ -115,6 +116,8 @@ jobs:
           TF_VAR_basic_auth_password: ${{ secrets.BASIC_AUTH_PASSWORD }}
           TF_VAR_runpod_runtime_api_key: ${{ secrets.RUNPOD_RUNTIME_API_KEY }}
           TF_VAR_runpod_deploy_api_key: ${{ secrets.RUNPOD_DEPLOY_API_KEY }}
+          # For the wait on the worker rollout, which tofu runs as a script.
+          RUNPOD_DEPLOY_API_KEY: ${{ secrets.RUNPOD_DEPLOY_API_KEY }}
         run: |
           tofu -chdir=infra/iac init -input=false
           tofu -chdir=infra/iac apply -input=false -auto-approve -lock-timeout=10m

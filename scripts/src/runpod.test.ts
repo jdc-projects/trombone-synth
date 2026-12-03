@@ -97,6 +97,18 @@ describe('runpod', () => {
     ]);
   });
 
+  it("lists an endpoint's workers, and refuses an endpoint that does not exist", async () => {
+    const worker = { id: 'w', image: 'i', isStale: true, status: 'IDLE' };
+    const { fetcher } = fake({
+      'GET /v2/serverless/e%201/workers': [200, { summary: {}, workers: [worker] }],
+      'GET /v2/serverless/gone/workers': [404],
+    });
+    const client = runpod('key', fetcher);
+
+    expect(await client.workers('e 1')).toEqual([worker]);
+    await expect(client.workers('gone')).rejects.toThrow('Runpod answered 404: no endpoint gone');
+  });
+
   it('refers to a secret by the placeholder Runpod replaces', () => {
     expect(secretReference('a-b')).toBe('{{ RUNPOD_SECRET_a-b }}');
   });

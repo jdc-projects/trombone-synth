@@ -69,8 +69,25 @@ A4500:
 | Cold   | 10–25 s                       | 1.6 s  | about $0.007 (start, render and the 30 s idle timeout)     |
 | Warm   | 0.1 s                         | 0.9 s  | about $0.00015, when it follows another within the timeout |
 
+With every variant baked in, 2026-12-03, on the endpoint's 16 GB and 24 GB tiers (an RTX A4500 and
+RTX PRO 6000 slices; Runpod does not say which served each render), a 60 s melody through the
+professional model:
+
+| Variant                 | Time before the render starts | Render    |
+| ----------------------- | ----------------------------- | --------- |
+| Larger and longer, cold | 14 s                          | 2.1 s     |
+| Larger and longer, warm | 0.1 s                         | 1.2–1.3 s |
+| Default, warm           | 0.1 s                         | 0.8 s     |
+| Longer, warm            | 0.1 s                         | 0.9 s     |
+
+The larger network renders well inside the 120 s execution timeout, and the cold start is no longer
+than before the variants were added.
+
 A worker on a host that has never pulled the image (the first after a deploy) waits several minutes
-more for the ~7 GB image. At the daily cap of 100 renders, serving costs at most about $0.70 a day.
+more for the ~7 GB image. A deploy replaces the workers gradually: until the new ones are ready,
+about 17 minutes on 2026-12-03, requests reach workers still running the old image, and a variant
+the old image lacks answers "No … model is loaded" while the API already offers it. At the daily
+cap of 100 renders, serving costs at most about $0.70 a day.
 
 ## Locally and in CI
 

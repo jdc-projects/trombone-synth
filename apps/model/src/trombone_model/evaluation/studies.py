@@ -11,7 +11,7 @@ import numpy as np
 from trombone_model.data import audio, features, splits
 from trombone_model.data.features import Audio, Curve, Mask
 from trombone_model.evaluation import metrics
-from trombone_model.serving.handler import Model
+from trombone_model.serving.handler import Key, Model, of_variant
 from trombone_model.synth import weights
 from trombone_model.training import excerpts
 
@@ -21,6 +21,10 @@ type Row = dict[str, Any]
 # The sources a test tune's MIDI is played through, the sampled baseline first.
 SOURCES = ("sampled", "professional", "open", "cup", "harmon")
 MINE = ("open", "cup", "harmon")
+# Every trained variant, the default first: the second seed repeats it.
+VARIANTS = ("default", "longer", "larger", "larger-longer", "second-seed")
+# Each model's dataset and voices.
+SETS = (("professional", ("professional",)), ("mine", MINE))
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,10 @@ class Renders:
             self.made[melody, voice] = rendered
         return self.made[melody, voice]
 
+    def of(self, models: dict[str, Model], variant: str) -> "Renders":
+        """The same melodies through another variant's models, kept in a folder of its own."""
+        return Renders(models, self.inputs, self.out / "variants" / variant)
+
 
 @dataclass(frozen=True)
 class Take:
@@ -103,28 +111,46 @@ def recording_gain(folder: Path) -> float:
     return audio.PEAK / peak
 
 
+@dataclass
+class Measured:
+    """Per-take measures of renders against the takes whose curves they were given."""
+
+    takes: int = 0
+    samples: int = 0
+    cents: list[Curve] = field(default_factory=lambda: [])
+    decibels: list[Curve] = field(default_factory=lambda: [])
+    distances: list[float] = field(default_factory=lambda: [])
+
+    def add(self, model: Model, voice: str, takes: list[Take]) -> None:
+        for take in takes:
+            made = weights.render(model.voice, voice, take.f0_hz, take.loudness_db)
+            made = made[: len(take.audio)]
+            table = features.extract(made)
+            self.cents.append(metrics.pitch_errors(take.f0_hz, take.voiced, table))
+            self.decibels.append(metrics.loudness_errors(take.loudness_db, take.voiced, table))
+            first, second = (metrics.log_mel(metrics.level_matched(x)) for x in (take.audio, made))
+            distance = metrics.spectral_distance(first, second, metrics.in_step(first, second))
+            if distance is not None:
+                self.distances.append(distance)
+            self.takes += 1
+            self.samples += len(take.audio)
+
+    def row(self) -> Row:
+        return {
+            "takes": self.takes,
+            "seconds": round(self.samples / features.SAMPLE_RATE, 1),
+            "spectralDistanceDb": (
+                round(float(np.mean(self.distances)), 2) if self.distances else None
+            ),
+            "pitchErrorCents": metrics.summary(self.cents),
+            "loudnessErrorDb": metrics.summary(self.decibels),
+        }
+
+
 def _resynthesised(model: Model, voice: str, takes: list[Take]) -> Row:
-    cents: list[Curve] = []
-    decibels: list[Curve] = []
-    distances: list[float] = []
-    for take in takes:
-        made = weights.render(model.voice, voice, take.f0_hz, take.loudness_db)
-        made = made[: len(take.audio)]
-        table = features.extract(made)
-        cents.append(metrics.pitch_errors(take.f0_hz, take.voiced, table))
-        decibels.append(metrics.loudness_errors(take.loudness_db, take.voiced, table))
-        first, second = (metrics.log_mel(metrics.level_matched(x)) for x in (take.audio, made))
-        distance = metrics.spectral_distance(first, second, metrics.in_step(first, second))
-        if distance is not None:
-            distances.append(distance)
-    return {
-        "voice": voice,
-        "takes": len(takes),
-        "seconds": round(sum(len(take.audio) for take in takes) / features.SAMPLE_RATE, 1),
-        "spectralDistanceDb": round(float(np.mean(distances)), 2) if distances else None,
-        "pitchErrorCents": metrics.summary(cents),
-        "loudnessErrorDb": metrics.summary(decibels),
-    }
+    measured = Measured()
+    measured.add(model, voice, takes)
+    return {"voice": voice} | measured.row()
 
 
 def _validation(folder: Path, voices: tuple[str, ...]) -> Iterator[tuple[str, list[Take]]]:
@@ -152,23 +178,23 @@ def resynthesis(models: dict[str, Model], data: Path, recordings: Path, log: Log
     validation takes, and for my voices the test tunes, which no model ever saw.
     """
     rows: list[Row] = []
-    sets = [
-        ("professional", ("professional",)),
-        ("mine", MINE),
-    ]
-    for dataset, voices in sets:
+    for dataset, voices in SETS:
         for voice, takes in _validation(data / dataset, voices):
             log(f"Resynthesis: {voice}, {len(takes)} validation takes")
             rows.append({"set": "validation"} | _resynthesised(models[voice], voice, takes))
+    for voice, takes in _test_tunes(recordings):
+        log(f"Resynthesis: {voice}, {len(takes)} test tunes")
+        rows.append({"set": "test tunes"} | _resynthesised(models[voice], voice, takes))
+    return rows
+
+
+def _test_tunes(recordings: Path) -> Iterator[tuple[str, list[Take]]]:
+    """My recordings of the test tunes, by voice, at the level the training data had."""
     gain = recording_gain(recordings)
     for voice in MINE:
         tunes = sorted((recordings / "test").glob(f"{voice}_*.flac"))
-        if not tunes:
-            continue
-        log(f"Resynthesis: {voice}, {len(tunes)} test tunes")
-        takes = [measured(audio.load(path) * gain) for path in tunes]
-        rows.append({"set": "test tunes"} | _resynthesised(models[voice], voice, takes))
-    return rows
+        if tunes:
+            yield voice, [measured(audio.load(path) * gain) for path in tunes]
 
 
 def midi_against_recordings(renders: Renders, recordings: Path, log: Log) -> list[Row]:
@@ -246,3 +272,61 @@ def professional_against_open(
         for voice in voices
     ]
     return {"models": models, "melodies": melodies}
+
+
+def _midi_distance(renders: Renders, recordings: Path, model: str) -> float | None:
+    """
+    Mean spectral distance of the model's MIDI renders of the test tunes to my recordings: the
+    professional voice against every recording, my model in the voice each was recorded in.
+    """
+    distances: list[float] = []
+    for melody in renders.inputs.melodies("test"):
+        for voice in MINE:
+            path = recordings / "test" / f"{voice}_{melody}.flac"
+            if not path.exists():
+                continue
+            real = metrics.level_matched(audio.trim(audio.load(path)))
+            source = "professional" if model == "professional" else voice
+            made = metrics.level_matched(audio.trim(renders(melody, source)))
+            distance = metrics.spectral_distance(
+                metrics.log_mel(real), metrics.log_mel(made), metrics.aligned(real, made)
+            )
+            if distance is not None:
+                distances.append(distance)
+    return round(float(np.mean(distances)), 2) if distances else None
+
+
+def variants(
+    models: dict[Key, Model], renders: Renders, data: Path, recordings: Path, log: Log
+) -> dict[str, list[Row]]:
+    """
+    Every trained variant of each model on the measures that tell them apart: resynthesis of the
+    validation takes (and, for my model, the test tunes), and its MIDI renders of the test tunes
+    against my recordings. The second seed repeats the default, so the gap between those two is
+    the noise between runs that a variant's difference has to beat.
+    """
+    tunes = list(_test_tunes(recordings))
+    results: dict[str, list[Row]] = {}
+    for model, voices in SETS:
+        validation = list(_validation(data / model, voices))
+        rows: list[Row] = []
+        for variant in VARIANTS:
+            chosen = of_variant(models, variant)
+            if not all(voice in chosen for voice in voices):
+                continue
+            log(f"Variants: {model}, {variant}")
+            made = renders if variant == "default" else renders.of(chosen, variant)
+            held_out = Measured()
+            for voice, takes in validation:
+                held_out.add(chosen[voice], voice, takes)
+            row: Row = {"variant": variant, "tag": chosen[voices[0]].tag}
+            row["validation"] = held_out.row()
+            if model == "mine":
+                tested = Measured()
+                for voice, takes in tunes:
+                    tested.add(chosen[voice], voice, takes)
+                row["testTunes"] = tested.row()
+            row["midiSpectralDistanceDb"] = _midi_distance(made, recordings, model)
+            rows.append(row)
+        results[model] = rows
+    return results

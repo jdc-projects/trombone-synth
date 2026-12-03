@@ -1,36 +1,164 @@
 {
   "models": {
-    "mine": "model-mine-ad3f06f614041a1d",
-    "professional": "model-professional-3d31f3fe4ca214fc"
+    "professional": {
+      "default": "model-professional-3d31f3fe4ca214fc",
+      "longer": "model-professional-longer-4f386fc5dc165760",
+      "larger": "model-professional-larger-279f76b45f6eb328",
+      "larger-longer": "model-professional-larger-longer-416ce3d567c061ae",
+      "second-seed": "model-professional-second-seed-a7418c2e8fe8a839"
+    },
+    "mine": {
+      "default": "model-mine-ad3f06f614041a1d",
+      "longer": "model-mine-longer-0c56cb787335034e",
+      "larger": "model-mine-larger-58a6cbd0c59c09ae",
+      "larger-longer": "model-mine-larger-longer-c823351ed0d4ee88",
+      "second-seed": "model-mine-second-seed-096ff44b0f8f481b"
+    }
   },
   "training": {
     "professional": {
-      "tag": "model-professional-3d31f3fe4ca214fc",
-      "voices": ["professional"],
-      "hardware": "NVIDIA GeForce RTX 4090",
-      "steps": 30000,
-      "batch": 16,
-      "excerptSeconds": 1.0,
-      "hidden": 512,
-      "layers": 3,
-      "recurrent": 512,
-      "trainingMinutes": 24.9,
-      "podMinutes": 30.6,
-      "costUsd": 0.45
+      "default": {
+        "tag": "model-professional-3d31f3fe4ca214fc",
+        "voices": ["professional"],
+        "hardware": "NVIDIA GeForce RTX 4090",
+        "steps": 30000,
+        "batch": 16,
+        "excerptSeconds": 1.0,
+        "hidden": 512,
+        "layers": 3,
+        "recurrent": 512,
+        "trainingMinutes": 24.9,
+        "podMinutes": 30.6,
+        "costUsd": 0.45
+      },
+      "longer": {
+        "tag": "model-professional-longer-4f386fc5dc165760",
+        "voices": ["professional"],
+        "hardware": "NVIDIA GeForce RTX 4090",
+        "steps": 90000,
+        "batch": 16,
+        "excerptSeconds": 1.0,
+        "hidden": 512,
+        "layers": 3,
+        "recurrent": 512,
+        "trainingMinutes": 72.6,
+        "podMinutes": 77.8,
+        "costUsd": 1.15
+      },
+      "larger": {
+        "tag": "model-professional-larger-279f76b45f6eb328",
+        "voices": ["professional"],
+        "hardware": "NVIDIA GeForce RTX 4090",
+        "steps": 30000,
+        "batch": 16,
+        "excerptSeconds": 1.0,
+        "hidden": 1024,
+        "layers": 4,
+        "recurrent": 1024,
+        "trainingMinutes": 31.6,
+        "podMinutes": 42.0,
+        "costUsd": 0.62
+      },
+      "larger-longer": {
+        "tag": "model-professional-larger-longer-416ce3d567c061ae",
+        "voices": ["professional"],
+        "hardware": "NVIDIA GeForce RTX 4090",
+        "steps": 90000,
+        "batch": 16,
+        "excerptSeconds": 1.0,
+        "hidden": 1024,
+        "layers": 4,
+        "recurrent": 1024,
+        "trainingMinutes": 96.1,
+        "podMinutes": 101.6,
+        "costUsd": 1.51
+      },
+      "second-seed": {
+        "tag": "model-professional-second-seed-a7418c2e8fe8a839",
+        "voices": ["professional"],
+        "hardware": "NVIDIA GeForce RTX 4090",
+        "steps": 30000,
+        "batch": 16,
+        "excerptSeconds": 1.0,
+        "hidden": 512,
+        "layers": 3,
+        "recurrent": 512,
+        "trainingMinutes": 27.2,
+        "podMinutes": 36.3,
+        "costUsd": 0.54
+      }
     },
     "mine": {
-      "tag": "model-mine-ad3f06f614041a1d",
-      "voices": ["open", "cup", "harmon"],
-      "hardware": "NVIDIA GeForce RTX 3090",
-      "steps": 30000,
-      "batch": 16,
-      "excerptSeconds": 1.0,
-      "hidden": 512,
-      "layers": 3,
-      "recurrent": 512,
-      "trainingMinutes": 42.6,
-      "podMinutes": 48.2,
-      "costUsd": 0.4
+      "default": {
+        "tag": "model-mine-ad3f06f614041a1d",
+        "voices": ["open", "cup", "harmon"],
+        "hardware": "NVIDIA GeForce RTX 3090",
+        "steps": 30000,
+        "batch": 16,
+        "excerptSeconds": 1.0,
+        "hidden": 512,
+        "layers": 3,
+        "recurrent": 512,
+        "trainingMinutes": 42.6,
+        "podMinutes": 48.2,
+        "costUsd": 0.4
+      },
+      "longer": {
+        "tag": "model-mine-longer-0c56cb787335034e",
+        "voices": ["open", "cup", "harmon"],
+        "hardware": "NVIDIA GeForce RTX 4090",
+        "steps": 90000,
+        "batch": 16,
+        "excerptSeconds": 1.0,
+        "hidden": 512,
+        "layers": 3,
+        "recurrent": 512,
+        "trainingMinutes": 74.1,
+        "podMinutes": 77.4,
+        "costUsd": 1.15
+      },
+      "larger": {
+        "tag": "model-mine-larger-58a6cbd0c59c09ae",
+        "voices": ["open", "cup", "harmon"],
+        "hardware": "NVIDIA GeForce RTX 4090",
+        "steps": 30000,
+        "batch": 16,
+        "excerptSeconds": 1.0,
+        "hidden": 1024,
+        "layers": 4,
+        "recurrent": 1024,
+        "trainingMinutes": 32.1,
+        "podMinutes": 36.0,
+        "costUsd": 0.53
+      },
+      "larger-longer": {
+        "tag": "model-mine-larger-longer-c823351ed0d4ee88",
+        "voices": ["open", "cup", "harmon"],
+        "hardware": "NVIDIA GeForce RTX 4090",
+        "steps": 90000,
+        "batch": 16,
+        "excerptSeconds": 1.0,
+        "hidden": 1024,
+        "layers": 4,
+        "recurrent": 1024,
+        "trainingMinutes": 96.6,
+        "podMinutes": 101.4,
+        "costUsd": 1.5
+      },
+      "second-seed": {
+        "tag": "model-mine-second-seed-096ff44b0f8f481b",
+        "voices": ["open", "cup", "harmon"],
+        "hardware": "NVIDIA GeForce RTX 4090",
+        "steps": 30000,
+        "batch": 16,
+        "excerptSeconds": 1.0,
+        "hidden": 512,
+        "layers": 3,
+        "recurrent": 512,
+        "trainingMinutes": 26.7,
+        "podMinutes": 32.4,
+        "costUsd": 0.48
+      }
     }
   },
   "resynthesis": [
@@ -286,10 +414,263 @@
       }
     ]
   },
+  "variants": {
+    "professional": [
+      {
+        "variant": "default",
+        "tag": "model-professional-3d31f3fe4ca214fc",
+        "validation": {
+          "takes": 96,
+          "seconds": 170.4,
+          "spectralDistanceDb": 6.52,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 1.43,
+            "p90": 3.81
+          }
+        },
+        "midiSpectralDistanceDb": 14.34
+      },
+      {
+        "variant": "longer",
+        "tag": "model-professional-longer-4f386fc5dc165760",
+        "validation": {
+          "takes": 96,
+          "seconds": 170.4,
+          "spectralDistanceDb": 5.71,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 1.01,
+            "p90": 3.04
+          }
+        },
+        "midiSpectralDistanceDb": 14.99
+      },
+      {
+        "variant": "larger",
+        "tag": "model-professional-larger-279f76b45f6eb328",
+        "validation": {
+          "takes": 96,
+          "seconds": 170.4,
+          "spectralDistanceDb": 7.3,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 1.56,
+            "p90": 4.68
+          }
+        },
+        "midiSpectralDistanceDb": 15.41
+      },
+      {
+        "variant": "larger-longer",
+        "tag": "model-professional-larger-longer-416ce3d567c061ae",
+        "validation": {
+          "takes": 96,
+          "seconds": 170.4,
+          "spectralDistanceDb": 6.28,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 1.17,
+            "p90": 3.46
+          }
+        },
+        "midiSpectralDistanceDb": 14.95
+      },
+      {
+        "variant": "second-seed",
+        "tag": "model-professional-second-seed-a7418c2e8fe8a839",
+        "validation": {
+          "takes": 96,
+          "seconds": 170.4,
+          "spectralDistanceDb": 6.42,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 1.05,
+            "p90": 3.28
+          }
+        },
+        "midiSpectralDistanceDb": 13.96
+      }
+    ],
+    "mine": [
+      {
+        "variant": "default",
+        "tag": "model-mine-ad3f06f614041a1d",
+        "validation": {
+          "takes": 26,
+          "seconds": 43.2,
+          "spectralDistanceDb": 4.52,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 0.62,
+            "p90": 1.56
+          }
+        },
+        "testTunes": {
+          "takes": 6,
+          "seconds": 200.6,
+          "spectralDistanceDb": 5.98,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 0.73,
+            "p90": 2.5
+          }
+        },
+        "midiSpectralDistanceDb": 9.39
+      },
+      {
+        "variant": "longer",
+        "tag": "model-mine-longer-0c56cb787335034e",
+        "validation": {
+          "takes": 26,
+          "seconds": 43.2,
+          "spectralDistanceDb": 4.84,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 0.91,
+            "p90": 2.24
+          }
+        },
+        "testTunes": {
+          "takes": 6,
+          "seconds": 200.6,
+          "spectralDistanceDb": 6.05,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 1.14,
+            "p90": 2.82
+          }
+        },
+        "midiSpectralDistanceDb": 9.4
+      },
+      {
+        "variant": "larger",
+        "tag": "model-mine-larger-58a6cbd0c59c09ae",
+        "validation": {
+          "takes": 26,
+          "seconds": 43.2,
+          "spectralDistanceDb": 4.53,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 0.56,
+            "p90": 1.7
+          }
+        },
+        "testTunes": {
+          "takes": 6,
+          "seconds": 200.6,
+          "spectralDistanceDb": 5.89,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 0.84,
+            "p90": 2.33
+          }
+        },
+        "midiSpectralDistanceDb": 10.01
+      },
+      {
+        "variant": "larger-longer",
+        "tag": "model-mine-larger-longer-c823351ed0d4ee88",
+        "validation": {
+          "takes": 26,
+          "seconds": 43.2,
+          "spectralDistanceDb": 4.81,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 0.95,
+            "p90": 2.2
+          }
+        },
+        "testTunes": {
+          "takes": 6,
+          "seconds": 200.6,
+          "spectralDistanceDb": 6.06,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 0.95,
+            "p90": 2.59
+          }
+        },
+        "midiSpectralDistanceDb": 9.96
+      },
+      {
+        "variant": "second-seed",
+        "tag": "model-mine-second-seed-096ff44b0f8f481b",
+        "validation": {
+          "takes": 26,
+          "seconds": 43.2,
+          "spectralDistanceDb": 4.52,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 0.75,
+            "p90": 2.01
+          }
+        },
+        "testTunes": {
+          "takes": 6,
+          "seconds": 200.6,
+          "spectralDistanceDb": 6.01,
+          "pitchErrorCents": {
+            "median": 0.0,
+            "p90": 10.0
+          },
+          "loudnessErrorDb": {
+            "median": 0.8,
+            "p90": 2.43
+          }
+        },
+        "midiSpectralDistanceDb": 9.7
+      }
+    ]
+  },
   "definitions": {
     "Spectral distance": "mean absolute difference between 128-band log-mel spectra (2048-sample FFT, 100 frames a second), over frames within 60 dB of the louder signal's peak, after scaling each signal so its 95th-percentile loudness is the same. Recordings and MIDI renders are trimmed of silence and aligned by dynamic time warping on chroma.",
     "Pitch error": "cents between the pitch asked for and the pitch pYIN tracks in the render, where both are voiced and the render is above -80 dB. pYIN reports pitch on a grid of tenths of a semitone (10 cents), so smaller errors are not resolved.",
     "Loudness error": "dB between the A-weighted loudness asked for and that of the render, where the request sounds.",
+    "Validation, test tunes": "spectral distance of resynthesis, pooled over every voice of the model: the validation takes no model trained on, and for my model the test tunes.",
+    "MIDI against recordings": "mean spectral distance of the model's renders of the test tunes' MIDI to my recordings of them: the professional voice against every recording, my model in the voice each was recorded in.",
     "Moving": "the requested pitch changes by more than 1 cent from one frame (4 ms) to the next."
   }
 }

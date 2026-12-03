@@ -49,6 +49,23 @@ resource "runpod_serverless_endpoint" "worker" {
   }
 }
 
+# Runpod replaces workers gradually, and until it is done the old ones still take requests. The app
+# depends on this, so it is not updated to offer what only the new image can render until every
+# worker runs it: docs/specs/architecture/inference.md#deploying-a-new-image. The script reads
+# RUNPOD_DEPLOY_API_KEY from the environment or .env.
+resource "terraform_data" "worker_rollout" {
+  triggers_replace = [runpod_serverless_endpoint.worker.id, runpod_serverless_endpoint.worker.image]
+
+  provisioner "local-exec" {
+    working_dir = "${path.module}/../.."
+    command     = "npm run --silent runpod:rollout -- \"$ENDPOINT\" \"$IMAGE\""
+    environment = {
+      ENDPOINT = runpod_serverless_endpoint.worker.id
+      IMAGE    = runpod_serverless_endpoint.worker.image
+    }
+  }
+}
+
 resource "sentry_project" "worker" {
   organization = local.sentry_organization
   teams        = [sentry_team.app.slug]

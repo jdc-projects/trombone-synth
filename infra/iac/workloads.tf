@@ -5,8 +5,9 @@ resource "kubernetes_deployment_v1" "app" {
   # checkov:skip=CKV_K8S_43:digest enforced by variable validation
   # checkov:skip=CKV_K8S_14:digest enforced by variable validation
 
-  # The operator only instruments pods admitted after the Instrumentation exists.
-  depends_on = [kubernetes_manifest.instrumentation]
+  # The operator only instruments pods admitted after the Instrumentation exists. The API offers
+  # every model the new worker image holds, so it waits for the workers to run that image.
+  depends_on = [kubernetes_manifest.instrumentation, terraform_data.worker_rollout]
 
   metadata {
     name      = local.app_names[each.key]

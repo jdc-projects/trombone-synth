@@ -83,6 +83,7 @@ function fake(
   let createFailed = false;
   let now = NOW;
   const runpod: Runpod = {
+    workers: () => Promise.reject(new Error('training never lists workers')),
     balance: () => Promise.resolve(options.balance ?? 200),
     pods: () =>
       Promise.resolve(

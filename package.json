@@ -34,6 +34,7 @@
     "train:mine": "node --conditions=trombone-source scripts/src/train.ts mine",
     "runpod:balance": "node --conditions=trombone-source scripts/src/balance.ts",
     "runpod:reap": "node --conditions=trombone-source scripts/src/reap.ts",
+    "runpod:rollout": "node --conditions=trombone-source scripts/src/rollout.ts",
     "generate": "run-s generate:*",
     "generate:openapi": "turbo run generate:openapi && turbo run generate:types && prettier --write packages/contracts/generated",
     "generate:library": "turbo run generate:library",

@@ -15,6 +15,7 @@ flowchart LR
   images --> tofu[tofu apply]
   tofu --> k8s[Homelab: web, api, Valkey, RustFS,<br/>ingress, monitoring, Sentry]
   tofu --> rp[Runpod: template and endpoint]
+  rp -. every worker on the new image .-> k8s
   tofu --> smoke[Smoke test through the edge]
 ```
 
@@ -33,3 +34,6 @@ flowchart LR
 - Model manifests from the locked releases are given to the API as configuration; weights are
   baked into the worker image. Changing a model therefore means changing the lockfile.
 - A missing model release in the lockfile disables that model's voices rather than failing.
+- The web app and API are updated only once every Runpod worker runs the new worker image, so they
+  never offer a model the workers cannot yet render
+  ([inference](inference.md#deploying-a-new-image)).

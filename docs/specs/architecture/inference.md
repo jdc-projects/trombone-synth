@@ -84,10 +84,26 @@ The larger network renders well inside the 120 s execution timeout, and the cold
 than before the variants were added.
 
 A worker on a host that has never pulled the image (the first after a deploy) waits several minutes
-more for the ~7 GB image. A deploy replaces the workers gradually: until the new ones are ready,
-about 17 minutes on 2026-12-03, requests reach workers still running the old image, and a variant
-the old image lacks answers "No … model is loaded" while the API already offers it. At the daily
-cap of 100 renders, serving costs at most about $0.70 a day.
+more for the ~7 GB image. At the daily cap of 100 renders, serving costs at most about $0.70 a
+day.
+
+### Deploying a new image
+
+Runpod replaces an endpoint's workers gradually when its image changes, and until it is done, idle
+workers on the old image still take requests. It took 17 minutes on 2026-12-03. Meanwhile a model
+or variant that only the new image holds would answer "No … model is loaded".
+
+So the deploy updates the endpoint first, then waits until every worker runs the new image
+(`scripts/src/rollout.ts`, run by `tofu apply`), and only then updates the API and web app, which
+start offering the new models. An endpoint with no workers has nothing to replace, and the wait ends
+after its second listing. Waiting costs nothing: the old workers are idle. After 30 minutes the
+deploy fails, leaving the app on the old release, which the old workers can still serve. A failed
+listing is asked again; a wrong key or endpoint fails at once. The wait ends only when two listings
+in a row, 30 s apart, find every worker on the new image's digest.
+
+The order suits adding models. Removing one reverses the problem: the old app offers it until the
+new workers have all started, and they answer "No … model is loaded". No model has been removed so
+far, and removing one would need the reverse order, which is not built.
 
 ## Locally and in CI
 

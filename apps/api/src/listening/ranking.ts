@@ -71,14 +71,13 @@ export function rank(totals: Total[]): Ranked[] {
   const size = list.length;
   if (size === 0) return [];
 
-  // wins[i][j]: votes for i over j.
-  const wins = list.map(() => Array.from({ length: size }, () => 0));
+  // wins[i * size + j]: votes for i over j, in a typed array, which holds only numbers.
+  const wins = new Float64Array(size * size);
   for (const { winner, loser, votes } of totals) {
-    const row = wins[index.get(keyOf(winner)) as number] as number[];
-    const column = index.get(keyOf(loser)) as number;
-    row[column] = (row[column] as number) + votes;
+    const cell = (index.get(keyOf(winner)) as number) * size + (index.get(keyOf(loser)) as number);
+    wins.set([(wins[cell] as number) + votes], cell);
   }
-  const won = (i: number, j: number) => (wins[i] as number[])[j] as number;
+  const won = (i: number, j: number) => wins[i * size + j] as number;
   const met = (i: number, j: number) => won(i, j) + won(j, i);
 
   const theta = list.map(() => 0);

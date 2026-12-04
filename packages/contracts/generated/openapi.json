@@ -404,6 +404,7 @@
                       "maximum": 9007199254740991
                     },
                     "standings": {
+                      "maxItems": 200,
                       "type": "array",
                       "items": {
                         "type": "object",

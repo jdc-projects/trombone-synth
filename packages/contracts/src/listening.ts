@@ -71,7 +71,7 @@ export type Standing = z.infer<typeof standingSchema>;
 
 export const listeningResultsSchema = z.object({
   votes: z.number().int().min(0),
-  /** Strongest first. */
-  standings: z.array(standingSchema),
+  /** Strongest first: the sampled trombone and each model release that has votes. */
+  standings: z.array(standingSchema).max(200),
 });
 export type ListeningResults = z.infer<typeof listeningResultsSchema>;

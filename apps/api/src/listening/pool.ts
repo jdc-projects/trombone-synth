@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import {
+  listeningSourceSchema,
   trainedVariantSchema,
   voiceIdSchema,
   VOICES,
@@ -31,8 +32,6 @@ export const LISTENING_TUNES = [
 
 /** The open voices compared: the professional model's and my own. Mutes have nothing to match. */
 const COMPARED_VOICES = VOICES.filter(({ id }) => id === 'professional' || id === 'open');
-
-const listeningSourceSchema = z.enum(['sampled', 'professional', 'mine']);
 
 /** What made a clip: the sampled trombone, or a model in one voice and variant. */
 const madeBySchema = z.object({

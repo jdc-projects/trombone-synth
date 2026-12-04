@@ -4,19 +4,19 @@ import path from 'node:path';
 
 import { describe, expect, inject, it } from 'vitest';
 
-import { Database } from '../src/database/database.ts';
+import { Database, prismaFrom } from '../src/database/database.ts';
 import { DatabaseUnavailableError, type Vote, VoteTotals } from '../src/database/vote-totals.ts';
 import { PRISMA } from '../src/database/database.ts';
 import { createTestApp } from './create-test-app.ts';
 import { database, unreachableDatabase } from './support/backends.ts';
 
 /** A vote in a passage no other test uses, so its totals are its own. */
-function vote(winner = 'model-professional', loser = 'recording'): Vote {
+function vote(winner = 'professional', loser = 'sampled'): Vote {
   return {
-    voice: 'tenor',
+    voice: 'open',
     tune: randomUUID(),
-    winner: { source: winner, release: winner === 'recording' ? '' : 'v1' },
-    loser: { source: loser, release: loser === 'recording' ? '' : 'v1' },
+    winner: { source: winner, release: winner === 'sampled' ? '' : 'v1' },
+    loser: { source: loser, release: loser === 'sampled' ? '' : 'v1' },
   };
 }
 
@@ -82,7 +82,7 @@ describe('VoteTotals', () => {
 
   it('counts each way round a pair apart', async () => {
     const totals = new VoteTotals(database());
-    const one = vote('model-professional', 'recording');
+    const one = vote('professional', 'sampled');
     const other = { ...one, winner: one.loser, loser: one.winner };
 
     await totals.record(one);
@@ -103,14 +103,17 @@ describe('VoteTotals', () => {
   });
 
   it('reports a fault that is not an outage as it is', async () => {
-    const prisma = database();
-    await prisma.$executeRaw`ALTER TABLE vote_totals RENAME TO vote_totals_away`;
+    // The server's own database, which answers but has no table of votes. Renaming the table
+    // instead would fail the other test files using it meanwhile.
+    const url = new URL(inject('databaseUrl'));
+    url.pathname = '/postgres';
+    const prisma = prismaFrom({ DATABASE_URL: url.toString() });
     try {
-      await expect(new VoteTotals(prisma).all()).rejects.not.toBeInstanceOf(
-        DatabaseUnavailableError,
-      );
+      const error = await new VoteTotals(prisma).all().catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(DatabaseUnavailableError);
     } finally {
-      await prisma.$executeRaw`ALTER TABLE vote_totals_away RENAME TO vote_totals`;
+      await prisma?.$disconnect();
     }
   });
 

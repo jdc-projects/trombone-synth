@@ -15,6 +15,10 @@ pipes; the OpenAPI document is generated from the same schemas.
 | `POST /api/v1/renders`                         | Start a render from a library id or an uploaded MIDI file          |
 | `GET /api/v1/renders/{id}`                     | Render status                                                      |
 | `GET /api/v1/renders/{id}/audio`               | Rendered audio (FLAC)                                              |
+| `POST /api/v1/listening/pairs`                 | The next blind pair of the [listening test](listening-test.md)     |
+| `POST /api/v1/listening/votes`                 | Vote for A or B; reveals what made each                            |
+| `GET /api/v1/listening/results`                | Each source's standing, from every vote                            |
+| `GET /api/v1/listening/clips/{id}`             | A clip of the test (FLAC)                                          |
 | `GET /metrics`                                 | Prometheus scrape; not routed by the edge                          |
 
 Each melody lists the voices it has a real recording in: my three voices for a test tune, none
@@ -38,6 +42,8 @@ A job still queued after 10 minutes is cancelled.
 | Upload  | MIDI only, at most 256 KiB, melody at most 60 s                                                             |
 | Rate    | 6 endpoint renders a minute per client (the address the edge appends to `X-Forwarded-For`)                  |
 | Repeats | Identical renders (curves, voice, model version) are shared while running and kept in storage after (below) |
+| Pairs   | 30 a minute per client                                                                                      |
+| Votes   | 200 an hour per client; one per issued pair, no sooner than its clips can be heard                          |
 
 ## State
 
@@ -50,6 +56,8 @@ The API keeps no state of its own, so it runs as several replicas.
 | Per-client rate limit                  | Valkey   | A minute                                             |
 | A finished render while RustFS is down | Valkey   | 30 minutes                                           |
 | The listening test's vote totals       | Postgres | For good ([database](database.md))                   |
+| Issued pairs and rounds                | Valkey   | An hour, or until a pair is answered                 |
+| Per-client pair and vote limits        | Valkey   | A minute; an hour                                    |
 
 - **Renders are kept for good.** A render is deterministic (the worker seeds its noise), so the
   same curves in the same voice from the same model always sound the same. Each is

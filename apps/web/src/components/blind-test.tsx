@@ -58,6 +58,116 @@ function Clip({
   );
 }
 
+type Judged = Extract<Stage, { kind: 'judging' }>;
+
+/** A pair to judge: the question, both clips, and the two choices once both are heard. */
+function Judging({
+  stage,
+  onPlay,
+  onError,
+  onVote,
+  register,
+}: Readonly<{
+  stage: Judged;
+  onPlay: (pair: Pair, side: Side) => void;
+  onError: (pair: Pair) => void;
+  onVote: (pair: Pair, side: Side) => void;
+  register: (side: Side, element: HTMLAudioElement | null) => void;
+}>) {
+  const { pair } = stage;
+  const waiting = stage.heard.size < 2 || !stage.long;
+  return (
+    <section aria-labelledby="question" className="flex flex-col gap-4">
+      <h2 id="question" className="text-lg font-semibold">
+        Which sounds more like a real trombone?
+      </h2>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {SIDES.map((side) => (
+          <Clip
+            key={`${pair.id}-${side}`}
+            side={side}
+            src={pair[side]}
+            onPlay={() => {
+              onPlay(pair, side);
+            }}
+            onError={() => {
+              onError(pair);
+            }}
+            register={(element) => {
+              register(side, element);
+            }}
+          />
+        ))}
+      </div>
+      {waiting && <p className="text-sm text-ink-muted">Listen to both clips to choose.</p>}
+      <div className="flex flex-wrap gap-3">
+        {SIDES.map((side) => (
+          <Button
+            key={side}
+            variant="primary"
+            isDisabled={waiting || stage.voting}
+            onPress={() => {
+              onVote(pair, side);
+            }}
+          >
+            {LABEL[side]} sounds more real
+          </Button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** What A and B were, and what comes next: another pair, or at a round's end another round. */
+function Reveal({
+  stage,
+  roundOver,
+  onNext,
+  onNewRound,
+}: Readonly<{
+  stage: Extract<Stage, { kind: 'revealed' }>;
+  roundOver: boolean;
+  onNext: () => void;
+  onNewRound: () => void;
+}>) {
+  return (
+    <section aria-label="What they were" className="flex flex-col gap-4">
+      <Card className="p-4">
+        <h2 className="text-lg font-semibold">You picked {LABEL[stage.pick]}</h2>
+        <ul className="mt-2 flex flex-col gap-1">
+          {SIDES.map((side) => (
+            <li key={side}>
+              {LABEL[side]} was {madeByName(stage.result[side])}.
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {roundOver ? (
+        <div className="flex flex-col gap-3">
+          <p>That is the end of the round. Thank you.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="primary" onPress={onNewRound}>
+              Play another round
+            </Button>
+            <Link
+              href="/blind-test/results"
+              className="font-medium text-accent underline underline-offset-2"
+            >
+              See the results
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div>
+          <Button variant="primary" onPress={onNext}>
+            Next pair
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /**
  * The blind test: a round of pairs, each two clips of one passage from different sources. The
  * listener hears both, picks the one more like a real trombone, and is told what each was.
@@ -142,14 +252,23 @@ export function BlindTest() {
     );
   };
 
-  const roundOver = done >= ROUND_PAIRS;
+  const retry = ({ retry: what, pair }: Extract<Stage, { kind: 'failed' }>) => {
+    if (what === 'vote' && pair) {
+      setStage({ kind: 'judging', pair, heard: new Set(SIDES), voting: false, long: true });
+    } else {
+      void nextPair(round.current);
+    }
+  };
+
+  const position =
+    stage.kind === 'start'
+      ? `A round is ${String(ROUND_PAIRS)} pairs.`
+      : `Pair ${String(Math.min(done + (stage.kind === 'revealed' ? 0 : 1), ROUND_PAIRS))} of ${String(ROUND_PAIRS)}`;
 
   return (
     <div className="flex flex-col gap-6">
       <p role="status" className="text-sm text-ink-muted">
-        {stage.kind === 'start'
-          ? `A round is ${String(ROUND_PAIRS)} pairs.`
-          : `Pair ${String(Math.min(done + (stage.kind === 'revealed' ? 0 : 1), ROUND_PAIRS))} of ${String(ROUND_PAIRS)}`}
+        {position}
       </p>
 
       {stage.kind === 'start' && (
@@ -167,81 +286,24 @@ export function BlindTest() {
       )}
 
       {stage.kind === 'judging' && (
-        <section aria-labelledby="question" className="flex flex-col gap-4">
-          <h2 id="question" className="text-lg font-semibold">
-            Which sounds more like a real trombone?
-          </h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {SIDES.map((side) => (
-              <Clip
-                key={`${stage.pair.id}-${side}`}
-                side={side}
-                src={stage.pair[side]}
-                onPlay={() => {
-                  played(stage.pair, side);
-                }}
-                onError={() => {
-                  unplayable(stage.pair);
-                }}
-                register={(element) => {
-                  players.current[side] = element;
-                }}
-              />
-            ))}
-          </div>
-          {(stage.heard.size < 2 || !stage.long) && (
-            <p className="text-sm text-ink-muted">Listen to both clips to choose.</p>
-          )}
-          <div className="flex flex-wrap gap-3">
-            {SIDES.map((side) => (
-              <Button
-                key={side}
-                variant="primary"
-                isDisabled={stage.heard.size < 2 || !stage.long || stage.voting}
-                onPress={() => void vote(stage.pair, side)}
-              >
-                {LABEL[side]} sounds more real
-              </Button>
-            ))}
-          </div>
-        </section>
+        <Judging
+          stage={stage}
+          onPlay={played}
+          onError={unplayable}
+          onVote={(pair, side) => void vote(pair, side)}
+          register={(side, element) => {
+            players.current[side] = element;
+          }}
+        />
       )}
 
       {stage.kind === 'revealed' && (
-        <section aria-label="What they were" className="flex flex-col gap-4">
-          <Card className="p-4">
-            <h2 className="text-lg font-semibold">You picked {LABEL[stage.pick]}</h2>
-            <ul className="mt-2 flex flex-col gap-1">
-              {SIDES.map((side) => (
-                <li key={side}>
-                  {LABEL[side]} was {madeByName(stage.result[side])}.
-                </li>
-              ))}
-            </ul>
-          </Card>
-          {roundOver ? (
-            <div className="flex flex-col gap-3">
-              <p>That is the end of the round. Thank you.</p>
-              <div className="flex flex-wrap items-center gap-3">
-                <Button variant="primary" onPress={newRound}>
-                  Play another round
-                </Button>
-                <Link
-                  href="/blind-test/results"
-                  className="font-medium text-accent underline underline-offset-2"
-                >
-                  See the results
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <Button variant="primary" onPress={() => void nextPair(round.current)}>
-                Next pair
-              </Button>
-            </div>
-          )}
-        </section>
+        <Reveal
+          stage={stage}
+          roundOver={done >= ROUND_PAIRS}
+          onNext={() => void nextPair(round.current)}
+          onNewRound={newRound}
+        />
       )}
 
       {stage.kind === 'failed' && (
@@ -249,18 +311,7 @@ export function BlindTest() {
           <p>{stage.message}</p>
           <Button
             onPress={() => {
-              const { pair } = stage;
-              if (stage.retry === 'vote' && pair) {
-                setStage({
-                  kind: 'judging',
-                  pair,
-                  heard: new Set(SIDES),
-                  voting: false,
-                  long: true,
-                });
-              } else {
-                void nextPair(round.current);
-              }
+              retry(stage);
             }}
           >
             Try again

@@ -7,6 +7,7 @@ validation, and is safe to repeat.
 - [GitHub setup](github-setup.md)
 - [Make the repository public](make-public.md)
 - [Deployment checks](deployment.md)
+- [Restore the database](database-restore.md)
 - [Runpod setup](runpod-setup.md)
 - [Training](training.md)
 - [Recording](recording.md)

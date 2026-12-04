@@ -5,6 +5,7 @@ Uses the homelab's Grafana, Prometheus, Tempo, Loki and Sentry. Everything is de
 | Signal  | Source                     | Mechanism                                                            |
 | ------- | -------------------------- | -------------------------------------------------------------------- |
 | Metrics | api                        | `/metrics` scraped by a `ServiceMonitor`                             |
+| Metrics | database                   | CloudNativePG's exporter, scraped by its `PodMonitor`                |
 | Traces  | web, api                   | OpenTelemetry operator auto-instrumentation to the cluster collector |
 | Logs    | web, api                   | Structured JSON on stdout, collected by Loki                         |
 | Errors  | web, api, worker, training | Self-hosted Sentry, one project per component                        |
@@ -22,13 +23,17 @@ Render metrics: `renders_total` by voice and outcome (started, cached, completed
 `render_inference_seconds` (Runpod's own delay and execution times), `notes_moved_total`, and
 `runpod_endpoint_workers` and `runpod_endpoint_jobs` by state, from the endpoint's health; every API replica reports these, so queries take the `max` of them, not the sum.
 
+Database metrics: `database_up` from the API (1 while it reaches the database; absent without one),
+and CloudNativePG's own, such as `cnpg_pg_replication_in_recovery` (0 on the primary),
+`cnpg_backends_total` and `cnpg_pg_database_size_bytes`.
+
 The Runpod balance and training pods are watched by the reaper workflow with the training key,
 not the api: every 15 minutes it terminates overdue pods, writes the balance to its summary, and
 fails below the [budget thresholds](budget.md#thresholds), which GitHub reports.
 
 ## Dashboard and alerts
 
-One Grafana dashboard (`GrafanaDashboard` resource) covering service health, rendering and spend.
+One Grafana dashboard (`GrafanaDashboard` resource) covering service health, rendering, spend and the database.
 Alerts are `PrometheusRule` resources:
 
 | Alert                      | Condition                               |
@@ -36,6 +41,12 @@ Alerts are `PrometheusRule` resources:
 | API down / high error rate | No scrape, or sustained 5xx             |
 | Renders failing            | Failure ratio over threshold            |
 | Workers not scaling down   | Workers present long after the last job |
+| Database down              | No primary for 5 minutes                |
+| API cannot reach database  | `database_up` 0 for 10 minutes          |
+
+The homelab's nightly backup hibernates the database and, while it does, silences every alert in
+the namespace, the app's included: one that starts then, such as workers not scaling down, fires
+once the backup is over, about an hour or two later.
 
 Every feature adds its own metrics and alerts as part of the same change.
 

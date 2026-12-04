@@ -117,6 +117,18 @@ export class MetricsService {
     });
   }
 
+  /** Whether the API can reach the listening test's database, from the latest reading. */
+  watchDatabase(up: () => boolean): void {
+    new Gauge({
+      name: 'database_up',
+      help: 'Whether the API can reach its database: 1 if it answers, 0 if not.',
+      registers: [this.registry],
+      collect: function (this: Gauge) {
+        this.set(up() ? 1 : 0);
+      },
+    });
+  }
+
   /** What the render jobs report, as metrics. */
   renderEvents(): RenderEvents {
     return {

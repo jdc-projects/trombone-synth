@@ -156,6 +156,8 @@ export interface operations {
           'application/json': {
             /** @enum {string} */
             status: 'ok';
+            /** @enum {string} */
+            database: 'up' | 'down' | 'none';
           };
         };
       };

@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { smoke, smokeRender, smokeUntilPassing } from './smoke.ts';
+import { smoke, smokeDatabase, smokeRender, smokeUntilPassing } from './smoke.ts';
 
 const credentials = { username: 'reviewer', password: 'secret' };
 const expected = `Basic ${Buffer.from('reviewer:secret').toString('base64')}`;
@@ -71,6 +71,55 @@ describe('smoke', () => {
     expect(await smokeUntilPassing({ baseUrl, ...credentials }, 3, 1)).toEqual([
       '/ without credentials: expected 401, got 200',
     ]);
+  });
+});
+
+describe('smokeDatabase', () => {
+  /** An API whose health reports each of `states` in turn, then the last for good. */
+  async function api(states: (string | undefined)[]): Promise<string> {
+    server = createServer((request, response) => {
+      const database = states.length > 1 ? states.shift() : states[0];
+      response.statusCode = request.headers.authorization === expected ? 200 : 401;
+      response.end(JSON.stringify({ status: 'ok', ...(database ? { database } : {}) }));
+    });
+    await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve));
+    return `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  }
+
+  it('passes once the API reaches its database', async () => {
+    const baseUrl = await api(['down', 'down', 'up']);
+
+    expect(await smokeDatabase({ baseUrl, ...credentials }, 3, 1)).toEqual([]);
+  });
+
+  it('fails when the API never reaches it', async () => {
+    const baseUrl = await api(['down']);
+
+    expect(await smokeDatabase({ baseUrl, ...credentials }, 3, 1)).toEqual([
+      'database: expected up, got down',
+    ]);
+  });
+
+  it('fails when the API has no database', async () => {
+    const baseUrl = await api(['none']);
+
+    expect(await smokeDatabase({ baseUrl, ...credentials }, 1, 1)).toEqual([
+      'database: expected up, got none',
+    ]);
+  });
+
+  it('fails when the API does not report one', async () => {
+    const baseUrl = await api([undefined]);
+
+    expect(await smokeDatabase({ baseUrl, ...credentials }, 1, 1)).toEqual([
+      'database: expected up, got not reported',
+    ]);
+  });
+
+  it('reports an unreachable API', async () => {
+    const failures = await smokeDatabase({ baseUrl: 'http://127.0.0.1:1', ...credentials }, 1, 1);
+
+    expect(failures).toEqual([expect.stringMatching(/^database: expected up, got TypeError/)]);
   });
 });
 

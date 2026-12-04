@@ -16,7 +16,8 @@ locals {
     }
     api = {
       image = var.api_image
-      # Its state is in Valkey and RustFS (backends.tf), so more than one can serve.
+      # Its state is in Valkey, RustFS (backends.tf) and Postgres (database.tf), so more than one
+      # can serve.
       replicas      = 2
       port          = 3001
       health_path   = "/api/v1/health"
@@ -29,6 +30,7 @@ locals {
         VALKEY_PASSWORD        = { secret = kubernetes_secret_v1.backends.metadata[0].name, key = "valkey-password" }
         STORAGE_ACCESS_KEY     = { secret = kubernetes_secret_v1.backends.metadata[0].name, key = "storage-access-key" }
         STORAGE_SECRET_KEY     = { secret = kubernetes_secret_v1.backends.metadata[0].name, key = "storage-secret-key" }
+        DATABASE_URL           = { secret = local.database_secret, key = "uri" }
       }
       env = {
         RUNPOD_ENDPOINT_URL = "https://api.runpod.ai/v2/${runpod_serverless_endpoint.worker.id}"

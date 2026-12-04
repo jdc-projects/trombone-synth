@@ -43,3 +43,20 @@ groups:
           severity: critical
         annotations:
           summary: The inference endpoint still has workers half an hour after the last render.
+      - alert: TromboneSynthDatabaseDown
+        # No instance of the database is a primary, so no vote can be counted. The homelab's nightly
+        # backup hibernates the database, and silences alerts in its namespace while it does.
+        expr: absent(cnpg_pg_replication_in_recovery{namespace="${namespace}", pod=~"${database}-[0-9]+"} == 0)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: The Trombone Synth database has no primary; voting is unavailable.
+      - alert: TromboneSynthApiCannotReachDatabase
+        # The database may be up but out of the API's reach, such as with the wrong credentials.
+        expr: max(database_up{namespace="${namespace}", job="${api_job}"}) == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The Trombone Synth API cannot reach its database; voting is unavailable.

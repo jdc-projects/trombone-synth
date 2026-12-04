@@ -27,3 +27,4 @@ Format: **State** (`open`, `decided` or `superseded`), **Context**, **Decision**
 | [0017](0017-gpu-inference.md)                | Inference on the 16 GB GPU tier                              | decided                                     |
 | [0018](0018-web-interface.md)                | Tailwind CSS and React Aria Components for the web interface | decided                                     |
 | [0019](0019-pitch-tracker.md)                | pYIN for pitch tracking                                      | decided                                     |
+| [0020](0020-vote-storage.md)                 | Vote totals in Postgres, through Prisma                      | decided                                     |

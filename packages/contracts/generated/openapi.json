@@ -16,9 +16,13 @@
                     "status": {
                       "type": "string",
                       "enum": ["ok"]
+                    },
+                    "database": {
+                      "type": "string",
+                      "enum": ["up", "down", "none"]
                     }
                   },
-                  "required": ["status"],
+                  "required": ["status", "database"],
                   "additionalProperties": false
                 }
               }

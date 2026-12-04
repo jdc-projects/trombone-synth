@@ -8,6 +8,7 @@ flowchart LR
     edge -->|/api| api[api<br/>NestJS + Fastify]
     api --> valkey[(Valkey<br/>jobs, limits)]
     api --> rustfs[(RustFS<br/>renders)]
+    api --> postgres[(Postgres<br/>vote totals)]
   end
   api -->|run / status| endpoint
   subgraph runpod [Runpod]
@@ -18,7 +19,8 @@ flowchart LR
   release -->|baked in at deploy| endpoint
 ```
 
-Training is in [training](training.md); the request path is in [inference](inference.md).
+Training is in [training](training.md); the request path is in [inference](inference.md); what
+Postgres keeps is in [database](database.md).
 
 ## Components
 

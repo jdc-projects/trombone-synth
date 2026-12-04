@@ -41,5 +41,35 @@ services:
       interval: 2s
       retries: 15
 
+  # The listening test's vote totals. The cluster runs CloudNativePG's build of the same Postgres
+  # (infra/iac/database.tf), which needs its operator to start, so this is the official image.
+  database:
+    image: mirror.gcr.io/library/postgres:19.0-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    ports:
+      - '127.0.0.1:${DATABASE_PORT:-5432}:5432'
+    environment:
+      POSTGRES_DB: trombone_synth
+      POSTGRES_USER: trombone_synth
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?}
+    volumes:
+      # From Postgres 18 the image keeps each major's data in a folder of its own under here.
+      - votes:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: on a new volume the image first runs a server on its socket alone, to set up.
+      test:
+        [
+          'CMD',
+          'pg_isready',
+          '--host',
+          '127.0.0.1',
+          '--username',
+          'trombone_synth',
+          '--dbname',
+          'trombone_synth',
+        ]
+      interval: 2s
+      retries: 15
+
 volumes:
   renders:
+  votes:

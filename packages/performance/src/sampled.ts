@@ -1,4 +1,4 @@
-import type { Melody } from '@trombone-synth/performance';
+import type { Melody } from './melody.ts';
 import { SpessaSynthProcessor, type BasicSoundBank } from 'spessasynth_core';
 
 export const SAMPLE_RATE = 48_000;
@@ -23,13 +23,27 @@ function events({ notes, bends }: Melody): Event[] {
   const wheel = (semitones: number) =>
     Math.max(0, Math.min(16_383, BEND_CENTRE + Math.round((semitones / BEND_RANGE) * BEND_CENTRE)));
   const noteEvents = notes.flatMap(({ start, end, pitch, velocity }): Event[] => [
-    { time: start, order: 2, apply: (synth) => synth.noteOn(0, pitch, velocity) },
-    { time: end, order: 0, apply: (synth) => synth.noteOff(0, pitch) },
+    {
+      time: start,
+      order: 2,
+      apply: (synth) => {
+        synth.noteOn(0, pitch, velocity);
+      },
+    },
+    {
+      time: end,
+      order: 0,
+      apply: (synth) => {
+        synth.noteOff(0, pitch);
+      },
+    },
   ]);
   const bendEvents = bends.map(({ time, semitones }): Event => ({
     time,
     order: 1,
-    apply: (synth) => synth.pitchWheel(0, wheel(semitones)),
+    apply: (synth) => {
+      synth.pitchWheel(0, wheel(semitones));
+    },
   }));
   return [...noteEvents, ...bendEvents].toSorted((a, b) => a.time - b.time || a.order - b.order);
 }
@@ -95,7 +109,8 @@ export async function renderSampled(
   };
   await drain();
 
-  const mono = left.map((sample, index) => (sample + (right[index] ?? 0)) / 2);
+  // The channels are the same length, so every index is in both.
+  const mono = left.map((sample, index) => (sample + Number(right[index])) / 2);
   const peak = mono.reduce((most, sample) => Math.max(most, Math.abs(sample)), 0);
   return peak > 0 ? mono.map((sample) => (sample * PEAK) / peak) : mono;
 }

@@ -68,22 +68,25 @@ if (migrate.status !== 0) {
 }
 
 const filter = `--filter=@trombone-synth/${values.only ?? '*'}`;
+const appEnv = {
+  ...env,
+  HOSTNAME: '0.0.0.0',
+  VALKEY_URL: `redis://localhost:${backends.VALKEY_PORT}`,
+  STORAGE_URL: `http://localhost:${backends.STORAGE_PORT}`,
+  DATABASE_URL: databaseUrl,
+  // The API renders on the worker that `turbo run dev|start` serves locally, both reading the
+  // same models: apps/model/models unless MODELS_DIR (the e2e fixture) says otherwise.
+  RUNPOD_ENDPOINT_URL: process.env['RUNPOD_ENDPOINT_URL'] ?? 'http://localhost:3002',
+  ...(process.env['MODELS_DIR'] ? { TROMBONE_MODELS: process.env['MODELS_DIR'] } : {}),
+  // One short tune: the local worker renders on the CPU, and the deploy's pool has five.
+  LISTENING_TUNES: process.env['LISTENING_TUNES'] ?? 'legato-phrase',
+};
 const apps = spawn('npx', ['turbo', 'run', mode, filter], {
   cwd: repoRoot,
   stdio: 'inherit',
   // Servers must accept connections from the proxy container. Kubernetes sets HOSTNAME to the pod
   // name, which Next.js would otherwise bind to.
-  env: {
-    ...env,
-    HOSTNAME: '0.0.0.0',
-    VALKEY_URL: `redis://localhost:${backends.VALKEY_PORT}`,
-    STORAGE_URL: `http://localhost:${backends.STORAGE_PORT}`,
-    DATABASE_URL: databaseUrl,
-    // The API renders on the worker that `turbo run dev|start` serves locally, both reading the
-    // same models: apps/model/models unless MODELS_DIR (the e2e fixture) says otherwise.
-    RUNPOD_ENDPOINT_URL: process.env['RUNPOD_ENDPOINT_URL'] ?? 'http://localhost:3002',
-    ...(process.env['MODELS_DIR'] ? { TROMBONE_MODELS: process.env['MODELS_DIR'] } : {}),
-  },
+  env: appEnv,
   // Its own process group, so every child server can be stopped together.
   detached: true,
 });
@@ -116,10 +119,11 @@ apps.on('exit', (code) => {
   stop(code ?? 1);
 });
 
-async function waitFor(url: string): Promise<void> {
-  for (let attempt = 0; attempt < 120; attempt += 1) {
+/** Waits for `url` to answer well, or with `anyAnswer` to answer at all. */
+async function waitFor(url: string, { anyAnswer = false, attempts = 120 } = {}): Promise<void> {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     const ok = await fetch(url).then(
-      (response) => response.ok,
+      (response) => anyAnswer || response.ok,
       () => false,
     );
     if (ok) return;
@@ -128,10 +132,36 @@ async function waitFor(url: string): Promise<void> {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-if (command.length > 0) {
+/**
+ * The listening test's pool, built on the local worker as the deploy's job builds it on the
+ * endpoint; once built, it is there until the models change.
+ */
+async function buildPool(): Promise<number> {
+  // The local worker listens only once its models are loaded, which can take minutes.
+  await waitFor(appEnv.RUNPOD_ENDPOINT_URL, { anyAnswer: true, attempts: 600 });
+  const pool = spawn('npm', ['run', 'listening:pool', '-w', '@trombone-synth/api'], {
+    cwd: repoRoot,
+    env: appEnv,
+    stdio: 'inherit',
+  });
+  return new Promise((resolve) => {
+    pool.on('exit', (code) => {
+      if (code !== 0) console.warn('The listening test’s pool could not be built.');
+      resolve(code ?? 1);
+    });
+  });
+}
+
+const up = Promise.all([waitFor(`${proxyUrl}/api/v1/health`), waitFor(proxyUrl)]);
+if (command.length === 0) {
+  // The stack serves while it is built, and without it if it cannot be.
+  up.then(buildPool).catch(() => undefined);
+} else {
   const [bin, ...args] = command as [string, ...string[]];
   try {
-    await Promise.all([waitFor(`${proxyUrl}/api/v1/health`), waitFor(proxyUrl)]);
+    await up;
+    // Built before the command runs, so the two do not take turns on the one local worker.
+    if ((await buildPool()) !== 0) throw new Error('No listening pool');
     const child = spawn(bin, args, { cwd: repoRoot, stdio: 'inherit' });
     child.on('exit', (code) => {
       stop(code ?? 1);

@@ -9,7 +9,8 @@ Both run Traefik, Valkey, RustFS and Postgres in Docker (or Podman) from `infra/
 apply the [database](database.md)'s migrations before the apps start; Traefik serves the routes
 from `infra/routing` at `http://localhost:8080`. All browser, API and live-test traffic goes
 through the proxy. There is no authentication locally. Renders and votes kept locally last between
-runs, in the `renders` and `votes` volumes.
+runs, in the `renders` and `votes` volumes. Once the API is up, the stack builds the
+[listening test](listening-test.md#building-it)'s pool, as the deploy's job does.
 
 The compose file pins Valkey, RustFS and Postgres by digest for every environment: the API's
 integration tests start their own copies of all three, and OpenTofu deploys the same Valkey and

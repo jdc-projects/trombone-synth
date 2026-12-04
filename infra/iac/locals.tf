@@ -48,7 +48,7 @@ locals {
   backends = {
     valkey = {
       image = local.compose.services.valkey.image
-      # Appending every write to disk keeps the day's render count through a restart.
+      # Appending every write to disk keeps render jobs through a restart.
       args        = ["valkey-server", "/etc/valkey/valkey.conf", "--appendonly", "yes", "--dir", "/data"]
       port        = 6379
       health_path = null
@@ -71,7 +71,7 @@ locals {
       user        = 10001
       group       = 10001
       memory      = "512Mi"
-      # The cap on what renders keep: at 100 renders a day, years of them.
+      # The cap on what renders and the listening test's clips keep: years of renders.
       volume = "10Gi"
       # Whole files of a few hundred kilobytes, as the homelab's Sentry RustFS keeps.
       storage_class = "openebs-zfs-localpv-bulk-no-backup"

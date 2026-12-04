@@ -3,7 +3,7 @@ import { encodeWav, referenceTone, type Melody } from '@trombone-synth/performan
 import { SoundBankLoader, type BasicSoundBank } from 'spessasynth_core';
 
 import { renderTone } from './reference-audio';
-import { renderSampled, SAMPLE_RATE } from './sampled-audio';
+import { renderSampled, SAMPLE_RATE } from '@trombone-synth/performance/sampled';
 
 /** The browser's own sources, which cost nothing to play. */
 export type BrowserSource = 'pitch-reference' | 'sampled-trombone';

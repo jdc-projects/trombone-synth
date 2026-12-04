@@ -1,6 +1,6 @@
 import type { Tone } from '@trombone-synth/performance';
 
-import { SAMPLE_RATE } from './sampled-audio';
+import { SAMPLE_RATE } from '@trombone-synth/performance/sampled';
 
 /** Wire a sine and its envelope to the context's output, starting `at` seconds from now. */
 function scheduleTone(context: BaseAudioContext, tone: Tone, at = context.currentTime) {

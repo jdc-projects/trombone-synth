@@ -2,7 +2,7 @@
 
 Postgres keeps the blind listening test's votes, and nothing else. Only totals are stored: how
 often each clip was picked over each other clip of the same passage. A clip is named by what made
-it: its source, the model release (empty for a recording or the sampled trombone), the voice and
+it: its source, the model release (empty for the sampled trombone), the voice and
 the tune. Clips from different releases never share a count. There is no record of a single vote,
 a session, an address or a time, so there is no personal data.
 

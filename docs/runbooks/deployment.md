@@ -20,6 +20,23 @@ from the error and release it (only when no deploy is running):
 tofu -chdir=infra/iac init && tofu -chdir=infra/iac force-unlock <lock id>
 ```
 
+Check the [listening test](../specs/architecture/listening-test.md#building-it)'s pool job, which
+each deploy starts and does not wait for, and read its log:
+
+```bash
+kubectl -n trombone-synth get jobs -l app=trombone-synth-listening-pool
+kubectl -n trombone-synth logs job/<job name>
+```
+
+If it failed (the `KubeJobFailed` alert), fix the cause, then run it again under a new name. It
+builds only what is missing and renders nothing already kept:
+
+```bash
+kubectl -n trombone-synth create job --from=job/<job name> trombone-synth-listening-pool-rerun
+```
+
+Delete the rerun job once it has finished; the next deploy's job replaces the old one.
+
 Send a test error from each app to Sentry:
 
 ```bash
@@ -48,6 +65,7 @@ BASIC_AUTH=$(printf '%s:%s' "$BASIC_AUTH_USERNAME" "$BASIC_AUTH_PASSWORD" | base
 
 ## Validation
 
+- The pool job: `Complete`, its log ending `Built pool <key>` or `Pool <key> is already built`.
 - Sentry: an issue in `trombone-synth-api` and one in `trombone-synth-web`.
 - Grafana: the Trombone Synth dashboard (folder `trombone-synth`) shows requests and logs.
 - Grafana Explore, Tempo: `{resource.k8s.namespace.name="trombone-synth"}` returns traces.

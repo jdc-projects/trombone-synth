@@ -1,6 +1,6 @@
 import type { VoiceId } from '@trombone-synth/contracts';
 
-import { SAMPLE_RATE } from './sampled-audio';
+import { SAMPLE_RATE } from '@trombone-synth/performance/sampled';
 
 /** Frames of 10 ms, over which a recording's level is measured. */
 const FRAME = SAMPLE_RATE / 100;

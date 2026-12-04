@@ -8,6 +8,7 @@ import {
 import { Valkey } from 'iovalkey';
 
 import { VoicesService } from '../voices/voices.service.ts';
+import { storageFrom } from '../storage/s3.ts';
 import { renderStore, type RenderStore } from './render-store.ts';
 
 export const VALKEY = Symbol('VALKEY');
@@ -45,14 +46,8 @@ export function valkeyFrom(env: Environment): Valkey | null {
 
 /** RustFS at `STORAGE_URL`; null without one, when renders are not kept past a while. */
 export function storeFrom(env: Environment): RenderStore | null {
-  const url = env['STORAGE_URL'];
-  if (!url) return null;
-  return renderStore({
-    url,
-    bucket: env['STORAGE_BUCKET'] ?? 'trombone-synth',
-    accessKey: env['STORAGE_ACCESS_KEY'] ?? '',
-    secretKey: env['STORAGE_SECRET_KEY'] ?? '',
-  });
+  const config = storageFrom(env);
+  return config ? renderStore(config) : null;
 }
 
 /** Readies storage for the deployed models when the API starts, and lets go of Valkey at the end. */

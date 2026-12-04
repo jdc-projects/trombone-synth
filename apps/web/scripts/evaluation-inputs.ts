@@ -14,9 +14,8 @@ import path from 'node:path';
 import { manifestSchema, type VoiceManifest } from '@trombone-synth/contracts';
 import { CATALOG, readMelodyFile } from '@trombone-synth/library';
 import { encodeWav, parseMelody, perform } from '@trombone-synth/performance';
+import { renderSampled, SAMPLE_RATE } from '@trombone-synth/performance/sampled';
 import { SoundBankLoader } from 'spessasynth_core';
-
-import { renderSampled, SAMPLE_RATE } from '../src/lib/sampled-audio.ts';
 
 const [models, out] = process.argv.slice(2);
 if (!models || !out) throw new Error('Usage: evaluation-inputs.ts <models folder> <output folder>');

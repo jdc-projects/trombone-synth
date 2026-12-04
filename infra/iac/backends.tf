@@ -267,7 +267,7 @@ resource "kubernetes_service_v1" "backend" {
   }
 }
 
-# Only the API reaches them.
+# Only the API, and the job that builds the listening test's pool, reach them.
 resource "kubernetes_network_policy_v1" "backend" {
   for_each = local.backends
 
@@ -287,6 +287,11 @@ resource "kubernetes_network_policy_v1" "backend" {
       from {
         pod_selector {
           match_labels = { app = local.app_names["api"] }
+        }
+      }
+      from {
+        pod_selector {
+          match_labels = { app = local.listening_pool }
         }
       }
 

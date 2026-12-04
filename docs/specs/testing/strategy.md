@@ -44,7 +44,9 @@ Test features and outcomes, not implementation. Push coverage where it adds valu
 | Images                                      | Start read-only and answer, then are scanned (`security:trivy`)          |
 | Render performance                          | React DevTools Profiler on a profiling build                             |
 
-Git hooks format and scan for secrets on commit, and run every gate on push.
+Git hooks format and scan for secrets on commit, and on push check formatting, lint, typecheck and
+unit tests (`npm run check:push`). Each hook finishes in under a minute; the other suites and the
+security scans run in `npm run check` and in CI.
 
 ## Gates
 

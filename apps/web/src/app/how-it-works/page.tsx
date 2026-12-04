@@ -382,8 +382,8 @@ function Cost() {
         Training every released model, ten runs in all, cost {dollars(trainingCost)} in GPU time.
         Everything on Runpod so far, including development runs and serving the app, came to{' '}
         {dollars(SPENT.usd)} by {SPENT.on}, of a $200 budget. The GPU endpoint has no workers
-        running while idle, and the app limits renders a day and keeps every one it makes, so a
-        melody already played in a voice costs nothing again.
+        running while idle, and the app limits how fast anyone can render and keeps every render it
+        makes, so a melody already played in a voice costs nothing again.
       </p>
     </Section>
   );

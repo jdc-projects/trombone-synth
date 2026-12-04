@@ -153,7 +153,6 @@ describe('RendersService', () => {
 
   it.each([
     ['rate', HttpStatus.TOO_MANY_REQUESTS],
-    ['daily', HttpStatus.SERVICE_UNAVAILABLE],
     ['unavailable', HttpStatus.SERVICE_UNAVAILABLE],
   ] as const)('answers a %s refusal with %i, saying why', async (reason, code) => {
     const refuse = () => Promise.reject(new RenderRefusal(reason, `refused: ${reason}`));

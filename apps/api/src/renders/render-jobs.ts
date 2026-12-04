@@ -11,8 +11,6 @@ import type { RenderStore } from './render-store.ts';
 export const LIMITS = {
   /** Endpoint jobs one client may start a minute; shared and kept renders are free. */
   perClientPerMinute: 6,
-  /** Endpoint jobs a UTC day, whoever asks, which bounds serving spend. */
-  perDay: 100,
   /** A job still queued after this long has no worker coming, and is cancelled. */
   queuedMs: 10 * 60_000,
   /** Past its queue limit and the endpoint's own execution limit, a job cannot still be running. */
@@ -30,7 +28,7 @@ export const LIMITS = {
 /** Past this, a replica that died while asking Runpod about a job no longer holds it. */
 const POLL_LOCK_MS = 200_000;
 
-export type Refusal = 'rate' | 'daily' | 'unavailable';
+export type Refusal = 'rate' | 'unavailable';
 
 export class RenderRefusal extends Error {
   readonly reason: Refusal;
@@ -75,9 +73,9 @@ function shown(error: string | undefined): string {
 }
 
 /**
- * Shares a render already asked for, or takes a client's and the day's allowance and records the
- * new job, at once: Valkey runs a script alone, so replicas cannot all pass the limits or all
- * start the same render.
+ * Shares a render already asked for, or takes a client's allowance and records the new job, at
+ * once: Valkey runs a script alone, so replicas cannot all pass the limit or all start the same
+ * render. A limit of 0 is none, for the app's own renders.
  */
 const START = `
 local existing = redis.call('GET', KEYS[1])
@@ -86,26 +84,23 @@ if existing then
   if job and cjson.decode(job).status ~= 'failed' then return {'existing', job} end
 end
 local now = tonumber(ARGV[3])
-redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now - 60000)
-if redis.call('ZCARD', KEYS[2]) >= tonumber(ARGV[4]) then return {'refused', 'rate'} end
-if tonumber(redis.call('GET', KEYS[3]) or '0') >= tonumber(ARGV[5]) then
-  return {'refused', 'daily'}
+local limit = tonumber(ARGV[4])
+if limit > 0 then
+  redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now - 60000)
+  if redis.call('ZCARD', KEYS[2]) >= limit then return {'refused', 'rate'} end
+  redis.call('ZADD', KEYS[2], now, ARGV[2])
+  redis.call('PEXPIRE', KEYS[2], 60000)
 end
-redis.call('ZADD', KEYS[2], now, ARGV[2])
-redis.call('PEXPIRE', KEYS[2], 60000)
-redis.call('INCR', KEYS[3])
-redis.call('EXPIRE', KEYS[3], 172800)
-redis.call('SET', KEYS[4], ARGV[6], 'PX', ARGV[7])
-redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[7])
-return {'started', ARGV[6]}
+redis.call('SET', KEYS[3], ARGV[5], 'PX', ARGV[6])
+redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[6])
+return {'started', ARGV[5]}
 `;
 
 /** Gives back what START took, for a job the endpoint would not run. */
 const UNDO = `
 redis.call('ZREM', KEYS[1], ARGV[1])
-redis.call('DECR', KEYS[2])
-redis.call('DEL', KEYS[3])
-if redis.call('GET', KEYS[4]) == ARGV[1] then redis.call('DEL', KEYS[4]) end
+redis.call('DEL', KEYS[2])
+if redis.call('GET', KEYS[3]) == ARGV[1] then redis.call('DEL', KEYS[3]) end
 `;
 
 export interface RenderJobsOptions {
@@ -153,7 +148,11 @@ export class RenderJobs {
   }
 
   /** Starts rendering `input` with model `version`, or serves or shares the same render. */
-  async start(input: InferenceRequest, version: string, client: string): Promise<RenderJob> {
+  /**
+   * Starts a render, or shares one already asked for. `client` is who the per-minute limit counts
+   * against; null for the app's own renders, such as the listening test's clips, which have none.
+   */
+  async start(input: InferenceRequest, version: string, client: string | null): Promise<RenderJob> {
     const hash = createHash('sha256')
       .update(
         JSON.stringify([
@@ -191,16 +190,14 @@ export class RenderJobs {
       () =>
         this.valkey.eval(
           START,
-          4,
+          3,
           this.key('render', `${version}:${hash}`),
-          this.key('rate', client),
-          this.key('day', new Date(job.createdAt).toISOString().slice(0, 10)),
+          this.key('rate', client ?? ''),
           this.key('job', job.id),
           this.key('job', ''),
           job.id,
           job.createdAt,
-          LIMITS.perClientPerMinute,
-          LIMITS.perDay,
+          client === null ? 0 : LIMITS.perClientPerMinute,
           JSON.stringify(job),
           LIMITS.keepMs,
         ) as Promise<[string, string]>,
@@ -219,9 +216,8 @@ export class RenderJobs {
       await this.shared(() =>
         this.valkey.eval(
           UNDO,
-          4,
-          this.key('rate', client),
-          this.key('day', new Date(job.createdAt).toISOString().slice(0, 10)),
+          3,
+          this.key('rate', client ?? ''),
           this.key('job', job.id),
           this.key('render', `${version}:${hash}`),
           job.id,
@@ -289,7 +285,6 @@ export class RenderJobs {
     this.events.refused(reason);
     const messages: Record<Refusal, string> = {
       rate: 'Too many renders: wait a minute and try again.',
-      daily: 'Today’s render allowance is used up: try again tomorrow.',
       unavailable: 'Rendering is unavailable just now: try again shortly.',
     };
     return new RenderRefusal(reason, messages[reason]);

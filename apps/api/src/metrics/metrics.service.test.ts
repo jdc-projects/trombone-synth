@@ -61,7 +61,7 @@ describe('MetricsService', () => {
     events.started('professional');
     events.cached('professional');
     events.coldStart('professional');
-    events.refused('daily');
+    events.refused('rate');
     events.finished('professional', 'completed', {
       status: 'COMPLETED',
       delayTime: 30_000,
@@ -71,7 +71,7 @@ describe('MetricsService', () => {
     const text = await service.registry.metrics();
     expect(text).toContain('renders_total{voice="professional",outcome="completed"} 1');
     expect(text).toContain('renders_total{voice="professional",outcome="cached"} 1');
-    expect(text).toContain('renders_refused_total{reason="daily"} 1');
+    expect(text).toContain('renders_refused_total{reason="rate"} 1');
     expect(text).toContain('render_cold_starts_total{voice="professional"} 1');
     expect(text).toContain('render_queue_seconds_sum{voice="professional"} 30');
     expect(text).toContain('render_inference_seconds_sum{voice="professional"} 2.5');

@@ -396,7 +396,7 @@ export interface operations {
           };
         };
       };
-      /** @description Rendering paused: the daily allowance is used up, or rendering is unavailable */
+      /** @description Rendering is unavailable */
       503: {
         headers: {
           [name: string]: unknown;

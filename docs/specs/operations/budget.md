@@ -38,7 +38,9 @@ again a step for the larger. Each variant's deadline bounds its pod
 - `npm run runpod:balance` reads the balance.
 
 Only training and its workflows read the balance. Serving is bounded instead by the API's
-[render limits](../architecture/api.md#limits-and-protection): at most 100 renders a day, each a
-few seconds of a scale-to-zero GPU worker, plus its idle timeout. Valkey counts them for every
-API replica together, and the API renders nothing while it cannot reach Valkey. A render is kept
-until its model changes, so a melody already rendered in a voice costs nothing again.
+[render limits](../architecture/api.md#limits-and-protection): each client may start 6 renders a
+minute, each a few seconds of a scale-to-zero GPU worker, plus its idle timeout. Valkey counts
+them for every API replica together, and the API renders nothing while it cannot reach Valkey. A
+render is kept until its model changes, so a melody already rendered in a voice costs nothing
+again. The listening test's clips are rendered once per set of released models, about a hundred
+short renders, outside the per-client limit.

@@ -69,7 +69,7 @@
     "security:zizmor": "node scripts/src/tool.ts zizmor",
     "security:gitleaks": "node scripts/src/tool.ts gitleaks",
     "check": "run-s format:check check:source build lint typecheck check:built security",
-    "check:push": "run-s format:check lint typecheck test:unit",
+    "check:push": "run-s format:check lint typecheck test:unit security:gitleaks",
     "smoke": "node scripts/src/smoke.ts",
     "release": "node scripts/src/release.ts",
     "evaluate": "npm run models -- --all --out data/evaluation/models && node --conditions=trombone-source apps/web/scripts/evaluation-inputs.ts data/evaluation/models data/evaluation/inputs && npm run evaluate -w @trombone-synth/model -- --models ../../data/evaluation/models && prettier --write README.md apps/web/src/content/evaluation.json"

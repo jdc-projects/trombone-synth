@@ -16,14 +16,6 @@ export type VariantId = z.infer<typeof variantIdSchema>;
 
 export const DEFAULT_VARIANT: VariantId = 'default';
 
-/**
- * Every variant trained and deployed to the endpoint: those the app offers, and the second seed,
- * which repeats the default from another seed. The app never offers it; the listening test plays
- * it, as the noise any other variant's difference must beat.
- */
-export const trainedVariantIdSchema = z.enum([...variantIdSchema.options, 'second-seed']);
-export type TrainedVariantId = z.infer<typeof trainedVariantIdSchema>;
-
 /** Each variant as the two choices it is made of. */
 export const VARIANTS: readonly {
   id: VariantId;

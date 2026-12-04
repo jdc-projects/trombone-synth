@@ -223,8 +223,8 @@ Total Runpod spend is **$9.28** of the $200 budget (2026-12-03): $8.33 for the t
 training runs (the four variants and a second seed of each model), the rest smoke runs,
 development and serving. It is $200 less the balance that
 `npm run runpod:balance` reads; each training run's cost is in the
-[experiment log](docs/logs/experiment-log.md). The endpoint never keeps a worker running, and the
-API allows at most 100 renders a day and keeps every render, so reviewers' use costs cents.
+[experiment log](docs/logs/experiment-log.md). The endpoint never keeps a worker running and has at most two, and
+the API limits how fast each visitor renders and keeps every render, so reviewers' use costs cents.
 
 ## Keeping this up to date
 

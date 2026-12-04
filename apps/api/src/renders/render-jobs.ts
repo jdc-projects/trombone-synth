@@ -147,9 +147,8 @@ export class RenderJobs {
     this.prefix = options.prefix ?? '';
   }
 
-  /** Starts rendering `input` with model `version`, or serves or shares the same render. */
   /**
-   * Starts a render, or shares one already asked for. `client` is who the per-minute limit counts
+   * Starts rendering `input` with model `version`, or serves or shares the same render. `client` is who the per-minute limit counts
    * against; null for the app's own renders, such as the listening test's clips, which have none.
    */
   async start(input: InferenceRequest, version: string, client: string | null): Promise<RenderJob> {

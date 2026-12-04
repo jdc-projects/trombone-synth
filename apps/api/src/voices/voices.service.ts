@@ -5,10 +5,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   DEFAULT_VARIANT,
   manifestSchema,
-  trainedVariantIdSchema,
+  trainedVariantSchema,
   VARIANTS,
   VOICES,
-  type TrainedVariantId,
+  type TrainedVariant,
   type VoiceId,
   type VoiceList,
   type VoiceManifest,
@@ -23,7 +23,7 @@ interface Deployed {
   manifests: Partial<Record<VoiceId, VoiceManifest>>;
 }
 
-const key = (voice: VoiceId, variant: TrainedVariantId) => `${voice}/${variant}`;
+const key = (voice: VoiceId, variant: TrainedVariant) => `${voice}/${variant}`;
 
 /**
  * The deployed models, one folder for each variant of each as `npm run models` lays them out:
@@ -36,7 +36,7 @@ function deployed(folder: string): Map<string, Deployed> {
   if (!existsSync(folder)) return found;
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     const release = entry.isDirectory() ? readRelease(path.join(folder, entry.name)) : undefined;
-    const variant = trainedVariantIdSchema.safeParse(release?.variant ?? DEFAULT_VARIANT);
+    const variant = trainedVariantSchema.safeParse(release?.variant ?? DEFAULT_VARIANT);
     if (!release || !variant.success) continue;
     for (const voice of VOICES.filter((candidate) => candidate.model === release.model)) {
       found.set(key(voice.id, variant.data), release.deployed);
@@ -92,7 +92,7 @@ export class VoicesService {
   }
 
   /** The release that renders this voice in this variant, or null while it has none deployed. */
-  modelVersion(id: VoiceId, variant: TrainedVariantId = DEFAULT_VARIANT): string | null {
+  modelVersion(id: VoiceId, variant: TrainedVariant = DEFAULT_VARIANT): string | null {
     return this.models.get(key(id, variant))?.version ?? null;
   }
 
@@ -105,7 +105,7 @@ export class VoicesService {
    * What the conversion needs to know about the voice. Every variant learned from the same data,
    * so measured the same, but each release's own manifest is used all the same.
    */
-  manifest(id: VoiceId, variant: TrainedVariantId = DEFAULT_VARIANT): VoiceManifest {
+  manifest(id: VoiceId, variant: TrainedVariant = DEFAULT_VARIANT): VoiceManifest {
     return (
       this.models.get(key(id, variant))?.manifests[id] ??
       this.models.get(key(id, DEFAULT_VARIANT))?.manifests[id] ??

@@ -29,17 +29,20 @@ again a step for the larger. Each variant's deadline bounds its pod
   ([inference](../architecture/inference.md#endpoint-settings)).
 - Training pods terminate themselves; smoke run before any full run
   ([training](../architecture/training.md)).
-- Spending is not logged step by step: costs have proved low, and the render limits and thresholds
-  below bound them. The total spent is the starting $200 less the current balance. Each training
+- Spending is not logged step by step: costs have proved low, and the endpoint's maximum workers
+  bound serving (below). The total spent is the starting $200 less the current balance. Each training
   run's own cost is in its `run.json` and the [experiment log](../../logs/experiment-log.md).
 - Never create other billable Runpod resources (network volumes, persistent pods) without
   recording why. Each training pod has a 10 GB host volume, for its restart guard, which goes with
   the pod ([training](../architecture/training.md#never-leave-a-pod-running)).
 - `npm run runpod:balance` reads the balance.
 
-Only training and its workflows read the balance. Serving is bounded instead by the API's
-[render limits](../architecture/api.md#limits-and-protection): each client may start 6 renders a
-minute, each a few seconds of a scale-to-zero GPU worker, plus its idle timeout. Valkey counts
+Only training and its workflows read the balance. Nothing stops serving at a balance: its hard
+bound is the endpoint's two workers at most, about $28 a day if both were kept busy around the
+clock ([0021](../../decisions/0021-no-daily-render-cap.md)). The API's
+[render limits](../architecture/api.md#limits-and-protection) keep it far below that in use: each
+client may start 6 renders a minute, each a few seconds of a scale-to-zero GPU worker, plus its
+idle timeout. Valkey counts
 them for every API replica together, and the API renders nothing while it cannot reach Valkey. A
 render is kept until its model changes, so a melody already rendered in a voice costs nothing
 again. The listening test's clips are rendered once per set of released models, about a hundred

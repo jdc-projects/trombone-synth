@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import {
@@ -27,8 +27,8 @@ const CEILING_DB = -1;
 const AT_ONCE = 4;
 /** A render that has not finished in this long never will: the endpoint gives up sooner. */
 const RENDER_MS = 15 * 60_000;
-/** An older pool is kept this long after a new one, for API replicas still serving it. */
-const GRACE_MS = 24 * 3_600_000;
+/** A pool left half built is deleted once nothing has written to it for this long. */
+const STALE_MS = 24 * 3_600_000;
 
 export interface BuildOptions {
   /** What the pool is made from, which names it. */
@@ -62,6 +62,16 @@ async function inTurn<T, R>(
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return results;
 }
+
+/**
+ * A clip's id: a hash, which says nothing of its source to a listener, and is the same each time the
+ * pool is built, so a build that is run again writes over what an earlier attempt left.
+ */
+const clipId = (key: string, passage: string, { source, variant, release }: MadeBy) =>
+  createHash('sha256')
+    .update(JSON.stringify([key, passage, source, variant, release]))
+    .digest('hex')
+    .slice(0, 24);
 
 type ModelSource = MadeBy & { voice: VoiceId; variant: TrainedVariant; release: string };
 
@@ -104,6 +114,21 @@ async function modelRender(
   return audio;
 }
 
+interface Cut {
+  id: string;
+  audio: Audio;
+  lufs: number;
+}
+
+/** A passage as one source played it, measured; a silent one means a broken render. */
+function cutClip(key: string, passage: string, made: MadeBy, audio: Audio): Cut {
+  const lufs = loudness(audio);
+  if (!Number.isFinite(lufs)) {
+    throw new Error(`${passage} is silent from ${made.release ?? 'the sampled trombone'}`);
+  }
+  return { id: clipId(key, passage, made), audio, lufs };
+}
+
 /**
  * The listening test's pool for the deployed models: every passage of every tune from every
  * source, cut at the same times, matched in loudness and stored under opaque ids. Nothing is done
@@ -120,27 +145,24 @@ export async function buildPool(options: BuildOptions): Promise<{ key: string; b
     return { key, built: false };
   }
 
-  const render = (made: MadeBy, melody: Melody): Promise<Audio> =>
-    isModel(made)
-      ? modelRender(options, made, melody)
-      : renderSampled(melody, bank).then((samples) => ({ samples, sampleRate: SAMPLE_RATE }));
-
   const pool: Pool = { key, builtAt: '', loudnessLufs: 0, passages: [], clips: [] };
-  const cuts: { id: string; audio: Audio; lufs: number }[] = [];
+  const cuts: Cut[] = [];
   for (const tune of tunes) {
     const melody = parseMelody(tune.midi);
-    const renders = await inTurn(sources, AT_ONCE, (made) => render(made, melody));
-    for (const [index, passage] of passages(melody).entries()) {
+    const found = passages(melody);
+    if (found.length === 0) throw new Error(`${tune.id} has no passage to cut`);
+    const renders = await inTurn(sources, AT_ONCE, (made) =>
+      isModel(made)
+        ? modelRender(options, made, melody)
+        : renderSampled(melody, bank).then((samples) => ({ samples, sampleRate: SAMPLE_RATE })),
+    );
+    for (const [index, passage] of found.entries()) {
       const id = `${tune.id}-${String(index + 1)}`;
       pool.passages.push({ id, tune: tune.id, ...passage });
       for (const [at, made] of sources.entries()) {
-        const clip = { id: randomBytes(12).toString('hex'), passage: id, ...made };
-        const audio = cut(renders[at] as Audio, passage);
-        const lufs = loudness(audio);
-        if (!Number.isFinite(lufs))
-          throw new Error(`${id} is silent from ${made.release ?? 'the sampled trombone'}`);
-        pool.clips.push(clip);
-        cuts.push({ id: clip.id, audio, lufs });
+        const clip = cutClip(key, id, made, cut(renders[at] as Audio, passage));
+        pool.clips.push({ id: clip.id, passage: id, ...made });
+        cuts.push(clip);
       }
     }
     log(`Rendered ${tune.id} from ${String(sources.length)} sources`);
@@ -160,7 +182,7 @@ export async function buildPool(options: BuildOptions): Promise<{ key: string; b
   log(
     `Built pool ${key}: ${String(pool.clips.length)} clips at ${pool.loudnessLufs.toFixed(1)} LUFS`,
   );
-  const pruned = await store.prune([key], GRACE_MS, now());
+  const pruned = await store.prune(key, STALE_MS, now());
   if (pruned.length > 0) log(`Deleted older pools ${pruned.join(', ')}`);
   return { key, built: true };
 }

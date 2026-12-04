@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import {
@@ -76,13 +77,15 @@ export interface PoolInputs {
   soundBank: Uint8Array;
   /** The worker image, by digest: inference can change without a new model. */
   renderer: string;
+  /** The synthesizer and codec, by version: either can change how a clip sounds. */
+  libraries: string[];
 }
 
 /**
  * Names a pool by everything that makes it, so the API and the job that builds it agree on which
  * pool belongs to the deployed models without telling each other.
  */
-export function poolKey({ tunes, sources, soundBank, renderer }: PoolInputs): string {
+export function poolKey({ tunes, sources, soundBank, renderer, libraries }: PoolInputs): string {
   return digest(
     JSON.stringify({
       format: POOL_FORMAT,
@@ -90,22 +93,29 @@ export function poolKey({ tunes, sources, soundBank, renderer }: PoolInputs): st
       sources: sources.map(({ source, variant, release }) => [source, variant, release]),
       soundBank: digest(soundBank),
       renderer,
+      libraries,
     }),
   ).slice(0, 32);
 }
 
 type Environment = Record<string, string | undefined>;
+const require = createRequire(import.meta.url);
+const version = (manifest: unknown) => (manifest as { version: string }).version;
 
 /**
  * The pool's inputs as deployed: the tunes (`LISTENING_TUNES`, comma-separated, or the usual
- * ones), the sound bank (`SOUND_BANK`, or the web app's), the worker image (`WORKER_IMAGE`) and
- * the sources the deployed models give.
+ * ones), the sound bank (`SOUND_BANK`, or the web app's), the worker image (`WORKER_IMAGE`), the
+ * libraries that render and encode, and the sources the deployed models give.
  */
 export async function poolInputs(
   env: Environment,
   voices: Pick<VoicesService, 'modelVersion'>,
 ): Promise<PoolInputs> {
-  const ids = env['LISTENING_TUNES']?.split(',') ?? LISTENING_TUNES;
+  const listed = (env['LISTENING_TUNES'] ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  const ids = listed.length > 0 ? listed : LISTENING_TUNES;
   return {
     tunes: await Promise.all(ids.map(async (id) => ({ id, midi: await readMelodyFile(id) }))),
     sources: listeningSources(voices),
@@ -113,5 +123,9 @@ export async function poolInputs(
       env['SOUND_BANK'] ?? path.resolve('../web/public/soundfonts/trombone.sf3'),
     ),
     renderer: env['WORKER_IMAGE'] ?? '',
+    libraries: [
+      `spessasynth_core@${version(require('spessasynth_core/package.json'))}`,
+      `libflacjs@${version(require('libflacjs/package.json'))}`,
+    ],
   };
 }

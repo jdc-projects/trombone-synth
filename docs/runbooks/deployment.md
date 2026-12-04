@@ -28,14 +28,14 @@ kubectl -n trombone-synth get jobs -l app=trombone-synth-listening-pool
 kubectl -n trombone-synth logs job/<job name>
 ```
 
-If it failed (the `KubeJobFailed` alert), fix the cause, then run it again under a new name. It
+If it failed (the `KubeJobFailed` alert), fix the cause, then delete the failed job, which clears
+the alert, and re-run the deploy above: OpenTofu creates the job again under the same name. It
 builds only what is missing and renders nothing already kept:
 
 ```bash
-kubectl -n trombone-synth create job --from=job/<job name> trombone-synth-listening-pool-rerun
+kubectl -n trombone-synth delete job <job name>
+gh workflow run deploy.yml --ref trunk
 ```
-
-Delete the rerun job once it has finished; the next deploy's job replaces the old one.
 
 Send a test error from each app to Sentry:
 

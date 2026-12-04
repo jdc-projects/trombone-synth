@@ -50,7 +50,9 @@ export function passages({ notes }: Melody): Passage[] {
       .toSorted(
         (a, b) => Math.abs(length(a) - PASSAGE.target) - Math.abs(length(b) - PASSAGE.target),
       );
-    if (best) found.push({ start: Math.max(0, head.start - LEAD), end: best.release });
+    // The lead-in never reaches back into the passage before.
+    const start = Math.max(0, found.at(-1)?.end ?? 0, head.start - LEAD);
+    if (best) found.push({ start, end: best.release });
     rest = best ? rest.filter(({ start }) => start >= best.end) : rest.slice(1);
   }
   return found;

@@ -25,16 +25,18 @@ count against any client's rate limit.
 ### Where it lives
 
 A pool is named by a key: a hash of everything that makes it (the tunes' MIDI, the sources and
-their model releases, the sound bank, the worker image and the pool's format version). The API
+their model releases, the sound bank, the worker image, the versions of the synthesizer and the
+FLAC codec, and the pool's format version). The API
 computes the same key from what it has deployed, so it finds the pool for its models without being
 told. A pool is kept in RustFS under `listening/<key>/`: one `<clip id>.flac` for each clip and
 `pool.json`, written last, which records each clip's passage and what made it. A clip's id is 24
-random hex digits and says nothing about its source; the mapping is not secret, only kept out of
-sight.
+hex digits that say nothing about its source; the mapping is not secret, only kept out of sight.
 
 A pool can always be built again from the models, so it is not backed up. When a new pool is
-built, the others are deleted once nothing has been written to them for a day, which leaves API
-replicas still on the old models time to finish.
+built, the one before it is kept, for API replicas still on the models it was built for, and older
+ones are deleted. A pool left half built is deleted once nothing has written to it for a day. A
+clip's id is a hash of the pool's key and what made the clip, so a build run again writes over
+what an earlier attempt left.
 
 ### Building it
 
@@ -48,6 +50,8 @@ cluster's `KubeJobFailed` alert.
 Rendering about fifty melodies costs about $0.35 on the GPU endpoint; nothing is rendered again
 while the models stay the same.
 
-Locally, the stack builds the pool once the API is up, on the local worker. It builds Legato Phrase
-only unless `LISTENING_TUNES` lists others, as the local worker renders on the CPU. With a command
-(such as the end-to-end tests) it builds the pool first.
+Locally, the stack builds the pool once the API is up, on the local worker, and never when
+`RUNPOD_ENDPOINT_URL` points it at another endpoint, which would spend money. It builds Legato
+Phrase only unless `LISTENING_TUNES` lists others, as the local worker renders on the CPU. Started
+with a command (such as `npm run test:load`), it builds the pool before the command runs; the
+browser suites, which start it without one, turn it off with `LISTENING_POOL=off`.

@@ -21,7 +21,9 @@ export function suite(
       command: [options.setup, `node ../../scripts/src/stack.ts start ${stackArgs}`]
         .filter(Boolean)
         .join(' && '),
-      env: options.env ?? {},
+      // The stack runs without a command here, so it would build the listening pool on the one
+      // local worker while the tests render on it.
+      env: { LISTENING_POOL: 'off', ...options.env },
       url: `${baseURL}${readyPath}`,
       reuseExistingServer: false,
       stdout: process.env['CI'] ? 'pipe' : 'ignore',

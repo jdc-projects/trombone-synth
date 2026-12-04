@@ -50,6 +50,7 @@ describe('poolKey', () => {
     sources: [{ source: 'sampled', voice: null, variant: null, release: null }],
     soundBank: Uint8Array.of(4, 5),
     renderer: 'worker@sha256:1',
+    libraries: ['spessasynth_core@4.4.15'],
   };
 
   it('is the same for the same inputs, and short', () => {
@@ -70,6 +71,7 @@ describe('poolKey', () => {
       },
       { ...inputs, soundBank: Uint8Array.of(4, 6) },
       { ...inputs, renderer: 'worker@sha256:2' },
+      { ...inputs, libraries: ['spessasynth_core@4.4.16'] },
     ];
 
     expect(new Set([inputs, ...changed].map(poolKey)).size).toBe(changed.length + 1);
@@ -84,17 +86,27 @@ describe('poolInputs', () => {
     expect(inputs.tunes.every(({ midi }) => midi.length > 0)).toBe(true);
     expect(Buffer.from(inputs.soundBank.subarray(0, 4)).toString('latin1')).toBe('RIFF');
     expect(inputs.renderer).toBe('worker@sha256:1');
+    expect(inputs.libraries).toEqual([
+      expect.stringMatching(/^spessasynth_core@\d/),
+      expect.stringMatching(/^libflacjs@\d/),
+    ]);
     expect(inputs.sources).toHaveLength(1);
+  });
+
+  it('reads the usual tunes when none are listed', async () => {
+    const inputs = await poolInputs({ LISTENING_TUNES: ' , ' }, deployed({}));
+
+    expect(inputs.tunes.map(({ id }) => id)).toEqual(LISTENING_TUNES);
   });
 
   it('takes the tunes and sound bank it is given', async () => {
     const soundBank = new URL('../../../web/public/soundfonts/trombone.sf3', import.meta.url);
     const inputs = await poolInputs(
-      { LISTENING_TUNES: 'f-major-arpeggio', SOUND_BANK: soundBank.pathname },
+      { LISTENING_TUNES: ' f-major-arpeggio, ,legato-phrase', SOUND_BANK: soundBank.pathname },
       deployed({}),
     );
 
-    expect(inputs.tunes.map(({ id }) => id)).toEqual(['f-major-arpeggio']);
+    expect(inputs.tunes.map(({ id }) => id)).toEqual(['f-major-arpeggio', 'legato-phrase']);
     expect(inputs.renderer).toBe('');
   });
 });

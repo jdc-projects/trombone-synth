@@ -36,8 +36,8 @@ describe('passages', () => {
       expect(end - start).toBeLessThanOrEqual(PASSAGE.most + 0.5);
     }
     for (const [index, { start }] of found.slice(1).entries()) {
-      // Each starts just before a note the one before has finished with.
-      expect(start + 0.05).toBeGreaterThanOrEqual(found[index]?.end ?? Infinity);
+      // Each starts where the one before ends, or later.
+      expect(start).toBeGreaterThanOrEqual(found[index]?.end ?? Infinity);
     }
   });
 

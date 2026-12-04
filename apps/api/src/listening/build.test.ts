@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import type { InferenceRequest, RenderJob } from '@trombone-synth/contracts';
 import { readMelodyFile } from '@trombone-synth/library';
+import { midiFile, noteOff, noteOn, TICKS_PER_BEAT } from '@trombone-synth/performance/writing';
 import { SoundBankLoader } from 'spessasynth_core';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -31,6 +32,7 @@ beforeAll(async () => {
     sources: SOURCES,
     soundBank,
     renderer: 'worker@sha256:1',
+    libraries: ['spessasynth_core@4'],
   };
 });
 
@@ -38,7 +40,7 @@ beforeAll(async () => {
 function memoryStore() {
   const clips = new Map<string, Buffer>();
   const pools = new Map<string, Pool>();
-  const pruned: string[][] = [];
+  const pruned: string[] = [];
   const store: PoolStore = {
     pool: (key) => Promise.resolve(pools.get(key)),
     clip: (key, id) => Promise.resolve(clips.get(`${key}/${id}`)),
@@ -50,8 +52,8 @@ function memoryStore() {
       pools.set(pool.key, pool);
       return Promise.resolve();
     },
-    prune: (keep) => {
-      pruned.push(keep);
+    prune: (current) => {
+      pruned.push(current);
       return Promise.resolve([]);
     },
   };
@@ -141,6 +143,26 @@ describe('buildPool', () => {
     expect(started[0]?.input.f0Hz.length).toBeGreaterThan(0);
   });
 
+  it('names each clip the same every time it is built, so a rebuild writes over the last', async () => {
+    const first = memoryStore();
+    const second = memoryStore();
+    const { key } = await build({ store: first.store });
+    await build({ store: second.store });
+
+    expect(second.pools.get(key)?.clips).toEqual(first.pools.get(key)?.clips);
+  });
+
+  it('refuses a tune it can cut no passage from', async () => {
+    // Two notes of 12 s each, at 120 beats a minute: each longer than any passage may be.
+    const beats = (count: number) => count * TICKS_PER_BEAT;
+    const midi = midiFile([
+      [noteOn(0, 53), noteOff(beats(24), 53), noteOn(beats(24), 55), noteOff(beats(48), 55)],
+    ]);
+    const tunes = [{ id: 'held', midi }];
+
+    await expect(build({ inputs: { ...inputs, tunes } })).rejects.toThrow('held has no passage');
+  });
+
   it('does nothing when the pool is already built', async () => {
     const { store } = memoryStore();
     await build({ store });
@@ -150,11 +172,11 @@ describe('buildPool', () => {
     expect(started).toHaveLength(0);
   });
 
-  it('prunes every other pool once it is built', async () => {
+  it('prunes the older pools once it is built', async () => {
     const { store, pruned } = memoryStore();
     const { key } = await build({ store });
 
-    expect(pruned).toEqual([[key]]);
+    expect(pruned).toEqual([key]);
   });
 
   it('fails, building nothing, when a render fails or is lost', async () => {

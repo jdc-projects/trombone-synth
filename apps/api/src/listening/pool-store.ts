@@ -22,8 +22,11 @@ export interface PoolStore {
   putClip(key: string, id: string, audio: Buffer): Promise<void>;
   /** Completes a pool: its clips must all be put first. */
   putPool(pool: Pool): Promise<void>;
-  /** Deletes every pool but those named, and those written to less than `graceMs` ago. */
-  prune(keep: string[], graceMs: number, now?: number): Promise<string[]>;
+  /**
+   * Deletes every pool but `current` and the one built latest before it, and any left half built
+   * that nothing has written to for `staleMs`. Returns the keys deleted.
+   */
+  prune(current: string, staleMs: number, now?: number): Promise<string[]>;
 }
 
 const PREFIX = 'listening/';
@@ -94,18 +97,27 @@ export function poolStore(config: StorageConfig): PoolStore {
       return put(`${PREFIX}${pool.key}/${MANIFEST}`, JSON.stringify(pool), 'application/json');
     },
 
-    async prune(keep, graceMs, now = Date.now()) {
-      const pruned: string[] = [];
+    async prune(current, staleMs, now = Date.now()) {
+      const others = [];
       for (const folder of (await list(PREFIX, '/')).folders) {
         const key = folder?.slice(PREFIX.length, -1);
-        if (!folder || !key || keep.includes(key)) continue;
+        if (!folder || !key || key === current) continue;
         const { objects } = await list(folder);
-        // A pool still being built is still being written, and one just replaced may still be
-        // heard; one abandoned halfway goes like any other.
+        const built = objects.find(({ Key }) => Key === `${folder}${MANIFEST}`)?.LastModified;
         const newest = Math.max(
           ...objects.map(({ LastModified }) => LastModified?.getTime() ?? now),
         );
-        if (now - newest < graceMs) continue;
+        others.push({ key, objects, built: built?.getTime(), stale: now - newest >= staleMs });
+      }
+      // The latest pool before this one stays for replicas still on the models it was built
+      // for; one abandoned halfway goes once nothing has written to it for a while.
+      const previous = others
+        .filter(({ built }) => built !== undefined)
+        .toSorted((a, b) => (b.built ?? 0) - (a.built ?? 0))[0];
+      const doomed = others.filter(
+        (other) => other !== previous && (other.built !== undefined || other.stale),
+      );
+      for (const { objects } of doomed) {
         for (let start = 0; start < objects.length; start += 1000) {
           const batch = objects
             .slice(start, start + 1000)
@@ -115,9 +127,8 @@ export function poolStore(config: StorageConfig): PoolStore {
             options(),
           );
         }
-        pruned.push(key);
       }
-      return pruned;
+      return doomed.map(({ key }) => key);
     },
   };
 }

@@ -154,14 +154,18 @@ async function buildPool(): Promise<number> {
 
 // Only ever on the local worker, never a paid endpoint; `LISTENING_POOL=off` leaves it out.
 const buildsPool = !process.env['RUNPOD_ENDPOINT_URL'] && process.env['LISTENING_POOL'] !== 'off';
-const up = Promise.all([waitFor(`${proxyUrl}/api/v1/health`), waitFor(proxyUrl)]);
+const up = () => Promise.all([waitFor(`${proxyUrl}/api/v1/health`), waitFor(proxyUrl)]);
 if (command.length === 0) {
-  // The stack serves while it is built, and without it if it cannot be.
-  if (buildsPool) up.then(buildPool).catch(() => undefined);
+  // The stack serves while the pool is built, and without it if it cannot be. Nothing else waits
+  // for the API: with `--only web` there is none.
+  if (buildsPool)
+    up()
+      .then(buildPool)
+      .catch(() => undefined);
 } else {
   const [bin, ...args] = command as [string, ...string[]];
   try {
-    await up;
+    await up();
     // Built before the command runs, so the two do not take turns on the one local worker.
     if (buildsPool && (await buildPool()) !== 0) throw new Error('No listening pool');
     const child = spawn(bin, args, { cwd: repoRoot, stdio: 'inherit' });

@@ -210,7 +210,11 @@ resource "kubernetes_job_v1" "migrate" {
 }
 
 # Only the API, the migration job, the cluster's own instances (replication), the operator and
-# Prometheus (the pod monitor's exporter) reach the database.
+# Prometheus (the pod monitor's exporter) reach the database, or the copy a restore makes.
+locals {
+  database_clusters = [local.database_name, "${local.database_name}-restore"]
+}
+
 resource "kubernetes_network_policy_v1" "database" {
   metadata {
     name      = local.database_name
@@ -219,7 +223,11 @@ resource "kubernetes_network_policy_v1" "database" {
 
   spec {
     pod_selector {
-      match_labels = { "cnpg.io/cluster" = local.database_name }
+      match_expressions {
+        key      = "cnpg.io/cluster"
+        operator = "In"
+        values   = local.database_clusters
+      }
     }
 
     policy_types = ["Ingress"]
@@ -237,7 +245,11 @@ resource "kubernetes_network_policy_v1" "database" {
       }
       from {
         pod_selector {
-          match_labels = { "cnpg.io/cluster" = local.database_name }
+          match_expressions {
+            key      = "cnpg.io/cluster"
+            operator = "In"
+            values   = local.database_clusters
+          }
         }
       }
 
@@ -248,11 +260,6 @@ resource "kubernetes_network_policy_v1" "database" {
     }
 
     ingress {
-      from {
-        pod_selector {
-          match_labels = { "cnpg.io/cluster" = local.database_name }
-        }
-      }
       from {
         namespace_selector {
           match_labels = { "kubernetes.io/metadata.name" = "cloudnative-pg" }

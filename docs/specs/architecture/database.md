@@ -30,7 +30,7 @@ The cluster follows the homelab's pattern for every app's database:
   the repository.
 - A pod monitor exposes CloudNativePG's metrics ([observability](../operations/observability.md)).
 - A network policy admits only the API, the migration job, the cluster's own instances, the
-  CloudNativePG operator and Prometheus.
+  CloudNativePG operator and Prometheus, to the live cluster and to the copy a restore makes.
 
 ## Schema and migrations
 

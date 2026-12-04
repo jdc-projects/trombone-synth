@@ -5,6 +5,7 @@ import { afterEach, inject } from 'vitest';
 
 import type { PrismaClient } from '../../src/.generated/prisma/client.ts';
 import { prismaFrom } from '../../src/database/database.ts';
+import { poolStore, type PoolStore } from '../../src/listening/pool-store.ts';
 import { renderStore, type RenderStore } from '../../src/renders/render-store.ts';
 
 const clients: Valkey[] = [];
@@ -68,4 +69,9 @@ export function store(): RenderStore {
 /** A RustFS that is never there: the port is closed. */
 export function unreachableStore(): RenderStore {
   return renderStore({ ...inject('storage'), url: 'http://127.0.0.1:1' });
+}
+
+/** The listening test's pools in the tests' RustFS, in a bucket no other test uses. */
+export function pools(): PoolStore {
+  return poolStore({ ...inject('storage'), bucket: `test-${randomUUID()}` });
 }

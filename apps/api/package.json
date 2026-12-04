@@ -8,6 +8,7 @@
     "build": "nest build",
     "dev": "nest start --watch",
     "start": "node --enable-source-maps dist/main.js",
+    "listening:pool": "node --enable-source-maps dist/listening/build-main.js",
     "lint": "prisma validate && prisma format --check && eslint --max-warnings 0 .",
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run --project unit",
@@ -32,10 +33,12 @@
     "@trombone-synth/performance": "*",
     "fastify": "^5",
     "iovalkey": "^0.4.0",
+    "libflacjs": "^5.6.0",
     "prisma": "^7",
     "prom-client": "^15",
     "reflect-metadata": "^0.2",
     "rxjs": "^7",
+    "spessasynth_core": "^4",
     "zod": "^4"
   },
   "devDependencies": {

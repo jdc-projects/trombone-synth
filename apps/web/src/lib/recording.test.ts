@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { SAMPLE_RATE } from '@trombone-synth/performance/sampled';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -8,7 +9,6 @@ import {
   recordingRequest,
   recordingUrl,
 } from './recording';
-import { SAMPLE_RATE } from './sampled-audio';
 
 /** Quiet room noise, then a tone from `onset` seconds. */
 function take(seconds: number, onset: number): Float32Array {

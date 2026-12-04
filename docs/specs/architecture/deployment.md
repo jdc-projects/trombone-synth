@@ -17,6 +17,7 @@ flowchart LR
   tofu --> rp[Runpod: template and endpoint]
   db -. migrations applied .-> k8s[Homelab: web, api, Valkey, RustFS,<br/>ingress, monitoring, Sentry]
   rp -. every worker on the new image .-> k8s
+  k8s --> pool[Homelab: the listening pool job]
   tofu --> smoke[Smoke test through the edge]
 ```
 
@@ -42,3 +43,5 @@ flowchart LR
   applied ([database](database.md#schema-and-migrations)).
 - A deploy during the homelab's nightly backup wakes the database it has hibernated: the migration
   job and the API need it.
+- Once the app is updated, a job builds the [listening test](listening-test.md#building-it)'s pool
+  for the new models. The deploy does not wait for it.

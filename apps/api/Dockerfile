@@ -39,6 +39,8 @@ COPY --from=build /repo/apps/api/prisma.config.ts ./apps/api/prisma.config.ts
 COPY apps/model/models ./apps/model/models
 # The test tunes' real recordings, which the API serves beside the renders.
 COPY recordings/test ./recordings/test
+# The sampled trombone's sound bank, which the listening test's pool renders with as the browser does.
+COPY apps/web/public/soundfonts/trombone.sf3 apps/web/public/soundfonts/LICENCE-trombone.txt ./apps/web/public/soundfonts/
 USER 1000
 WORKDIR /repo/apps/api
 EXPOSE 3001

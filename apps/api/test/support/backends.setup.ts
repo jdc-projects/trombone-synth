@@ -10,7 +10,7 @@ import path from 'node:path';
 
 import type { TestProject } from 'vitest/node';
 
-import type { StorageConfig } from '../../src/renders/render-store.ts';
+import type { StorageConfig } from '../../src/storage/s3.ts';
 
 declare module 'vitest' {
   export interface ProvidedContext {

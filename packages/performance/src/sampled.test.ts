@@ -1,14 +1,24 @@
-// @vitest-environment node
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 
-import { fundamentalHz, midiToHz, type Melody } from '@trombone-synth/performance';
 import { SoundBankLoader } from 'spessasynth_core';
 import { describe, expect, it, vi } from 'vitest';
 
-import { renderSampled, SAMPLE_RATE } from './sampled-audio';
+import type { Melody } from './melody.ts';
+import { fundamentalHz, midiToHz } from './pitch.ts';
+import { renderSampled, SAMPLE_RATE } from './sampled.ts';
+
+/** The web app's sound bank, found from wherever the tests run, a mutation sandbox included. */
+function soundBankFile(from = import.meta.dirname): string {
+  const file = path.join(from, 'apps/web/public/soundfonts/trombone.sf3');
+  if (existsSync(file)) return file;
+  if (path.dirname(from) === from) throw new Error('No sound bank found');
+  return soundBankFile(path.dirname(from));
+}
 
 const soundBank = async () => {
-  const file = await readFile(new URL('../../public/soundfonts/trombone.sf3', import.meta.url));
+  const file = await readFile(soundBankFile());
   return SoundBankLoader.fromArrayBuffer(
     file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
   );
@@ -28,7 +38,8 @@ const level = (samples: Float32Array, from: number, to: number) =>
     .slice(from * SAMPLE_RATE, to * SAMPLE_RATE)
     .reduce((most, sample) => Math.max(most, Math.abs(sample)), 0);
 
-describe('renderSampled', () => {
+// Synthesis takes a while when every package's tests run at once, as the gates run them.
+describe('renderSampled', { timeout: 30_000 }, () => {
   it('bends a sounding note through a slide, then falls silent', async () => {
     const samples = await renderSampled(slide, await soundBank());
 
@@ -57,6 +68,29 @@ describe('renderSampled', () => {
     expect(fundamentalHz(samples, SAMPLE_RATE, 1.7) / midiToHz(46)).toBeCloseTo(1, 1);
     expect(level(samples, 1.2, 1.5)).toBeLessThan(0.01);
     expect(level(samples, 1.5, 2)).toBeLessThan(level(samples, 0, 0.5) / 2);
+  });
+
+  it('sounds a note repeated straight after itself', async () => {
+    const melody: Melody = {
+      notes: [
+        { start: 0, end: 1, pitch: 53, velocity: 100, legato: false },
+        { start: 1, end: 2, pitch: 53, velocity: 100, legato: false },
+      ],
+      bends: [],
+      volume: [],
+      expression: [],
+      duration: 2,
+    };
+    const samples = await renderSampled(melody, await soundBank());
+
+    expect(level(samples, 1.5, 2)).toBeGreaterThan(0.2);
+  });
+
+  it('renders silence for a melody without notes', async () => {
+    const melody: Melody = { notes: [], bends: [], volume: [], expression: [], duration: 1 };
+    const samples = await renderSampled(melody, await soundBank());
+
+    expect(level(samples, 0, 2)).toBe(0);
   });
 
   it('pauses now and then on long melodies', async () => {

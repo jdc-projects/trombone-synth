@@ -6,10 +6,10 @@ import {
   ListObjectsV2Command,
   PutBucketLifecycleConfigurationCommand,
   PutObjectCommand,
-  S3Client,
-  S3ServiceException,
 } from '@aws-sdk/client-s3';
 import { Logger } from '@nestjs/common';
+
+import { missing, s3Client, type StorageConfig } from '../storage/s3.ts';
 
 /**
  * Finished renders, kept for good: a render is deterministic, so the same curves in the same voice
@@ -27,13 +27,6 @@ export interface RenderStore {
   prepare(deployed: string[]): Promise<void>;
 }
 
-export interface StorageConfig {
-  url: string;
-  bucket: string;
-  accessKey: string;
-  secretKey: string;
-}
-
 const PREFIX = 'renders/';
 /** Anything a deploy left behind (a release rolled back to, then away from) goes after this. */
 const EXPIRY_DAYS = 90;
@@ -42,19 +35,9 @@ const TIMEOUT_MS = 2000;
 
 const key = (tag: string, hash: string) => `${PREFIX}${tag}/${hash}.flac`;
 
-const missing = (error: unknown) =>
-  error instanceof S3ServiceException && error.$metadata.httpStatusCode === 404;
-
 /** RustFS, or any S3-compatible store, at `url`. */
 export function renderStore(config: StorageConfig): RenderStore {
-  const s3 = new S3Client({
-    endpoint: config.url,
-    // RustFS ignores the region, but the SDK signs with one.
-    region: 'us-east-1',
-    forcePathStyle: true,
-    credentials: { accessKeyId: config.accessKey, secretAccessKey: config.secretKey },
-    maxAttempts: 1,
-  });
+  const s3 = s3Client(config);
   const { bucket: Bucket } = config;
   const logger = new Logger('RenderStore');
   const options = () => ({ abortSignal: AbortSignal.timeout(TIMEOUT_MS) });

@@ -29,3 +29,4 @@ Format: **State** (`open`, `decided` or `superseded`), **Context**, **Decision**
 | [0019](0019-pitch-tracker.md)                | pYIN for pitch tracking                                      | decided                                     |
 | [0020](0020-vote-storage.md)                 | Vote totals in Postgres, through Prisma                      | decided                                     |
 | [0021](0021-no-daily-render-cap.md)          | No daily render cap                                          | decided                                     |
+| [0022](0022-listening-pool-job.md)           | The listening pool is built by a Kubernetes job              | decided                                     |

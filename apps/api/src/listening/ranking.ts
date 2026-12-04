@@ -19,7 +19,7 @@ export interface Total {
   votes: number;
 }
 
-export interface Ranked extends Contender {
+interface Ranked extends Contender {
   strength: number;
   low: number;
   high: number;

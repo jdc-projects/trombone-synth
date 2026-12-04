@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
 import {
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -21,7 +32,7 @@ import {
   type VoteRequest,
   type VoteResult,
 } from '@trombone-synth/contracts';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { client } from '../client.ts';
 import { ListeningService } from './listening.service.ts';
@@ -74,8 +85,10 @@ export class ListeningController {
     return this.listening.vote(request, client(http));
   }
 
+  // Each replica keeps the results for 30 s, and forgets them on a vote; a browser asks each time,
+  // so a listener sees their own vote.
   @Get('results')
-  @Header('cache-control', 'private, max-age=30')
+  @Header('cache-control', 'no-cache')
   @ApiOkResponse({
     description: 'Each source’s standing, strongest first',
     standardSchema: listeningResultsSchema,
@@ -88,14 +101,26 @@ export class ListeningController {
     return this.listening.results();
   }
 
-  // A clip's id names its content, so it never changes.
   @Get('clips/:id')
-  @Header('content-type', 'audio/flac')
-  @Header('cache-control', 'private, max-age=86400, immutable')
   @ApiProduces('audio/flac')
   @ApiOkResponse({ description: 'A clip, as FLAC' })
-  @ApiNotFoundResponse({ description: 'No such clip', standardSchema: errorSchema })
-  clip(@Param('id') id: string): Promise<Buffer> {
-    return this.listening.clip(id);
+  @ApiNotFoundResponse({
+    description: 'No such clip, or the pool is not built here yet',
+    standardSchema: errorSchema,
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'The clips cannot be reached',
+    standardSchema: errorSchema,
+  })
+  async clip(
+    @Param('id') id: string,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<Buffer> {
+    const audio = await this.listening.clip(id);
+    // A clip's id names its content, so it never changes; a refusal is not kept.
+    void reply
+      .header('content-type', 'audio/flac')
+      .header('cache-control', 'private, max-age=86400, immutable');
+    return audio;
   }
 }

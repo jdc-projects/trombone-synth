@@ -99,13 +99,10 @@ describe('rank', () => {
 
     expect(middle).toMatchObject({ votes: 20, overSampled: { picked: 5, of: 10 } });
     expect(last).toMatchObject({ votes: 20, overSampled: { picked: 2, of: 10 } });
-    for (const entry of [middle, last]) {
-      expect(entry?.low).toBeLessThan(entry?.strength ?? 0);
-      expect(entry?.high).toBeGreaterThan(entry?.strength ?? 0);
-      expect((entry?.high ?? 0) - (entry?.strength ?? 0)).toBeCloseTo(
-        (entry?.strength ?? 0) - (entry?.low ?? 0),
-        10,
-      );
+    for (const { strength, low, high } of [middle, last].filter((entry) => entry !== undefined)) {
+      expect(low).toBeLessThan(strength);
+      expect(high).toBeGreaterThan(strength);
+      expect(high - strength).toBeCloseTo(strength - low, 10);
     }
   });
 

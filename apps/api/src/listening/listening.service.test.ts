@@ -49,6 +49,8 @@ interface Fakes {
   issue?: () => Promise<Awaited<ReturnType<ListeningPairs['issue']>>>;
   record?: (vote: Vote) => Promise<void>;
   all?: () => Promise<Total[]>;
+  restore?: () => Promise<void>;
+  clip?: () => Promise<Buffer | undefined>;
   withPairs?: boolean;
   withPool?: boolean;
 }
@@ -59,7 +61,8 @@ function service(fakes: Fakes = {}) {
   const current = {
     sources: [sampled, mine],
     pool: () => (ready instanceof Error ? Promise.reject(ready) : Promise.resolve(ready)),
-    clip: (id: string) => Promise.resolve(id === 'aaa' ? Buffer.from('fLaC') : undefined),
+    clip: (id: string) =>
+      fakes.clip ? fakes.clip() : Promise.resolve(id === 'aaa' ? Buffer.from('fLaC') : undefined),
   } as unknown as CurrentPool;
   const pairs = {
     issue: (...args: unknown[]) => {
@@ -69,9 +72,9 @@ function service(fakes: Fakes = {}) {
         : Promise.resolve({ round: 'r', id: 'p', a: issued.a, b: issued.b, seconds: 9 });
     },
     answer: fakes.answer ?? (() => Promise.resolve(issued)),
-    restore: (pair: string) => {
-      calls.restored.push(pair);
-      return Promise.resolve();
+    restore: (pair: string, _: IssuedPair, client: string) => {
+      calls.restored.push(`${pair} for ${client}`);
+      return fakes.restore ? fakes.restore() : Promise.resolve();
     },
   } as unknown as ListeningPairs;
   const totals = {
@@ -93,7 +96,7 @@ function service(fakes: Fakes = {}) {
   return { listening, calls };
 }
 
-const refused = (reason: 'rate' | 'unknown' | 'early') =>
+const refused = (reason: 'rate' | 'unknown' | 'early' | 'unready') =>
   Promise.reject(new ListeningRefusal(reason, `refused: ${reason}`));
 
 afterEach(() => {
@@ -135,6 +138,12 @@ describe('ListeningService.pair', () => {
     await expect(listening.pair({}, 'client')).rejects.toThrow(
       new ServiceUnavailableException('The listening test is not ready yet.'),
     );
+  });
+
+  it('is not ready while the pool has nothing to compare', async () => {
+    const { listening } = service({ issue: () => refused('unready') });
+
+    await expect(listening.pair({}, 'client')).rejects.toThrow(ServiceUnavailableException);
   });
 
   it('answers 429 over the limit', async () => {
@@ -195,7 +204,18 @@ describe('ListeningService.vote', () => {
     await expect(listening.vote({ pair: 'p', pick: 'a' }, 'client')).rejects.toThrow(
       ServiceUnavailableException,
     );
-    expect(calls.restored).toEqual(['p']);
+    expect(calls.restored).toEqual(['p for client']);
+  });
+
+  it('answers 503 still when the pair cannot be put back', async () => {
+    const { listening } = service({
+      record: () => Promise.reject(new DatabaseUnavailableError()),
+      restore: () => Promise.reject(new Error('Valkey went away')),
+    });
+
+    await expect(listening.vote({ pair: 'p', pick: 'a' }, 'client')).rejects.toThrow(
+      ServiceUnavailableException,
+    );
   });
 
   it('does not put the pair back after any other failure', async () => {
@@ -217,6 +237,14 @@ describe('ListeningService.clip', () => {
   ])('answers 404 for %s', async (_, fakes) => {
     await expect(service(fakes).listening.clip('zzz')).rejects.toThrow(NotFoundException);
   });
+
+  it('answers 503 when the clips cannot be reached', async () => {
+    const { listening } = service({ clip: () => Promise.reject(new Error('unreachable')) });
+
+    await expect(listening.clip('aaa')).rejects.toThrow(
+      new ServiceUnavailableException('The clips cannot be reached just now.'),
+    );
+  });
 });
 
 describe('ListeningService.results', () => {
@@ -228,6 +256,7 @@ describe('ListeningService.results', () => {
           total('sampled', 'mine', 2),
           total('recording', 'sampled', 50),
           total('professional', 'recording', 50),
+          { ...total('professional', 'sampled', 50), voice: 'cup' },
         ]),
     });
 

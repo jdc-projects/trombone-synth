@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CurrentPool, RECHECK_MS } from './current-pool.ts';
+import { CurrentPool, RECHECK_MS, RETRY_MS } from './current-pool.ts';
 import type { Pool } from './pool.ts';
 import type { PoolStore } from './pool-store.ts';
 
@@ -70,13 +70,17 @@ describe('CurrentPool', () => {
     expect(state.looks).toBe(1);
   });
 
-  it('asks again at once after a look that failed', async () => {
-    const { state, pool } = current();
+  it('fails fast for a moment after a look that failed, then asks again', async () => {
+    const { clock, state, pool } = current();
     state.fail = true;
     await expect(pool.pool()).rejects.toThrow('unreachable');
-
     state.fail = false;
     state.ready = true;
+
+    clock.now += RETRY_MS - 1;
+    await expect(pool.pool()).rejects.toThrow('unreachable');
+    expect(state.looks).toBe(1);
+    clock.now += 1;
     expect(await pool.pool()).toEqual(built);
   });
 

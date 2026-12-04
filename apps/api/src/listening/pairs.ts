@@ -29,7 +29,7 @@ export interface IssuedPair {
   minimumMs: number;
 }
 
-export type Refusal = 'rate' | 'unknown' | 'early';
+type Refusal = 'rate' | 'unknown' | 'early' | 'unready';
 
 export class ListeningRefusal extends Error {
   readonly reason: Refusal;
@@ -75,7 +75,7 @@ redis.call('DEL', KEYS[1])
 return {'answered', pair}
 `;
 
-export interface ListeningPairsOptions {
+interface ListeningPairsOptions {
   valkey: Valkey;
   now?: () => number;
   /** Chooses an index below the bound; random unless a test fixes it. */
@@ -113,9 +113,15 @@ export class ListeningPairs {
     const current = round ?? id();
     const roundKey = `${this.prefix}round:${current}`;
     const heard = new Set(await this.valkey.smembers(roundKey));
-    const fresh = pool.passages.filter(({ id: passage }) => !heard.has(passage));
-    const passage = this.pick(fresh.length > 0 ? fresh : pool.passages);
-    const [a, b] = this.twoOf(pool.clips.filter((clip) => clip.passage === passage.id));
+    // A passage needs two sources to compare: a pool of the sampled trombone alone has none.
+    const clipsOf = (passage: string) => pool.clips.filter((clip) => clip.passage === passage);
+    const usable = pool.passages.filter(({ id: passage }) => clipsOf(passage).length >= 2);
+    if (usable.length === 0) {
+      throw new ListeningRefusal('unready', 'The listening test has nothing to compare yet.');
+    }
+    const fresh = usable.filter(({ id: passage }) => !heard.has(passage));
+    const passage = this.pick(fresh.length > 0 ? fresh : usable);
+    const [a, b] = this.twoOf(clipsOf(passage.id));
     const seconds = passage.end - passage.start;
     const pair = id();
     const issued: IssuedPair = {
@@ -164,14 +170,21 @@ export class ListeningPairs {
     return JSON.parse(json ?? '') as IssuedPair;
   }
 
-  /** Puts back a pair whose vote could not be counted, so it can be answered again. */
-  async restore(pair: string, issued: IssuedPair): Promise<void> {
-    await this.valkey.set(
-      `${this.prefix}pair:${pair}`,
-      JSON.stringify({ ...issued, minimumMs: 0 }),
-      'PX',
-      LISTENING_LIMITS.keepMs,
-    );
+  /**
+   * Puts back a pair whose vote could not be counted, so it can be answered again, and gives the
+   * client back the vote it took from their allowance.
+   */
+  async restore(pair: string, issued: IssuedPair, client: string): Promise<void> {
+    await this.valkey
+      .multi()
+      .set(
+        `${this.prefix}pair:${pair}`,
+        JSON.stringify({ ...issued, minimumMs: 0 }),
+        'PX',
+        LISTENING_LIMITS.keepMs,
+      )
+      .decr(`${this.prefix}votes-by:${client}`)
+      .exec();
   }
 
   private pick<T>(items: T[]): T {

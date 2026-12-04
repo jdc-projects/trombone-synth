@@ -22,7 +22,9 @@ not in it. Votes are kept only as totals ([database](database.md)).
   answers `503`.
 - **Unavailable:** until the pool for the deployed models is built, or without Valkey or the
   database, new pairs answer `503` and the page says the test is not ready; nothing else changes.
-  Each replica looks for the pool at most every 30 seconds until it is there.
+  Each replica looks for the pool at most every 30 seconds until it is there. While RustFS cannot be
+  reached, clips answer `503` and the store is asked again every 5 seconds. A pool with only one
+  source has nothing to pair and counts as not ready.
 
 ## Results
 

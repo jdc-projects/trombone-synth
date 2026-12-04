@@ -3,8 +3,10 @@ import type { PoolStore } from './pool-store.ts';
 
 /** While the pool is not built, the store is asked again at most this often. */
 export const RECHECK_MS = 30_000;
+/** After the store could not be reached, requests fail at once for this long. */
+export const RETRY_MS = 5000;
 
-export interface CurrentPoolOptions {
+interface CurrentPoolOptions {
   store: PoolStore;
   /** The deployed models' pool key, and every source in it. */
   key: string;
@@ -38,9 +40,9 @@ export class CurrentPool {
     if (!this.looked || this.now() - this.looked.at >= RECHECK_MS) {
       const pending = this.store.pool(this.key);
       this.looked = { at: this.now(), pending };
-      // A failed look is not kept: the next one asks again.
+      // A failed look is kept only briefly, so an outage fails requests fast and ends soon.
       pending.catch(() => {
-        if (this.looked?.pending === pending) this.looked = undefined;
+        if (this.looked?.pending === pending) this.looked.at = this.now() - RECHECK_MS + RETRY_MS;
       });
     }
     this.found = await this.looked.pending;

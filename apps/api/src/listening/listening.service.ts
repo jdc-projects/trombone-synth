@@ -3,6 +3,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
   UnprocessableEntityException,
@@ -48,6 +49,7 @@ async function refusing<T>(pending: Promise<T>): Promise<T> {
     if (!(error instanceof ListeningRefusal)) throw error;
     if (error.reason === 'unknown') throw new NotFoundException(error.message);
     if (error.reason === 'early') throw new UnprocessableEntityException(error.message);
+    if (error.reason === 'unready') throw new ServiceUnavailableException(error.message);
     throw new HttpException(error.message, HttpStatus.TOO_MANY_REQUESTS);
   }
 }
@@ -60,6 +62,7 @@ const unavailable = () => new ServiceUnavailableException('Voting is unavailable
  */
 @Injectable()
 export class ListeningService {
+  private readonly logger = new Logger('ListeningTest');
   private cached: { at: number; results: Promise<ListeningResults> } | undefined;
 
   constructor(
@@ -72,7 +75,10 @@ export class ListeningService {
   async pair(request: PairRequest, client: string): Promise<Pair> {
     // A pair that could not be counted would waste the listener's time.
     if (!this.pairs || this.database.state() !== 'up') throw unavailable();
-    const pool = await this.current?.pool().catch(() => undefined);
+    const pool = await this.current?.pool().catch((error: unknown) => {
+      this.logger.warn(`The listening pool could not be read: ${String(error)}`);
+      return undefined;
+    });
     if (!pool) throw new ServiceUnavailableException('The listening test is not ready yet.');
     const { round, id, a, b, seconds } = await refusing(
       this.pairs.issue(pool, request.round, client),
@@ -94,7 +100,9 @@ export class ListeningService {
     } catch (error) {
       if (!(error instanceof DatabaseUnavailableError)) throw error;
       // Not counted, so the listener can answer it again once the database is back.
-      await this.pairs.restore(pair, issued);
+      await this.pairs.restore(pair, issued, client).catch((failure: unknown) => {
+        this.logger.warn(`A vote not counted could not be put back: ${String(failure)}`);
+      });
       throw unavailable();
     }
     this.cached = undefined;
@@ -102,7 +110,10 @@ export class ListeningService {
   }
 
   async clip(id: string): Promise<Buffer> {
-    const audio = await this.current?.clip(id);
+    const audio = await this.current?.clip(id).catch((error: unknown) => {
+      this.logger.warn(`A listening clip could not be read: ${String(error)}`);
+      throw new ServiceUnavailableException('The clips cannot be reached just now.');
+    });
     if (!audio) throw new NotFoundException('No such clip');
     return audio;
   }
@@ -126,7 +137,9 @@ export class ListeningService {
     });
     // Only sources the test compares; anything else is not this test's to rank.
     const known = (source: string) => listeningSourceSchema.safeParse(source).success;
-    const totals = all.filter(({ winner, loser }) => known(winner.source) && known(loser.source));
+    const totals = all.filter(
+      ({ voice, winner, loser }) => voice === VOICE && known(winner.source) && known(loser.source),
+    );
     // A release no longer deployed keeps its standing; only its variant is no longer known.
     const variants = new Map(
       (this.current?.sources ?? []).map(({ release, variant }) => [release, variant]),

@@ -8,9 +8,11 @@
 FROM mirror.gcr.io/library/python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1
 WORKDIR /repo/apps/model
-# A security fix Debian has published but the base image does not carry yet.
+# Security fixes Debian has published but the base image does not carry yet.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends --only-upgrade libzstd1=1.5.7+dfsg-1+deb13u1 \
+        libssl3t64=3.5.10-1~deb13u1 openssl=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 # The worker never installs packages, so drop pip and the old libraries it carries.
 RUN rm -rf /usr/local/lib/python3.13/site-packages/pip* /usr/local/bin/pip*

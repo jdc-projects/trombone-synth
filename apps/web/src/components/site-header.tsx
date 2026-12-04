@@ -18,7 +18,10 @@ export function SiteHeader() {
           <TromboneMark className="size-6 shrink-0 text-accent sm:size-7" />
           Trombone Synth
         </Link>
-        <nav aria-label="About" className="flex items-center gap-1">
+        <nav aria-label="Site" className="flex items-center gap-1">
+          <Link href="/blind-test" className={LINK}>
+            Blind test
+          </Link>
           <Link href="/how-it-works" className={LINK}>
             How it works
           </Link>

@@ -12,7 +12,7 @@
     },
     "variant": {
       "type": "string",
-      "enum": ["default", "longer", "larger", "larger-longer"]
+      "enum": ["default", "longer", "larger", "larger-longer", "second-seed"]
     },
     "f0Hz": {
       "minItems": 1,

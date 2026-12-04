@@ -2,19 +2,19 @@
  * Fetch the deployed models into apps/model/models/<model>/, and each other variant into
  * <model>-<variant>/, as models.lock.json names them, for the worker image and the API's manifests.
  *
- *   models.ts [--fixture] [--all] [--out <folder>]
+ *   models.ts [--fixture] [--out <folder>]
  *
  * Each asset must match the digest the lockfile records. A variant the lockfile leaves out is not
- * deployed, and the app does not offer it. The second seed is fetched only with --all, for the
- * evaluation; the app never serves it. With --fixture, untrained stand-ins are written instead of
- * fetching anything, for local runs and CI.
+ * deployed, and the app does not offer it. The second seed is deployed to the endpoint for the
+ * listening test, but the app never offers it. With --fixture, untrained stand-ins are written
+ * instead of fetching anything, for local runs and CI.
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { MODEL_ASSETS, modelsLockSchema, variantIdSchema } from '@trombone-synth/contracts';
+import { MODEL_ASSETS, modelsLockSchema } from '@trombone-synth/contracts';
 
 import { loadEnv } from './env.ts';
 import { github } from './github.ts';
@@ -24,7 +24,6 @@ loadEnv();
 const { values } = parseArgs({
   options: {
     fixture: { type: 'boolean', default: false },
-    all: { type: 'boolean', default: false },
     out: { type: 'string' },
   },
 });
@@ -58,7 +57,6 @@ if (values.fixture) {
     // The repository is public, so a clone with no tokens can fetch the models too.
     process.env.GITHUB_TOKEN ?? process.env.RELEASE_GITHUB_TOKEN,
   );
-  const served = new Set<string>(variantIdSchema.options);
   for (const [model, variants] of Object.entries(lock.models)) {
     // The default is the model; its other variants are offered beside it, never instead.
     if (!variants.default) {
@@ -66,7 +64,6 @@ if (values.fixture) {
       continue;
     }
     for (const [variant, locked] of Object.entries(variants)) {
-      if (!values.all && !served.has(variant)) continue;
       const release = await releases.release(locked.tag);
       if (!release) throw new Error(`${locked.tag} is in the lockfile but not published`);
       const into = path.join(folder, variant === 'default' ? model : `${model}-${variant}`);

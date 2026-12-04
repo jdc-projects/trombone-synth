@@ -101,7 +101,11 @@ describe('VoicesService', () => {
     expect(service.manifest('professional', 'larger').highestNote).toBe(75);
     // A variant without a manifest of its own converts as the default does.
     expect(service.manifest('professional', 'longer').highestNote).toBe(76);
-    expect(service.deployedVersions()).not.toContain('model-professional-second-seed-1');
+    // The second seed is deployed, for the listening test, but never offered.
+    expect(service.modelVersion('professional', 'second-seed')).toBe(
+      'model-professional-second-seed-1',
+    );
+    expect(service.deployedVersions()).toContain('model-professional-second-seed-1');
   });
 
   it('converts a deployed model without a manifest with the provisional values', () => {

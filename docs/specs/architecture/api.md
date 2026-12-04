@@ -26,8 +26,8 @@ uploaded file as `midiBase64` ([why](../../decisions/0016-midi-upload.md)). It a
 [curves](performance-conversion.md) sent to the model and the numbers of notes moved and
 clamped; for a voice whose variant has no deployed model, `200` with the curves and no job. A malformed
 request answers `400`, an unknown melody `404`, and a file that is not a readable melody or is
-too long `422`, saying why; a limit answers `429` or `503`, also saying why, as does any render
-request while Valkey is unreachable (`503`). Status is one of
+too long `422`, saying why; the rate limit answers `429`, also saying why, and any render
+request while Valkey is unreachable `503`. Status is one of
 `queued`, `starting` (queued with no worker ready: a cold start), `running`, `completed`, `failed`.
 A job still queued after 10 minutes is cancelled.
 
@@ -37,20 +37,19 @@ A job still queued after 10 minutes is cancelled.
 | ------- | ----------------------------------------------------------------------------------------------------------- |
 | Upload  | MIDI only, at most 256 KiB, melody at most 60 s                                                             |
 | Rate    | 6 endpoint renders a minute per client (the address the edge appends to `X-Forwarded-For`)                  |
-| Spend   | 100 endpoint renders a UTC day, which bounds serving spend; the API never reads the Runpod balance          |
 | Repeats | Identical renders (curves, voice, model version) are shared while running and kept in storage after (below) |
 
 ## State
 
 The API keeps no state of its own, so it runs as several replicas.
 
-| What                                      | Where    | For how long                                         |
-| ----------------------------------------- | -------- | ---------------------------------------------------- |
-| Finished renders                          | RustFS   | For good, until their model is no longer deployed    |
-| Render jobs                               | Valkey   | 30 minutes; a job whose audio is in RustFS, 24 hours |
-| Per-client rate limit, daily render count | Valkey   | A minute; two days                                   |
-| A finished render while RustFS is down    | Valkey   | 30 minutes                                           |
-| The listening test's vote totals          | Postgres | For good ([database](database.md))                   |
+| What                                   | Where    | For how long                                         |
+| -------------------------------------- | -------- | ---------------------------------------------------- |
+| Finished renders                       | RustFS   | For good, until their model is no longer deployed    |
+| Render jobs                            | Valkey   | 30 minutes; a job whose audio is in RustFS, 24 hours |
+| Per-client rate limit                  | Valkey   | A minute                                             |
+| A finished render while RustFS is down | Valkey   | 30 minutes                                           |
+| The listening test's vote totals       | Postgres | For good ([database](database.md))                   |
 
 - **Renders are kept for good.** A render is deterministic (the worker seeds its noise), so the
   same curves in the same voice from the same model always sound the same. Each is

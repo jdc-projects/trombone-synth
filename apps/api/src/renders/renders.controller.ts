@@ -56,7 +56,7 @@ export class RendersController {
     standardSchema: errorSchema,
   })
   @ApiServiceUnavailableResponse({
-    description: 'Rendering paused: the daily allowance is used up, or rendering is unavailable',
+    description: 'Rendering is unavailable',
     standardSchema: errorSchema,
   })
   async create(

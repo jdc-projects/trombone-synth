@@ -9,8 +9,9 @@ export const modelNameSchema = z.enum(['professional', 'mine']);
 export type ModelName = z.infer<typeof modelNameSchema>;
 
 /**
- * Every variant that is trained: those the app offers, and a second seed of the default, which
- * only the evaluation uses, to measure how much two runs of the same settings differ.
+ * Every variant that is trained and deployed: those the app offers, and a second seed of the
+ * default, which measures how much two runs of the same settings differ. The app never offers it;
+ * the evaluation and the listening test use it.
  */
 export const trainedVariantSchema = z.enum([...variantIdSchema.options, 'second-seed']);
 export type TrainedVariant = z.infer<typeof trainedVariantSchema>;

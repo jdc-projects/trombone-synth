@@ -334,14 +334,11 @@ describe('RenderJobs', () => {
     await expect(jobs.start(input(998), 'v1', 'a')).resolves.toBeDefined();
   });
 
-  it('stops for the day at the daily cap', async () => {
-    const { jobs, advance } = await setup({ store: null });
-    for (let f0 = 0; f0 < LIMITS.perDay; f0 += 1)
-      await jobs.start(input(100 + f0), 'v1', `client-${String(f0)}`);
-
-    await expect(jobs.start(input(9999), 'v1', 'new')).rejects.toMatchObject({ reason: 'daily' });
-    advance(24 * 3_600_000);
-    await expect(jobs.start(input(9999), 'v1', 'new')).resolves.toBeDefined();
+  it('does not limit the app’s own renders', async () => {
+    const { jobs } = await setup({ store: null });
+    for (let f0 = 0; f0 <= LIMITS.perClientPerMinute; f0 += 1) {
+      await expect(jobs.start(input(100 + f0), 'v1', null)).resolves.toBeDefined();
+    }
   });
 
   it('forgets old jobs', async () => {
@@ -441,26 +438,6 @@ describe('RenderJobs on two replicas', () => {
     expect(asked.filter(({ status }) => status === 'fulfilled')).toHaveLength(
       LIMITS.perClientPerMinute,
     );
-  });
-
-  it('holds the daily cap exactly across both', async () => {
-    const {
-      jobs: first,
-      replica,
-      calls,
-    } = await setup({
-      answers: [{ status: 'IN_PROGRESS' }],
-      store: null,
-    });
-    const second = replica();
-    const asked = await Promise.allSettled(
-      Array.from({ length: LIMITS.perDay + 20 }, (_, f0) =>
-        (f0 % 2 ? first : second).start(input(100 + f0), 'v1', `client-${String(f0)}`),
-      ),
-    );
-
-    expect(calls.run).toBe(LIMITS.perDay);
-    expect(asked.filter(({ status }) => status === 'rejected')).toHaveLength(20);
   });
 
   it('starts a render once when both are asked for it, and either answers for it', async () => {

@@ -59,7 +59,8 @@ judged apart. The app offers all four for every voice, defaulting to the origina
   learning rate decays over however many steps there are.
 - A fifth, `second-seed`, repeats the default from another seed. The app never offers it: it
   measures how much two runs of the same settings differ, which any other difference must beat
-  before it counts ([evaluation](../testing/model-evaluation.md)).
+  before it counts ([evaluation](../testing/model-evaluation.md)). It is deployed to the endpoint
+  all the same, for the listening test, where the same holds for what people hear.
 - A variant is a small file, `apps/model/configs/variants/<variant>.toml`, applied over the model's
   own. It may change only the network's size, the number of steps and the seed, and a test holds
   it to that. The default variant is the model's file alone, so the releases trained before there

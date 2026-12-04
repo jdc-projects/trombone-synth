@@ -84,8 +84,9 @@ The larger network renders well inside the 120 s execution timeout, and the cold
 than before the variants were added.
 
 A worker on a host that has never pulled the image (the first after a deploy) waits several minutes
-more for the ~7 GB image. At the daily cap of 100 renders, serving costs at most about $0.70 a
-day.
+more for the ~7 GB image. A hundred renders cost about $0.70, and a render already made is
+kept, so serving costs little. The two workers at most are the hard bound
+([budget](../operations/budget.md)).
 
 ### Deploying a new image
 

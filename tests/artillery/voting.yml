@@ -1,0 +1,47 @@
+# Votes arriving together, all counted. Local only, as every vote is kept for good: never run it
+# against the deployed app. Every user comes from the same address, and a client may ask for 30
+# pairs a minute.
+config:
+  target: http://localhost:8080
+  phases:
+    - duration: 10
+      arrivalRate: 2
+  plugins:
+    ensure: {}
+    expect: {}
+  ensure:
+    thresholds:
+      - http.response_time.p95: 500
+    conditions:
+      - expression: vusers.failed == 0
+scenarios:
+  - name: Judge a blind pair and vote
+    flow:
+      - post:
+          url: /api/v1/listening/pairs
+          json: {}
+          capture:
+            - json: $.id
+              as: pair
+            - json: $.a
+              as: clip
+          expect:
+            - statusCode: 201
+      - get:
+          url: '{{ clip }}'
+          expect:
+            - statusCode: 200
+            - contentType: audio/flac
+      # A vote must wait for the clips, which the stack cuts whole from Legato Phrase (6.6 s).
+      - think: 7
+      - post:
+          url: /api/v1/listening/votes
+          json:
+            pair: '{{ pair }}'
+            pick: a
+          expect:
+            - statusCode: 200
+      - get:
+          url: /api/v1/listening/results
+          expect:
+            - statusCode: 200

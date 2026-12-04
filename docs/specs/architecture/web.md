@@ -3,11 +3,27 @@
 Next.js (App Router, React Compiler, standalone output). Titled "Trombone Synth". It calls only
 same-origin `/api/v1` paths, so one build works in every environment.
 
+## Blind test
+
+`/blind-test` plays the [listening test](listening-test.md): a round of 10 pairs. Each pair is
+two clips, A and B, in the browser's own audio players, one playing at a time; the listener picks
+"A sounds more real" or "B sounds more real", which they can do once both have been played. The
+page then says which they picked and what made each clip, and offers the next pair, or at the end
+of a round another round and the results. A refusal (not ready, too soon, too many) is shown in
+the API's words; one too soon, over the limit or while the database is down keeps the pair, any
+other (the pair already answered or expired) moves on to a new one, as does a clip that cannot be
+loaded. Choosing opens once both clips have been played and they could have been heard through. A
+line says only totals are kept.
+
+`/blind-test/results` shows each source's chance of being picked over the sampled trombone, its
+95 % range and its head-to-head record, read every 30 seconds; a failed read keeps the last
+results on show. It has no audio, clip or clip id.
+
 ## Screen
 
-One page, styled with Tailwind CSS and built from React Aria Components
-([0018](../../decisions/0018-web-interface.md)), in light and dark. A header links to a
-"How it works" page and the source code. That page explains the pipeline, the two models and
+The studio's page, styled with Tailwind CSS and built from React Aria Components
+([0018](../../decisions/0018-web-interface.md)), in light and dark. A header links to the
+blind test, a "How it works" page and the source code. That page explains the pipeline, the two models and
 what the professional model's data means for its sound, the training runs, the evaluation results
 with links that open each test tune's recording and my model's render, how the variants compare,
 and the cost. Its tables

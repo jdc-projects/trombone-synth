@@ -20,17 +20,8 @@ import {
 } from '@trombone-synth/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
+import { client } from '../client.ts';
 import { RendersService } from './renders.service.ts';
-
-/**
- * The client a rate limit counts against: the address the edge saw, which it appends last to
- * X-Forwarded-For. Earlier entries are whatever the client sent, so they are not trusted.
- */
-function client(request: FastifyRequest): string {
-  const forwarded = request.headers['x-forwarded-for'];
-  const chain = (Array.isArray(forwarded) ? forwarded.join(',') : (forwarded ?? '')).split(',');
-  return chain.at(-1)?.trim() || request.ip;
-}
 
 @Controller('renders')
 export class RendersController {

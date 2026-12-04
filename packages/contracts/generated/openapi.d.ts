@@ -15,6 +15,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/listening/pairs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ListeningController_pair_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/listening/votes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ListeningController_vote_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/listening/results': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ListeningController_results_v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/listening/clips/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ListeningController_clip_v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/melodies': {
     parameters: {
       query?: never;
@@ -158,6 +222,240 @@ export interface operations {
             status: 'ok';
             /** @enum {string} */
             database: 'up' | 'down' | 'none';
+          };
+        };
+      };
+    };
+  };
+  ListeningController_pair_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          round?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Two clips of one passage from different sources, A and B */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            round: string;
+            id: string;
+            a: string;
+            b: string;
+            seconds: number;
+          };
+        };
+      };
+      /** @description Too many pairs from this client */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description The test is not ready yet, or the database is unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+    };
+  };
+  ListeningController_vote_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          pair: string;
+          /** @enum {string} */
+          pick: 'a' | 'b';
+        };
+      };
+    };
+    responses: {
+      /** @description Counted: what made A and B */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            a: {
+              /** @enum {string} */
+              source: 'sampled' | 'professional' | 'mine';
+              /** @enum {string|null} */
+              variant: 'default' | 'longer' | 'larger' | 'larger-longer' | 'second-seed' | null;
+            };
+            b: {
+              /** @enum {string} */
+              source: 'sampled' | 'professional' | 'mine';
+              /** @enum {string|null} */
+              variant: 'default' | 'longer' | 'larger' | 'larger-longer' | 'second-seed' | null;
+            };
+          };
+        };
+      };
+      /** @description No such pair, or it has been answered */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description Answered before the clips could be heard */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description Too many votes from this client */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description The test is not ready yet, or the database is unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+    };
+  };
+  ListeningController_results_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Each source’s standing, strongest first */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            votes: number;
+            standings: {
+              /** @enum {string} */
+              source: 'sampled' | 'professional' | 'mine';
+              /** @enum {string|null} */
+              variant: 'default' | 'longer' | 'larger' | 'larger-longer' | 'second-seed' | null;
+              release: string | null;
+              strength: number;
+              low: number;
+              high: number;
+              votes: number;
+              overSampled: {
+                picked: number;
+                of: number;
+              } | null;
+            }[];
+          };
+        };
+      };
+      /** @description The database is unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+    };
+  };
+  ListeningController_clip_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A clip, as FLAC */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No such clip */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'audio/flac': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
           };
         };
       };

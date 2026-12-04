@@ -11,12 +11,12 @@ import { createTestApp } from './create-test-app.ts';
 import { database, unreachableDatabase } from './support/backends.ts';
 
 /** A vote in a passage no other test uses, so its totals are its own. */
-function vote(winner = 'model-professional', loser = 'recording'): Vote {
+function vote(winner = 'professional', loser = 'sampled'): Vote {
   return {
-    voice: 'tenor',
+    voice: 'open',
     tune: randomUUID(),
-    winner: { source: winner, release: winner === 'recording' ? '' : 'v1' },
-    loser: { source: loser, release: loser === 'recording' ? '' : 'v1' },
+    winner: { source: winner, release: winner === 'sampled' ? '' : 'v1' },
+    loser: { source: loser, release: loser === 'sampled' ? '' : 'v1' },
   };
 }
 
@@ -82,7 +82,7 @@ describe('VoteTotals', () => {
 
   it('counts each way round a pair apart', async () => {
     const totals = new VoteTotals(database());
-    const one = vote('model-professional', 'recording');
+    const one = vote('professional', 'sampled');
     const other = { ...one, winner: one.loser, loser: one.winner };
 
     await totals.record(one);

@@ -1,11 +1,17 @@
 import path from 'node:path';
 
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 
 import { Database, PRISMA, prismaFrom } from './database/database.ts';
 import { VoteTotals } from './database/vote-totals.ts';
 import { HealthController } from './health/health.controller.ts';
+import { CurrentPool } from './listening/current-pool.ts';
+import { ListeningController } from './listening/listening.controller.ts';
+import { CURRENT_POOL, LISTENING_PAIRS, ListeningService } from './listening/listening.service.ts';
+import { ListeningPairs } from './listening/pairs.ts';
+import { poolInputs, poolKey } from './listening/pool.ts';
+import { poolStore } from './listening/pool-store.ts';
 import { MelodiesController } from './melodies/melodies.controller.ts';
 import { MelodiesService, RECORDINGS_DIR } from './melodies/melodies.service.ts';
 import { MetricsController } from './metrics/metrics.controller.ts';
@@ -18,6 +24,7 @@ import { RenderJobs } from './renders/render-jobs.ts';
 import type { RenderStore } from './renders/render-store.ts';
 import { RENDER_JOBS, RendersService } from './renders/renders.service.ts';
 import { VoicesController } from './voices/voices.controller.ts';
+import { storageFrom } from './storage/s3.ts';
 import { MODELS_DIR, VoicesService } from './voices/voices.service.ts';
 import type { Valkey } from 'iovalkey';
 
@@ -26,12 +33,14 @@ import type { PrismaClient } from './.generated/prisma/client.ts';
 @Module({
   controllers: [
     HealthController,
+    ListeningController,
     MelodiesController,
     MetricsController,
     RendersController,
     VoicesController,
   ],
   providers: [
+    ListeningService,
     MelodiesService,
     MetricsService,
     RenderBackends,
@@ -61,6 +70,32 @@ import type { PrismaClient } from './.generated/prisma/client.ts';
     },
     { provide: VALKEY, useFactory: () => valkeyFrom(process.env) },
     { provide: RENDER_STORE, useFactory: () => storeFrom(process.env) },
+    // The listening test's pool for the deployed models, which the deploy's job builds in RustFS
+    // under the key both work out from the same inputs. Without it the test is off, not the API.
+    {
+      provide: CURRENT_POOL,
+      inject: [VoicesService],
+      useFactory: async (voices: VoicesService) => {
+        const storage = storageFrom(process.env);
+        if (!storage) return null;
+        try {
+          const inputs = await poolInputs(process.env, voices);
+          return new CurrentPool({
+            store: poolStore(storage),
+            key: poolKey(inputs),
+            sources: inputs.sources,
+          });
+        } catch (error) {
+          new Logger('ListeningTest').error(`The listening test is off: ${String(error)}`);
+          return null;
+        }
+      },
+    },
+    {
+      provide: LISTENING_PAIRS,
+      inject: [VALKEY],
+      useFactory: (valkey: Valkey | null) => (valkey ? new ListeningPairs({ valkey }) : null),
+    },
     {
       provide: RENDER_JOBS,
       inject: [MetricsService, VALKEY, RENDER_STORE],

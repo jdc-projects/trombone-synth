@@ -12,6 +12,7 @@ export default defineConfig({
       'src/listening/build.test.ts',
       'src/listening/pool.test.ts',
       'test/database.integration.test.ts',
+      'test/listening.integration.test.ts',
       'test/pool-store.integration.test.ts',
       'test/render-jobs.integration.test.ts',
       'test/render-state.integration.test.ts',

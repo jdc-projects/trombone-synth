@@ -5,6 +5,34 @@ not knowing what made them, and picks the one that sounds more like a real tromb
 come from the sampled trombone and every deployed variant of both open voices. Real recordings are
 not in it. Votes are kept only as totals ([database](database.md)).
 
+## Voting
+
+- **A round** is 10 pairs, each from a passage the round has not had while one is left. A pair is
+  two clips of one passage from different sources, in random order, A and B: "Which sounds more
+  like a real trombone?" After each vote the page reveals what A and B were.
+- **A pair:** `POST /api/v1/listening/pairs` answers `201` with its id, its round, the two clips'
+  URLs and how long they last, and nothing about what made them. Sending the round back gets the
+  round's next passage. Clips are served by the API from RustFS, as FLAC.
+- **A vote** names the pair and `a` or `b`. Valkey holds the issued pair for an hour, and one
+  script checks and takes the answer, so each pair is counted once: a pair not issued, already
+  answered or expired answers `404`; an answer sooner than the clips last, less half a second,
+  `422`, and the pair can still be answered; over the client's limit, `429`. Only then is the
+  total incremented ([database](database.md)), by the voice every clip plays in (open), the tune
+  and what made each clip. If the database is unreachable the pair is put back and the vote
+  answers `503`.
+- **Unavailable:** until the pool for the deployed models is built, or without Valkey or the
+  database, new pairs answer `503` and the page says the test is not ready; nothing else changes.
+  Each replica looks for the pool at most every 30 seconds until it is there.
+
+## Results
+
+A Bradley–Terry fit over every total gives each source (a model release, or the sampled trombone)
+a strength with a 95 % interval, the sampled trombone at 0. Each source also counts one win and one
+loss against a stand-in of strength 0, which keeps a source never picked finite and fades as votes
+come in. Beside it, how often each source was picked over the sampled trombone. A release no
+longer deployed keeps its standing. The results name sources and releases, never a clip, and each
+replica reads them from the database at most every 30 seconds.
+
 ## The clip pool
 
 Every clip is cut from a render of a whole library melody, so every source plays the same notes at

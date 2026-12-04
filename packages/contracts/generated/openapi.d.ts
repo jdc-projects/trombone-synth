@@ -446,8 +446,21 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description No such clip */
+      /** @description No such clip, or the pool is not built here yet */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'audio/flac': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description The clips cannot be reached */
+      503: {
         headers: {
           [name: string]: unknown;
         };

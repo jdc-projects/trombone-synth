@@ -532,7 +532,43 @@
             "description": "A clip, as FLAC"
           },
           "404": {
-            "description": "No such clip",
+            "description": "No such clip, or the pool is not built here yet",
+            "content": {
+              "audio/flac": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "message": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["statusCode", "message"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The clips cannot be reached",
             "content": {
               "audio/flac": {
                 "schema": {

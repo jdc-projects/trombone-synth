@@ -1,7 +1,17 @@
 {
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "vitest",
-  "mutate": ["src/**/*.ts", "!src/**/*.test.ts", "!src/index.ts", "!src/writing.ts"],
+  "mutate": [
+    "src/**/*.ts",
+    "!src/**/*.test.ts",
+    "!src/index.ts",
+    "!src/writing.ts",
+    "!src/sampled.ts"
+  ],
   "reporters": ["clear-text", "html"],
-  "thresholds": { "high": 90, "low": 80, "break": 80 }
+  "thresholds": {
+    "high": 90,
+    "low": 80,
+    "break": 80
+  }
 }

@@ -11,7 +11,9 @@ pre-commit:
     - name: secrets
       run: npm run security:gitleaks
 
+# Hooks stay under a minute: Git holds the connection to GitHub open while pre-push runs. Every
+# gate runs in CI.
 pre-push:
   jobs:
-    - name: gates
-      run: npm run check
+    - name: fast-gates
+      run: npm run check:push

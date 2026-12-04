@@ -25,6 +25,7 @@ Trombone Synth: MIDI in, trombone audio out. Start with the
 | -------------------------------------------------- | -------------------------------------------------------- |
 | `npm run dev` / `npm start`                        | Stack behind Traefik on <http://localhost:8080>          |
 | `npm run check`                                    | Every gate; must pass before a PR                        |
+| `npm run check:push`                               | The fast gates the pre-push hook runs                    |
 | `npm run format`                                   | Prettier                                                 |
 | `npm run lint` · `typecheck` · `test` · `security` | Groups; each member is `<group>:<name>`                  |
 | `npm run generate`                                 | Regenerate OpenAPI and schemas after changing a contract |

@@ -16,7 +16,9 @@ cannot be rebuilt. It is backed up two ways:
 Use it to undo lost or wrong totals (from a snapshot taken before the damage), before a risky
 migration, and as a drill: steps 1 to 3 and the clean-up, without step 4.
 
-Needs `kubectl` for the homelab. Every step can be run again.
+Needs `kubectl` for the homelab. Every step can be run again. Resource types are named in full
+(`backups.postgresql.cnpg.io`), because the homelab runs other operators with their own `Backup`
+and `Cluster` types, and a bare `backup` reaches the wrong one.
 
 ## Execution
 
@@ -25,11 +27,13 @@ Name the snapshot, and find the live primary:
 ```bash
 NS=trombone-synth
 BACKUP=trombone-synth-db-$(date -u +%Y%m%d%H%M)
-PRIMARY=$(kubectl -n $NS get cluster trombone-synth-db -o jsonpath='{.status.currentPrimary}')
+BACKUPS=backups.postgresql.cnpg.io
+CLUSTERS=clusters.postgresql.cnpg.io
+PRIMARY=$(kubectl -n $NS get $CLUSTERS trombone-synth-db -o jsonpath='{.status.currentPrimary}')
 ```
 
 1. Take a snapshot of the live cluster, or, to go back further, set `BACKUP` to an earlier one from
-   `kubectl -n $NS get backups` and skip to step 2.
+   `kubectl -n $NS get $BACKUPS` and skip to step 2.
 
    ```bash
    kubectl -n $NS apply -f - <<EOF
@@ -42,14 +46,14 @@ PRIMARY=$(kubectl -n $NS get cluster trombone-synth-db -o jsonpath='{.status.cur
        name: trombone-synth-db
      method: volumeSnapshot
    EOF
-   kubectl -n $NS wait backup/$BACKUP --for=jsonpath='{.status.phase}'=completed --timeout=10m
+   kubectl -n $NS wait $BACKUPS/$BACKUP --for=jsonpath='{.status.phase}'=completed --timeout=10m
    ```
 
 2. Recover it into a cluster of one instance, `trombone-synth-db-restore`, on the image the live
    cluster runs:
 
    ```bash
-   IMAGE=$(kubectl -n $NS get cluster trombone-synth-db -o jsonpath='{.spec.imageName}')
+   IMAGE=$(kubectl -n $NS get $CLUSTERS trombone-synth-db -o jsonpath='{.spec.imageName}')
    kubectl -n $NS apply -f - <<EOF
    apiVersion: postgresql.cnpg.io/v1
    kind: Cluster
@@ -68,7 +72,7 @@ PRIMARY=$(kubectl -n $NS get cluster trombone-synth-db -o jsonpath='{.status.cur
          backup:
            name: $BACKUP
    EOF
-   kubectl -n $NS wait cluster/trombone-synth-db-restore \
+   kubectl -n $NS wait $CLUSTERS/trombone-synth-db-restore \
      --for=jsonpath='{.status.phase}'='Cluster in healthy state' --timeout=10m
    ```
 
@@ -97,8 +101,8 @@ Clean up: delete the recovered cluster, which takes its volume with it. Keep the
 may be wanted again; otherwise delete it and its volume snapshots too.
 
 ```bash
-kubectl -n $NS delete cluster trombone-synth-db-restore
-kubectl -n $NS delete backup $BACKUP
+kubectl -n $NS delete $CLUSTERS trombone-synth-db-restore
+kubectl -n $NS delete $BACKUPS $BACKUP
 kubectl -n $NS delete volumesnapshot -l cnpg.io/backupName=$BACKUP
 ```
 
@@ -106,4 +110,4 @@ kubectl -n $NS delete volumesnapshot -l cnpg.io/backupName=$BACKUP
 
 - Step 3's query on the live primary shows the recovered count and sum.
 - `GET /api/v1/health` reports `"database": "up"`.
-- `kubectl -n $NS get cluster` lists only `trombone-synth-db`, healthy.
+- `kubectl -n $NS get $CLUSTERS` lists only `trombone-synth-db`, healthy.

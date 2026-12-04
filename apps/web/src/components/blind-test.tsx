@@ -58,7 +58,8 @@ function Clip({
  */
 export function BlindTest() {
   const [stage, setStage] = useState<Stage>({ kind: 'start' });
-  const [round, setRound] = useState<string | undefined>();
+  // Read only when asking for the next pair, so it is kept without re-rendering.
+  const round = useRef<string | undefined>(undefined);
   const [done, setDone] = useState(0);
   const players = useRef<Partial<Record<Side, HTMLAudioElement | null>>>({});
 
@@ -66,7 +67,7 @@ export function BlindTest() {
     setStage({ kind: 'loading' });
     try {
       const pair = await requestPair(continuing);
-      setRound(pair.round);
+      round.current = pair.round;
       setStage({ kind: 'judging', pair, heard: new Set(), voting: false });
     } catch (error) {
       setStage({ kind: 'failed', message: explain(error), retry: 'pair' });
@@ -191,7 +192,7 @@ export function BlindTest() {
             </div>
           ) : (
             <div>
-              <Button variant="primary" onPress={() => void nextPair(round)}>
+              <Button variant="primary" onPress={() => void nextPair(round.current)}>
                 Next pair
               </Button>
             </div>
@@ -208,7 +209,7 @@ export function BlindTest() {
               if (stage.retry === 'vote' && pair) {
                 setStage({ kind: 'judging', pair, heard: new Set(SIDES), voting: false });
               } else {
-                void nextPair(round);
+                void nextPair(round.current);
               }
             }}
           >

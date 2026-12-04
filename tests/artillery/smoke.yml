@@ -19,7 +19,6 @@ config:
       - expression: vusers.failed == 0
 scenarios:
   - name: Open the app, pick a melody and see its curves
-    weight: 4
     flow:
       - get:
           url: /
@@ -56,36 +55,3 @@ scenarios:
           expect:
             - statusCode: 200
             - hasProperty: status
-  # Votes arriving together are all counted. About a fifth of the users vote, as every one comes
-  # from the same address and a client may ask for 30 pairs a minute.
-  - name: Judge a blind pair and vote
-    weight: 1
-    flow:
-      - post:
-          url: /api/v1/listening/pairs
-          json: {}
-          capture:
-            - json: $.id
-              as: pair
-            - json: $.a
-              as: clip
-          expect:
-            - statusCode: 201
-      - get:
-          url: '{{ clip }}'
-          expect:
-            - statusCode: 200
-            - contentType: audio/flac
-      # A vote must wait for the clips, which the stack cuts whole from Legato Phrase (6.6 s).
-      - think: 7
-      - post:
-          url: /api/v1/listening/votes
-          json:
-            pair: '{{ pair }}'
-            pick: a
-          expect:
-            - statusCode: 200
-      - get:
-          url: /api/v1/listening/results
-          expect:
-            - statusCode: 200

@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ROUND_PAIRS } from '@trombone-synth/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BlindTest } from './blind-test';
 
 const ROUND = 'a'.repeat(32);
-const pairNumbered = (index: number) => ({
+// Clips short enough that choosing opens at once: the API counts a vote half a second early.
+const pairNumbered = (index: number, seconds = 0.4) => ({
   round: ROUND,
   id: index.toString(16).padStart(32, '0'),
   a: `/api/v1/listening/clips/${'1'.repeat(23)}${String(index)}`,
   b: `/api/v1/listening/clips/${'2'.repeat(23)}${String(index)}`,
-  seconds: 9,
+  seconds,
 });
 const revealed = {
   a: { source: 'sampled', variant: null },
@@ -20,15 +21,17 @@ const revealed = {
 
 type Answer = { status: number; body: unknown };
 
-/** The API, answering pairs in turn and votes as told; each request is kept. */
-function api(votes: Answer[] = []) {
+/** The API, answering pairs in turn (or as told) and votes as told; each request is kept. */
+function api(votes: Answer[] = [], pairAnswers: Answer[] = [], seconds = 0.4) {
   const requests: { url: string; body: unknown }[] = [];
   let pairs = 0;
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     requests.push({ url, body: JSON.parse(String(init?.body ?? '{}')) });
     if (url.endsWith('/pairs')) {
+      const told = pairAnswers.shift();
+      if (told) return Promise.resolve(Response.json(told.body, { status: told.status }));
       pairs += 1;
-      return Promise.resolve(Response.json(pairNumbered(pairs), { status: 201 }));
+      return Promise.resolve(Response.json(pairNumbered(pairs, seconds), { status: 201 }));
     }
     const { status, body } = votes.shift() ?? { status: 200, body: revealed };
     return Promise.resolve(Response.json(body, { status }));
@@ -39,8 +42,14 @@ function api(votes: Answer[] = []) {
 const press = (name: string | RegExp) => {
   fireEvent.click(screen.getByRole('button', { name }));
 };
-const hearBoth = () => {
+/** Plays both clips, then waits for choosing to open. */
+const hearBoth = async () => {
   for (const name of ['Clip A', 'Clip B']) fireEvent.play(screen.getByLabelText(name));
+  await waitFor(() => {
+    expect(
+      screen.getByRole('button', { name: 'A sounds more real' }).hasAttribute('disabled'),
+    ).toBe(false);
+  });
 };
 
 describe('The blind test', () => {
@@ -67,7 +76,9 @@ describe('The blind test', () => {
     fireEvent.play(screen.getByLabelText('Clip A'));
     expect(vote.hasAttribute('disabled')).toBe(true);
     fireEvent.play(screen.getByLabelText('Clip B'));
-    expect(vote.hasAttribute('disabled')).toBe(false);
+    await waitFor(() => {
+      expect(vote.hasAttribute('disabled')).toBe(false);
+    });
 
     press('B sounds more real');
     expect(await screen.findByText('You picked B')).toBeDefined();
@@ -84,18 +95,21 @@ describe('The blind test', () => {
     expect(screen.getByRole('status').textContent).toBe(`Pair 2 of ${String(ROUND_PAIRS)}`);
   });
 
-  it('ends a round after its pairs, and starts another', async () => {
-    const requests = api();
-    render(<BlindTest />);
+  const playRound = async () => {
     press('Start a round');
-
     for (let index = 0; index < ROUND_PAIRS; index += 1) {
       await screen.findByRole('button', { name: 'A sounds more real' });
-      hearBoth();
+      await hearBoth();
       press('A sounds more real');
       await screen.findByText('You picked A');
       if (index < ROUND_PAIRS - 1) press('Next pair');
     }
+  };
+
+  it('ends a round after its pairs, and starts another', async () => {
+    const requests = api();
+    render(<BlindTest />);
+    await playRound();
 
     expect(screen.getByText('That is the end of the round. Thank you.')).toBeDefined();
     expect(screen.getByRole('link', { name: 'See the results' }).getAttribute('href')).toBe(
@@ -106,13 +120,64 @@ describe('The blind test', () => {
     expect(requests.at(-1)).toEqual({ url: '/api/v1/listening/pairs', body: {} });
   });
 
-  it('lets a vote made too soon be made again on the same pair', async () => {
-    const message = 'Listen to both clips before choosing.';
-    api([{ status: 422, body: { statusCode: 422, message } }]);
+  it('starts a new round afresh when its first pair is refused', async () => {
+    const message = 'Too many pairs asked for: wait a minute.';
+    const refused = { status: 429, body: { statusCode: 429, message } };
+    const requests = api();
+    render(<BlindTest />);
+    await playRound();
+    // The next request for a pair is refused, the one after answered.
+    requests.splice(0);
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      requests.push({ url, body: JSON.parse(String(init?.body ?? '{}')) });
+      const answer = requests.length === 1 ? refused : { status: 201, body: pairNumbered(99) };
+      return Promise.resolve(Response.json(answer.body, { status: answer.status }));
+    });
+
+    press('Play another round');
+    await screen.findByRole('alert');
+    press('Try again');
+    await screen.findByRole('button', { name: 'A sounds more real' });
+
+    expect(requests.map(({ body }) => body)).toEqual([{}, {}]);
+  });
+
+  it('opens choosing only once the clips could have been heard through', async () => {
+    api([], [], 0.8);
+    render(<BlindTest />);
+    press('Start a round');
+    const vote = await screen.findByRole('button', { name: 'A sounds more real' });
+    for (const name of ['Clip A', 'Clip B']) fireEvent.play(screen.getByLabelText(name));
+
+    expect(vote.hasAttribute('disabled')).toBe(true);
+    await waitFor(() => {
+      expect(vote.hasAttribute('disabled')).toBe(false);
+    });
+  });
+
+  it('offers another pair when a clip cannot be loaded', async () => {
+    api();
     render(<BlindTest />);
     press('Start a round');
     await screen.findByRole('button', { name: 'A sounds more real' });
-    hearBoth();
+
+    fireEvent.error(screen.getByLabelText('Clip B'));
+    expect((await screen.findByRole('alert')).textContent).toContain('A clip could not be loaded.');
+    press('Try again');
+
+    await screen.findByRole('button', { name: 'A sounds more real' });
+    expect(screen.getByLabelText('Clip A').getAttribute('src')).toBe(pairNumbered(2).a);
+  });
+
+  it.each([
+    [422, 'Listen to both clips before choosing.'],
+    [429, 'Too many votes: try again later.'],
+  ])('lets a vote refused with %i be made again on the same pair', async (status, message) => {
+    api([{ status, body: { statusCode: status, message } }]);
+    render(<BlindTest />);
+    press('Start a round');
+    await screen.findByRole('button', { name: 'A sounds more real' });
+    await hearBoth();
 
     press('A sounds more real');
     expect((await screen.findByRole('alert')).textContent).toContain(message);
@@ -129,7 +194,7 @@ describe('The blind test', () => {
     render(<BlindTest />);
     press('Start a round');
     await screen.findByRole('button', { name: 'A sounds more real' });
-    hearBoth();
+    await hearBoth();
 
     press('A sounds more real');
     await screen.findByRole('alert');

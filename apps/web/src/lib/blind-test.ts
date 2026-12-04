@@ -24,10 +24,19 @@ export class ListeningRefused extends Error {
 
 const EXPLAINED = new Set([404, 422, 429, 503]);
 
+/** Said when a refusal comes from the edge, not the API, so has no message of its own. */
+const UNEXPLAINED: Record<number, string> = {
+  429: 'Too many requests: try again in a minute.',
+};
+const UNAVAILABLE = 'The test is unavailable just now. Try again in a moment.';
+
 async function answer<T>(response: Response, parse: (json: unknown) => T): Promise<T> {
   if (EXPLAINED.has(response.status)) {
-    const { message } = errorSchema.parse(await response.json());
-    throw new ListeningRefused([message].flat().join(' '), response.status);
+    const body = errorSchema.safeParse(await response.json().catch(() => undefined));
+    const message = body.success
+      ? [body.data.message].flat().join(' ')
+      : (UNEXPLAINED[response.status] ?? UNAVAILABLE);
+    throw new ListeningRefused(message, response.status);
   }
   if (!response.ok) throw new Error(`The listening test failed: ${String(response.status)}`);
   return parse(await response.json());

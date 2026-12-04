@@ -2,7 +2,7 @@
 
 import { ROUND_PAIRS, type Pair, type VoteResult } from '@trombone-synth/contracts';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { castVote, ListeningRefused, madeByName, requestPair } from '../lib/blind-test';
 import { Button, Card, Spinner } from './ui';
@@ -12,12 +12,15 @@ type Side = 'a' | 'b';
 type Stage =
   | { kind: 'start' }
   | { kind: 'loading' }
-  | { kind: 'judging'; pair: Pair; heard: Set<Side>; voting: boolean }
+  | { kind: 'judging'; pair: Pair; heard: Set<Side>; voting: boolean; long: boolean }
   | { kind: 'revealed'; pair: Pair; pick: Side; result: VoteResult }
   | { kind: 'failed'; message: string; retry: 'pair' | 'vote'; pair?: Pair };
 
 const SIDES: Side[] = ['a', 'b'];
 const LABEL: Record<Side, string> = { a: 'A', b: 'B' };
+
+/** The API takes a vote no sooner than the clips last, less this much. */
+const EARLY_MS = 500;
 
 const explain = (error: unknown) =>
   error instanceof ListeningRefused
@@ -29,11 +32,13 @@ function Clip({
   side,
   src,
   onPlay,
+  onError,
   register,
 }: Readonly<{
   side: Side;
   src: string;
   onPlay: () => void;
+  onError: () => void;
   register: (element: HTMLAudioElement | null) => void;
 }>) {
   return (
@@ -45,6 +50,7 @@ function Clip({
         preload="auto"
         src={src}
         onPlay={onPlay}
+        onError={onError}
         aria-label={`Clip ${LABEL[side]}`}
         className="w-full"
       />
@@ -68,7 +74,7 @@ export function BlindTest() {
     try {
       const pair = await requestPair(continuing);
       round.current = pair.round;
-      setStage({ kind: 'judging', pair, heard: new Set(), voting: false });
+      setStage({ kind: 'judging', pair, heard: new Set(), voting: false, long: false });
     } catch (error) {
       setStage({ kind: 'failed', message: explain(error), retry: 'pair' });
     }
@@ -76,19 +82,40 @@ export function BlindTest() {
 
   const newRound = () => {
     setDone(0);
+    round.current = undefined;
     void nextPair(undefined);
   };
 
+  // Choosing opens once the clips could have been heard through, as the API counts no sooner.
+  const judging = stage.kind === 'judging' ? stage.pair : undefined;
+  useEffect(() => {
+    if (!judging) return undefined;
+    const timer = setTimeout(
+      () => {
+        setStage((current) =>
+          current.kind === 'judging' && current.pair.id === judging.id
+            ? { ...current, long: true }
+            : current,
+        );
+      },
+      Math.max(0, judging.seconds * 1000 - EARLY_MS),
+    );
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [judging]);
+
   const vote = async (pair: Pair, pick: Side) => {
     for (const player of Object.values(players.current)) player?.pause();
-    setStage({ kind: 'judging', pair, heard: new Set(SIDES), voting: true });
+    setStage({ kind: 'judging', pair, heard: new Set(SIDES), voting: true, long: true });
     try {
       const result = await castVote(pair.id, pick);
       setDone((count) => count + 1);
       setStage({ kind: 'revealed', pair, pick, result });
     } catch (error) {
-      // Too soon, or the database was down: the pair can still be answered. Otherwise it is gone.
-      const again = error instanceof ListeningRefused && [422, 503].includes(error.status);
+      // Too soon, too many, or the database was down: the pair can still be answered. Otherwise,
+      // answered already or expired, it is gone.
+      const again = error instanceof ListeningRefused && [422, 429, 503].includes(error.status);
       setStage({ kind: 'failed', message: explain(error), retry: again ? 'vote' : 'pair', pair });
     }
   };
@@ -99,6 +126,18 @@ export function BlindTest() {
     setStage((current) =>
       current.kind === 'judging' && current.pair.id === pair.id
         ? { ...current, heard: new Set([...current.heard, side]) }
+        : current,
+    );
+  };
+
+  const unplayable = (pair: Pair) => {
+    setStage((current) =>
+      current.kind === 'judging' && current.pair.id === pair.id
+        ? {
+            kind: 'failed',
+            message: 'A clip could not be loaded. Try another pair.',
+            retry: 'pair',
+          }
         : current,
     );
   };
@@ -128,7 +167,10 @@ export function BlindTest() {
       )}
 
       {stage.kind === 'judging' && (
-        <section aria-label="This pair" className="flex flex-col gap-4">
+        <section aria-labelledby="question" className="flex flex-col gap-4">
+          <h2 id="question" className="text-lg font-semibold">
+            Which sounds more like a real trombone?
+          </h2>
           <div className="grid gap-4 sm:grid-cols-2">
             {SIDES.map((side) => (
               <Clip
@@ -138,14 +180,16 @@ export function BlindTest() {
                 onPlay={() => {
                   played(stage.pair, side);
                 }}
+                onError={() => {
+                  unplayable(stage.pair);
+                }}
                 register={(element) => {
                   players.current[side] = element;
                 }}
               />
             ))}
           </div>
-          <h2 className="text-lg font-semibold">Which sounds more like a real trombone?</h2>
-          {stage.heard.size < 2 && (
+          {(stage.heard.size < 2 || !stage.long) && (
             <p className="text-sm text-ink-muted">Listen to both clips to choose.</p>
           )}
           <div className="flex flex-wrap gap-3">
@@ -153,7 +197,7 @@ export function BlindTest() {
               <Button
                 key={side}
                 variant="primary"
-                isDisabled={stage.heard.size < 2 || stage.voting}
+                isDisabled={stage.heard.size < 2 || !stage.long || stage.voting}
                 onPress={() => void vote(stage.pair, side)}
               >
                 {LABEL[side]} sounds more real
@@ -207,7 +251,13 @@ export function BlindTest() {
             onPress={() => {
               const { pair } = stage;
               if (stage.retry === 'vote' && pair) {
-                setStage({ kind: 'judging', pair, heard: new Set(SIDES), voting: false });
+                setStage({
+                  kind: 'judging',
+                  pair,
+                  heard: new Set(SIDES),
+                  voting: false,
+                  long: true,
+                });
               } else {
                 void nextPair(round.current);
               }

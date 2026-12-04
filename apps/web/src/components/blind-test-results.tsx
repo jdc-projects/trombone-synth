@@ -26,21 +26,23 @@ export function BlindTestResults() {
       </p>
     );
   }
-  if (results.isError) {
-    return (
-      <p role="alert">
-        {results.error instanceof ListeningRefused
-          ? results.error.message
-          : 'The results could not be read. Try again in a moment.'}
-      </p>
-    );
-  }
+  const problem =
+    results.error instanceof ListeningRefused
+      ? results.error.message
+      : 'The results could not be read. Try again in a moment.';
+  // A failed refresh keeps the last results on show.
+  if (!results.data) return <p role="alert">{problem}</p>;
 
   const { votes, standings } = results.data;
   if (votes === 0) return <p>No votes yet. Be the first.</p>;
 
   return (
     <Card className="overflow-x-auto p-4">
+      {results.isError && (
+        <p role="alert" className="mb-3 text-sm text-ink-muted">
+          {problem} These are the last results read.
+        </p>
+      )}
       <table className="w-full text-left text-sm">
         <caption className="mb-3 text-left text-ink-muted">
           {votes} {votes === 1 ? 'vote' : 'votes'} so far, strongest first.

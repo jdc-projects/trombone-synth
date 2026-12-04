@@ -56,6 +56,22 @@ describe('The blind test results', () => {
     expect(table.innerHTML).not.toMatch(/clips|audio/);
   });
 
+  it('keeps the last results on show when a refresh fails', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    serve(results);
+    renderWithQueries(<BlindTestResults />);
+    await screen.findByRole('table');
+
+    serve({ statusCode: 503, message: 'Voting is unavailable just now.' }, 503);
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect((await screen.findByRole('alert', {}, { timeout: 5000 })).textContent).toBe(
+      'Voting is unavailable just now. These are the last results read.',
+    );
+    expect(screen.getByRole('table')).toBeDefined();
+    vi.useRealTimers();
+  });
+
   it('says when nobody has voted', async () => {
     serve({ votes: 0, standings: [] });
     renderWithQueries(<BlindTestResults />);

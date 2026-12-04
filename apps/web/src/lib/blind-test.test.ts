@@ -87,6 +87,17 @@ describe('the listening client', () => {
     expect(error).toMatchObject({ message: body.message, status: 422 });
   });
 
+  it('explains a refusal from the edge, which has no message of the API’s', async () => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(new Response('<html>Too Many Requests</html>', { status: 429 })),
+    );
+
+    await expect(requestPair()).rejects.toMatchObject({
+      message: 'Too many requests: try again in a minute.',
+      status: 429,
+    });
+  });
+
   it('fails plainly on anything else', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('', { status: 500 })));
 

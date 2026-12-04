@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { describe, expect, inject, it } from 'vitest';
 
-import { Database } from '../src/database/database.ts';
+import { Database, prismaFrom } from '../src/database/database.ts';
 import { DatabaseUnavailableError, type Vote, VoteTotals } from '../src/database/vote-totals.ts';
 import { PRISMA } from '../src/database/database.ts';
 import { createTestApp } from './create-test-app.ts';
@@ -103,14 +103,17 @@ describe('VoteTotals', () => {
   });
 
   it('reports a fault that is not an outage as it is', async () => {
-    const prisma = database();
-    await prisma.$executeRaw`ALTER TABLE vote_totals RENAME TO vote_totals_away`;
+    // The server's own database, which answers but has no table of votes. Renaming the table
+    // instead would fail the other test files using it meanwhile.
+    const url = new URL(inject('databaseUrl'));
+    url.pathname = '/postgres';
+    const prisma = prismaFrom({ DATABASE_URL: url.toString() });
     try {
-      await expect(new VoteTotals(prisma).all()).rejects.not.toBeInstanceOf(
-        DatabaseUnavailableError,
-      );
+      const error = await new VoteTotals(prisma).all().catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(DatabaseUnavailableError);
     } finally {
-      await prisma.$executeRaw`ALTER TABLE vote_totals_away RENAME TO vote_totals`;
+      await prisma?.$disconnect();
     }
   });
 

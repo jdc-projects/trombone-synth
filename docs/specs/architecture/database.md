@@ -29,6 +29,8 @@ The cluster follows the homelab's pattern for every app's database:
   migration job read its `uri` as `DATABASE_URL`, so the password never passes through OpenTofu or
   the repository.
 - A pod monitor exposes CloudNativePG's metrics ([observability](../operations/observability.md)).
+- A network policy admits only the API, the migration job, the cluster's own instances, the
+  CloudNativePG operator and Prometheus.
 
 ## Schema and migrations
 

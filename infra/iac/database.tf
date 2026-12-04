@@ -208,3 +208,78 @@ resource "kubernetes_job_v1" "migrate" {
     }
   }
 }
+
+# Only the API, the migration job, the cluster's own instances (replication), the operator and
+# Prometheus (the pod monitor's exporter) reach the database.
+resource "kubernetes_network_policy_v1" "database" {
+  metadata {
+    name      = local.database_name
+    namespace = local.namespace
+  }
+
+  spec {
+    pod_selector {
+      match_labels = { "cnpg.io/cluster" = local.database_name }
+    }
+
+    policy_types = ["Ingress"]
+
+    ingress {
+      from {
+        pod_selector {
+          match_labels = { app = local.app_names["api"] }
+        }
+      }
+      from {
+        pod_selector {
+          match_labels = { app = "${local.name}-migrate" }
+        }
+      }
+      from {
+        pod_selector {
+          match_labels = { "cnpg.io/cluster" = local.database_name }
+        }
+      }
+
+      ports {
+        port     = 5432
+        protocol = "TCP"
+      }
+    }
+
+    ingress {
+      from {
+        pod_selector {
+          match_labels = { "cnpg.io/cluster" = local.database_name }
+        }
+      }
+      from {
+        namespace_selector {
+          match_labels = { "kubernetes.io/metadata.name" = "cloudnative-pg" }
+        }
+      }
+
+      ports {
+        port     = 5432
+        protocol = "TCP"
+      }
+      ports {
+        port     = 8000
+        protocol = "TCP"
+      }
+    }
+
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = { "kubernetes.io/metadata.name" = "prometheus" }
+        }
+      }
+
+      ports {
+        port     = 9187
+        protocol = "TCP"
+      }
+    }
+  }
+}

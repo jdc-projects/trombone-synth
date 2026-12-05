@@ -1,6 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { context, SpanKind, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
+import { ATTR_USER_AGENT_ORIGINAL } from '@opentelemetry/semantic-conventions';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { routine, spanTargets } from './tracing.ts';
+import { routine, sampler, spanTargets } from './tracing.ts';
 
 const DSN = 'https://abc123@sentry.test/42';
 
@@ -41,10 +49,54 @@ describe('routine', () => {
     expect(routine(agent)).toBe(true);
   });
 
-  it.each([['Mozilla/5.0 (kube-probe/1.36)'], [undefined], [['kube-probe/1.36']], ['']])(
+  it.each([['Mozilla/5.0 (kube-probe/1.36)'], [undefined], [['kube-probe/1.36']], [''], [1]])(
     'traces %j',
     (agent) => {
       expect(routine(agent)).toBe(false);
     },
   );
+});
+
+describe('sampler', () => {
+  const exporter = new InMemorySpanExporter();
+  const tracer = new TracerProvider({
+    sampler,
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
+  }).getTracer('test');
+
+  beforeAll(() => {
+    context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+  });
+
+  afterAll(() => {
+    context.disable();
+  });
+
+  /** The names of the spans kept from a request by `agent` with a span (Next's) under it. */
+  function kept(agent: string, kind = SpanKind.SERVER): string[] {
+    exporter.reset();
+    const request = tracer.startSpan('GET', {
+      kind,
+      attributes: { [ATTR_USER_AGENT_ORIGINAL]: agent },
+    });
+    context.with(trace.setSpan(context.active(), request), () => {
+      tracer.startSpan('GET /').end();
+    });
+    request.end();
+    return exporter.getFinishedSpans().map((span) => span.name);
+  }
+
+  it('drops a probe’s request and the spans under it', () => {
+    expect(kept('kube-probe/1.36')).toEqual([]);
+    expect(kept('Prometheus/3.13.2')).toEqual([]);
+  });
+
+  it('keeps everyone else’s, and the app’s own calls whoever their client is', () => {
+    expect(kept('Mozilla/5.0')).toEqual(['GET /', 'GET']);
+    expect(kept('kube-probe/1.36', SpanKind.CLIENT)).toEqual(['GET /', 'GET']);
+  });
+
+  it('names itself in the SDK’s diagnostics', () => {
+    expect(sampler.toString()).toContain('RoutineRequestsSampler');
+  });
 });

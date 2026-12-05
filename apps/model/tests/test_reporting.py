@@ -84,3 +84,24 @@ def test_joins_the_trace_it_is_handed(monkeypatch: pytest.MonkeyPatch) -> None:
 )
 def test_reads_the_trace_from_the_input(job: dict[str, Any], expected: str | None) -> None:
     assert reporting.sentry_trace(job) == expected
+
+
+def test_marks_a_turned_down_render_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+    statuses: list[str] = []
+
+    class Span:
+        status = "ok"
+
+        def __enter__(self) -> "Span":
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            statuses.append(self.status)
+
+    def start_span(**_: object) -> Span:
+        return Span()
+
+    monkeypatch.setattr(sentry_sdk, "start_span", start_span)
+    reporting.reported(lambda job: {"error": "Invalid request"})({"input": {}})
+    reporting.reported(lambda job: {"audio": "..."})({"input": {}})
+    assert statuses == ["error", "ok"]

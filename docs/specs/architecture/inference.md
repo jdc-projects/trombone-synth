@@ -24,7 +24,8 @@ It renders on a GPU with the CUDA build of PyTorch (`TROMBONE_DEVICE=cuda`: a wo
 a usable GPU refuses to start) and reports errors, without the request, to Sentry. Each job is a
 `render` span of the trace the API hands it in `trace` (Sentry's `sentry-trace` value), so a render
 shows in the trace of the request that asked for it; without one it starts its own. The render's
-key is taken before the trace is added, so kept renders are shared as before. Locally and in
+key is taken before the trace is added, so kept renders are shared as before. A worker older than `trace`
+rejects it, so the worker is never rolled back without the API. Locally and in
 CI it renders on whatever the machine has.
 
 ## Request flow

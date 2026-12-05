@@ -3,6 +3,7 @@
 from typing import Any, cast
 
 import sentry_sdk
+from sentry_sdk.traces import SpanStatus
 
 from trombone_model.serving.handler import Handler, Job
 
@@ -38,17 +39,23 @@ def reported(handler: Handler) -> Handler:
     turns it into a job error."""
 
     def handle(job: Job) -> dict[str, Any]:
-        incoming = sentry_trace(job)
-        if incoming:
-            sentry_sdk.continue_trace({"sentry-trace": incoming})
-        else:
-            sentry_sdk.new_trace()
-        # Named for what it does, without the input: the user's melody.
-        with sentry_sdk.start_span(name="render"):
-            try:
-                return handler(job)
-            except Exception:
-                sentry_sdk.capture_exception()
-                raise
+        # A scope of the job's own, so its trace ends with it and nothing after is filed under it.
+        with sentry_sdk.isolation_scope():
+            incoming = sentry_trace(job)
+            if incoming:
+                sentry_sdk.continue_trace({"sentry-trace": incoming})
+            else:
+                sentry_sdk.new_trace()
+            # Named for what it does, without the input: the user's melody.
+            with sentry_sdk.start_span(name="render") as span:
+                try:
+                    result = handler(job)
+                except Exception:
+                    sentry_sdk.capture_exception()
+                    raise
+                # A request the worker turns down is answered, not raised, but the render failed.
+                if "error" in result:
+                    span.status = SpanStatus.ERROR
+                return result
 
     return handle

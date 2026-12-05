@@ -1,3 +1,4 @@
+import { startNewTrace } from '@sentry/browser';
 import {
   errorSchema,
   renderJobSchema,
@@ -31,12 +32,15 @@ export async function requestRender(
   variant: VariantId,
   signal: AbortSignal,
 ): Promise<Render> {
-  const response = await fetch('/api/v1/renders', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(renderRequest(choice, voice, variant)),
-    signal,
-  });
+  // A trace of its own, from this request to the worker's render, apart from the page's others.
+  const response = await startNewTrace(() =>
+    fetch('/api/v1/renders', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(renderRequest(choice, voice, variant)),
+      signal,
+    }),
+  );
   if (EXPLAINED.has(response.status)) throw await refusal(response);
   if (!response.ok) throw new Error(`Render request failed: ${String(response.status)}`);
   return renderSchema.parse(await response.json());

@@ -122,11 +122,13 @@ What the numbers say, and what they cannot:
 - **The noise between runs is one pair of runs,** so a difference of about twice it is a hint, not
   a finding. Nor do the two differ in seed alone: each default was trained before the variants, on
   slightly older training code, and my default on an RTX 3090 rather than a 4090.
-- **No one has judged whether any variant can be told apart by ear.** Choose Size and Training
-  beside the voice in the app to hear them for yourself.
-- **Small and unblinded:** two tunes, one player, and spectral distance rather than ears. No
-  listening test was run. To hear the difference, open a test tune in the app and switch between
-  the renders and the recording.
+- **Small, and measured rather than heard:** two tunes, one player, and spectral distance. To hear
+  the difference, open a test tune in the app and switch between the renders and the recording, or
+  choose Size and Training beside the voice to hear the variants.
+- **Whether people can tell them apart is for the blind test,** which opened in the app on
+  5 December 2026 ([listening test](docs/specs/architecture/listening-test.md)). Its results page
+  ranks the sources live; once enough votes are in, they go here beside the measured distances
+  (#68).
 
 <!-- evaluation:start -->
 

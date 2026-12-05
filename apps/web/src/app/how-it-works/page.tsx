@@ -207,7 +207,7 @@ function Results() {
         </li>
         <li>
           <strong className="font-medium">Small, and measured rather than heard:</strong> two tunes,
-          one player, and measured distances rather than ears, so listen for yourself.
+          one player, and distances between spectra, so listen for yourself.
         </li>
         <li>
           <strong className="font-medium">A blind test asks people instead.</strong> In the{' '}
@@ -215,8 +215,8 @@ function Results() {
             blind test
           </Link>
           , you hear two clips of the same passage, from the sampled trombone and every variant of
-          both models, and pick the one more like a real trombone without knowing which is which.
-          The{' '}
+          the professional model and my open voice, and pick the one more like a real trombone
+          without knowing which is which. The{' '}
           <Link href="/blind-test/results" className={LINK}>
             results
           </Link>{' '}

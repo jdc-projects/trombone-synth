@@ -26,7 +26,7 @@ The studio's page, styled with Tailwind CSS and built from React Aria Components
 blind test, a "How it works" page and the source code. That page explains the pipeline, the two models and
 what the professional model's data means for its sound, the training runs, the evaluation results
 with links that open each test tune's recording and my model's render, how the variants compare,
-and the cost. Its tables
+where the blind test and its results are, and the cost. Its tables
 come from the evaluation ([model evaluation](../testing/model-evaluation.md)).
 
 1. **Melody** (left on wide screens): the library as cards in groups, each with its title, length and

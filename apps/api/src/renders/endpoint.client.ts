@@ -1,4 +1,5 @@
 import type { InferenceRequest } from '@trombone-synth/contracts';
+import { traceContext } from '@trombone-synth/observability';
 
 /** A job's state as the Runpod queue reports it. */
 export interface EndpointJob {
@@ -57,8 +58,10 @@ export function endpoint(base: string, key: string | undefined, fetcher: typeof 
 
   return {
     async run(input) {
+      // The worker's span joins the request's trace; the render's key is taken without it.
+      const trace = traceContext();
       const answer = await json<{ id: string }>(
-        await call('POST', '/run', { input, policy: POLICY }),
+        await call('POST', '/run', { input: trace ? { ...input, trace } : input, policy: POLICY }),
         'run',
       );
       return answer.id;

@@ -1,6 +1,6 @@
 """Worker errors to Sentry, without request content: docs/specs/operations/observability.md."""
 
-from typing import Any
+from typing import Any, cast
 
 import sentry_sdk
 
@@ -17,22 +17,38 @@ def start(dsn: str | None, release: str | None, environment: str | None = None) 
             dsn=dsn,
             release=release,
             environment=environment,
-            traces_sample_rate=0,
+            # Every render, as the API traces every request; a job's trace says whether it is kept.
+            traces_sample_rate=1.0,
             # Stack frames would otherwise carry the request: the user's melody.
             data_collection={"user_info": False, "stack_frame_variables": False},
         )
         sentry_sdk.get_global_scope().set_tag("component", "worker")
 
 
+def sentry_trace(job: Job) -> str | None:
+    """The trace the job belongs to, as the API hands it over (the contract's `trace`)."""
+    value: object = job
+    for key in ("input", "trace", "sentryTrace"):
+        value = cast("dict[str, object]", value).get(key) if isinstance(value, dict) else None
+    return value if isinstance(value, str) else None
+
+
 def reported(handler: Handler) -> Handler:
-    """`handler`, with any exception sent to Sentry before the SDK turns it into a job error."""
+    """`handler` as a span of the job's trace, with any exception sent to Sentry before the SDK
+    turns it into a job error."""
 
     def handle(job: Job) -> dict[str, Any]:
-        try:
-            return handler(job)
-        except Exception:
-            # The exception, not the job: its input is the user's melody.
-            sentry_sdk.capture_exception()
-            raise
+        incoming = sentry_trace(job)
+        if incoming:
+            sentry_sdk.continue_trace({"sentry-trace": incoming})
+        else:
+            sentry_sdk.new_trace()
+        # Named for what it does, without the input: the user's melody.
+        with sentry_sdk.start_span(name="render"):
+            try:
+                return handler(job)
+            except Exception:
+                sentry_sdk.capture_exception()
+                raise
 
     return handle

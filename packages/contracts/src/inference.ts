@@ -19,5 +19,12 @@ export const inferenceRequestSchema = z.strictObject({
   variant: trainedVariantSchema.optional(),
   f0Hz: curve,
   loudnessDb: curve,
+  /**
+   * The trace the render belongs to, as Sentry's `sentry-trace` header gives it (trace id, span id,
+   * sampled), so the worker's span joins it. Left out, the worker starts a trace of its own.
+   */
+  trace: z
+    .strictObject({ sentryTrace: z.string().regex(/^[0-9a-f]{32}-[0-9a-f]{16}-[01]$/) })
+    .optional(),
 });
 export type InferenceRequest = z.infer<typeof inferenceRequestSchema>;

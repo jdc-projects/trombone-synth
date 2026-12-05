@@ -28,7 +28,7 @@ def test_reports_nothing_without_a_dsn(monkeypatch: pytest.MonkeyPatch) -> None:
             "dsn": "https://key@sentry.invalid/1",
             "release": "abc",
             "environment": "production",
-            "traces_sample_rate": 0,
+            "traces_sample_rate": 1.0,
             "data_collection": {"user_info": False, "stack_frame_variables": False},
         }
     ]
@@ -46,3 +46,41 @@ def test_reports_a_failure_and_passes_it_on(monkeypatch: pytest.MonkeyPatch) -> 
         reporting.reported(broken)({"input": {}})
     assert captured == [True]
     assert reporting.reported(lambda job: {"ok": True})({"input": {}}) == {"ok": True}
+
+
+def test_joins_the_trace_it_is_handed(monkeypatch: pytest.MonkeyPatch) -> None:
+    continued: list[dict[str, str]] = []
+    new: list[bool] = []
+    monkeypatch.setattr(sentry_sdk, "continue_trace", continued.append)
+    monkeypatch.setattr(sentry_sdk, "new_trace", lambda: new.append(True))
+    incoming = f"{'a' * 32}-{'b' * 16}-1"
+
+    handle = reporting.reported(lambda job: {"ok": True})
+    assert handle({"input": {"trace": {"sentryTrace": incoming}}}) == {"ok": True}
+    assert continued == [{"sentry-trace": incoming}]
+    assert new == []
+
+    jobs: list[dict[str, Any]] = [
+        {"input": {}},
+        {"input": "nonsense"},
+        {"input": {"trace": "x"}},
+        {},
+    ]
+    for job in jobs:
+        handle(job)
+    assert len(new) == 4
+    assert len(continued) == 1
+
+
+@pytest.mark.parametrize(
+    ("job", "expected"),
+    [
+        ({"input": {"trace": {"sentryTrace": "t"}}}, "t"),
+        ({"input": {"trace": {"sentryTrace": 1}}}, None),
+        ({"input": {"trace": {}}}, None),
+        ({"input": {}}, None),
+        ({}, None),
+    ],
+)
+def test_reads_the_trace_from_the_input(job: dict[str, Any], expected: str | None) -> None:
+    assert reporting.sentry_trace(job) == expected

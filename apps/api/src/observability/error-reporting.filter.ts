@@ -5,7 +5,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
-import { captureException } from '@sentry/node';
+import { captureException } from '@trombone-synth/observability';
 
 /**
  * A 503 the app expects at times and already knows the cause of, such as the listening test before

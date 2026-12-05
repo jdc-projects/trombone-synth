@@ -7,6 +7,7 @@ import './instrument.ts';
 import path from 'node:path';
 
 import { Logger } from '@nestjs/common';
+import { flushObservability } from '@trombone-synth/observability';
 import { SoundBankLoader } from 'spessasynth_core';
 
 import { MetricsService } from '../metrics/metrics.service.ts';
@@ -52,4 +53,6 @@ try {
   });
 } finally {
   await valkey.quit().catch(() => undefined);
+  // The build's spans, sent even when it failed, so its error in Sentry has its trace.
+  await flushObservability();
 }

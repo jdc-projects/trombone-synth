@@ -1,4 +1,4 @@
-// Imported first by main.ts so startup failures are reported too.
-import { startReporting } from './observability/reporting.ts';
+// Imported first by main.ts so startup failures are reported, and what it loads traced.
+import { startObservability } from '@trombone-synth/observability';
 
-startReporting('api');
+startObservability('api');

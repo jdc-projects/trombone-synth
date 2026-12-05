@@ -1,9 +1,12 @@
 import type { NodeOptions } from '@sentry/node';
 
 /** What reports to the one Sentry project, told apart by its `component` tag. */
-export type Component = 'api' | 'listening-pool';
+export type Component = 'api' | 'listening-pool' | 'web';
 
-/** Error reporting only, and only where a DSN is configured: tracing belongs to OpenTelemetry. */
+/**
+ * Error reporting where a DSN is configured. Sentry sets up no tracing of its own: OpenTelemetry
+ * owns it (tracing.ts), and Sentry attaches each event to the span active when it happens.
+ */
 export function sentryOptions(
   env: NodeJS.ProcessEnv,
   component: Component,

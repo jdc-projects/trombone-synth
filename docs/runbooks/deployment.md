@@ -41,11 +41,10 @@ Send a test error from the API and from the browser to Sentry:
 
 ```bash
 kubectl -n trombone-synth exec deploy/trombone-synth-api -- node --input-type=module -e "
-  import * as Sentry from '@sentry/node';
-  import { startReporting } from './dist/observability/reporting.js';
-  startReporting('api');
-  Sentry.captureException(new Error('Deployment check: api'));
-  console.log(await Sentry.flush(5000));"
+  import { captureException, flush, startObservability } from '@trombone-synth/observability';
+  startObservability('api');
+  captureException(new Error('Deployment check: api'));
+  console.log(await flush(5000));"
 ```
 
 For the browser, open the app, then in the console:
@@ -71,5 +70,6 @@ BASIC_AUTH=$(printf '%s:%s' "$BASIC_AUTH_USERNAME" "$BASIC_AUTH_PASSWORD" | base
   one `component:browser`.
 - Grafana: the Trombone Synth dashboard (folder `trombone-synth`) shows requests and logs.
 - Grafana Explore, Tempo: `{resource.k8s.namespace.name="trombone-synth"}` returns traces.
+- Sentry, Traces in the `trombone-synth` project: the same requests, named by route.
 
 Browser errors reach Sentry only from countries its own route allows.

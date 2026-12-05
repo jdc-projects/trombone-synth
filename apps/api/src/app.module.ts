@@ -28,6 +28,7 @@ import { storageFrom } from './storage/s3.ts';
 import { MODELS_DIR, VoicesService } from './voices/voices.service.ts';
 import type { Valkey } from 'iovalkey';
 
+import { TraceFlush } from './observability/trace-flush.ts';
 import type { PrismaClient } from './.generated/prisma/client.ts';
 
 @Module({
@@ -45,6 +46,7 @@ import type { PrismaClient } from './.generated/prisma/client.ts';
     MetricsService,
     RenderBackends,
     RendersService,
+    TraceFlush,
     VoicesService,
     VoteTotals,
     // The deployed models, which `npm run models` fetches; the API reads their manifests.

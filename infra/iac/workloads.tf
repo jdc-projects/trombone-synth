@@ -5,11 +5,9 @@ resource "kubernetes_deployment_v1" "app" {
   # checkov:skip=CKV_K8S_43:digest enforced by variable validation
   # checkov:skip=CKV_K8S_14:digest enforced by variable validation
 
-  # The operator only instruments pods admitted after the Instrumentation exists. The API offers
-  # every model the new worker image holds, so it waits for the workers to run that image, and it
-  # expects the schema its migrations leave, so it waits for them to be applied.
+  # The API offers every model the new worker image holds, so it waits for the workers to run that
+  # image, and it expects the schema its migrations leave, so it waits for them to be applied.
   depends_on = [
-    kubernetes_manifest.instrumentation,
     terraform_data.worker_rollout,
     kubernetes_job_v1.migrate,
   ]
@@ -29,10 +27,6 @@ resource "kubernetes_deployment_v1" "app" {
     template {
       metadata {
         labels = { app = local.app_names[each.key] }
-
-        annotations = {
-          "instrumentation.opentelemetry.io/inject-nodejs" = "true"
-        }
       }
 
       spec {

@@ -1,28 +1,3 @@
-resource "kubernetes_manifest" "instrumentation" {
-  manifest = {
-    apiVersion = "opentelemetry.io/v1alpha1"
-    kind       = "Instrumentation"
-
-    metadata = {
-      name      = "nodejs"
-      namespace = local.namespace
-    }
-
-    spec = {
-      exporter    = { endpoint = "http://otel-collector.otel.svc:4318" }
-      propagators = ["tracecontext", "baggage"]
-
-      # Traces only: Prometheus scrapes metrics and Loki collects stdout.
-      nodejs = {
-        env = [
-          { name = "OTEL_METRICS_EXPORTER", value = "none" },
-          { name = "OTEL_LOGS_EXPORTER", value = "none" },
-        ]
-      }
-    }
-  }
-}
-
 resource "kubernetes_manifest" "service_monitor" {
   manifest = {
     apiVersion = "monitoring.coreos.com/v1"

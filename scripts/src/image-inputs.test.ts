@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { inputsHash, inputsOf, reaches } from './image-inputs.ts';
@@ -27,8 +29,26 @@ describe('image inputs hash', () => {
     inputsHash('model', (paths) => ((asked = paths), ''));
     expect(asked).toContain('apps/model/');
     expect(asked).toContain('models.lock.json');
-    expect(asked).toContain('scripts/src/release.ts');
+    expect(asked).toContain('scripts/src/image-build.ts');
     expect(asked).not.toContain('apps/web/');
+  });
+
+  it('lists every path the worker’s Dockerfile copies', () => {
+    const copied = [
+      ...readFileSync(new URL('../../apps/model/Dockerfile', import.meta.url), 'utf8').matchAll(
+        /^COPY (.+) \S+$/gm,
+      ),
+    ]
+      .flatMap(([, sources = '']) => sources.split(/\s+/))
+      .filter((source) => !source.startsWith('--'));
+    expect(copied.length).toBeGreaterThan(0);
+    for (const source of copied) expect(reaches([source], inputsOf('model') ?? [])).toBe(true);
+  });
+
+  it('does not rebuild the worker for the deploy’s tooling', () => {
+    expect(reaches(['scripts/src/tool.ts'], inputsOf('model') ?? [])).toBe(false);
+    expect(reaches(['scripts/src/image-build.ts'], inputsOf('model') ?? [])).toBe(true);
+    expect(reaches(['scripts/src/tool.ts'], inputsOf('web') ?? [])).toBe(true);
   });
 
   it('does not rebuild the worker for a change to the API’s contract', () => {

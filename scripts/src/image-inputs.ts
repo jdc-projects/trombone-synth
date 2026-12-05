@@ -5,15 +5,21 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
-/** What every image is built from, besides its own inputs below. */
-const SHARED_INPUTS = [
-  '.dockerignore',
+/** What goes into every image: what the build leaves out, and how it builds. */
+const BUILD_INPUTS = ['.dockerignore', 'scripts/src/image-build.ts'];
+
+/**
+ * The deploy's own tooling, which changes no image's contents. The app images are cheap to
+ * rebuild, so they are rebuilt and scanned with it; the worker is not, as a new worker image
+ * means a Runpod rollout and a new listening pool rendered on paid GPUs.
+ */
+const TOOLING_INPUTS = [
   'scripts/src/tool.ts',
-  'scripts/src/image-build.ts',
   'scripts/src/image-start.ts',
   'scripts/src/image-inputs.ts',
   'scripts/src/release.ts',
 ];
+const WITHOUT_TOOLING = new Set(['model']);
 
 /**
  * What each app's image is built from: files, or folders ending in `/`. The deployed models are
@@ -32,8 +38,8 @@ const IMAGE_INPUTS: Record<string, string[]> = {
     '.nvmrc',
   ],
   web: ['apps/web/', 'packages/', 'package.json', 'package-lock.json', 'turbo.json', '.nvmrc'],
-  // Only the schema the worker copies: an API contract change must not rebuild it, since a new
-  // worker image means a Runpod rollout and a new listening pool rendered on paid GPUs.
+  // Only the schema the worker copies, so an API contract change does not rebuild it. Every
+  // path its Dockerfile copies must be here (image-inputs.test.ts).
   model: [
     'apps/model/',
     'models.lock.json',
@@ -47,7 +53,8 @@ export const appOf = (dockerfile: string) => path.basename(path.dirname(dockerfi
 /** Everything the app's image is built from, or undefined for an app not listed. */
 export function inputsOf(app: string): string[] | undefined {
   const inputs = IMAGE_INPUTS[app];
-  return inputs && [...SHARED_INPUTS, ...inputs];
+  if (!inputs) return undefined;
+  return [...BUILD_INPUTS, ...(WITHOUT_TOOLING.has(app) ? [] : TOOLING_INPUTS), ...inputs];
 }
 
 /** Whether any changed file is one of the inputs. */

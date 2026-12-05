@@ -1,3 +1,6 @@
+import { SpanKind } from '@opentelemetry/api';
+import { ParentBasedSampler, SamplingDecision } from '@opentelemetry/sdk-trace';
+import { ATTR_USER_AGENT_ORIGINAL } from '@opentelemetry/semantic-conventions';
 import { getOtlpTracesEndpoint } from '@sentry/node';
 
 /** Where an OTLP span exporter sends spans, and with what headers. */
@@ -24,5 +27,22 @@ export function spanTargets(env: NodeJS.ProcessEnv): SpanTarget[] {
 const ROUTINE = ['kube-probe/', 'Prometheus/'];
 
 /** Whether an incoming request is routine, by its user agent, so not traced. */
-export const routine = (userAgent: string | string[] | undefined): boolean =>
+export const routine = (userAgent: unknown): boolean =>
   typeof userAgent === 'string' && ROUTINE.some((client) => userAgent.startsWith(client));
+
+/**
+ * Samples every trace but a routine request's. Its request span is started unsampled rather than
+ * not started, so the spans under it, such as Next's, are dropped with it instead of each starting
+ * a trace of its own; spans with a parent follow it.
+ */
+export const sampler = new ParentBasedSampler({
+  root: {
+    shouldSample: (_context, _traceId, _name, kind, attributes) => ({
+      decision:
+        kind === SpanKind.SERVER && routine(attributes[ATTR_USER_AGENT_ORIGINAL])
+          ? SamplingDecision.NOT_RECORD
+          : SamplingDecision.RECORD_AND_SAMPLED,
+    }),
+    toString: () => 'RoutineRequestsSampler',
+  },
+});

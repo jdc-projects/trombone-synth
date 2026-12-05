@@ -8,4 +8,12 @@ const {
   sentryRelease: release,
   sentryEnvironment: environment,
 } = document.documentElement.dataset;
-if (dsn) Sentry.init({ dsn, release, environment, ...sentryOptions('browser') });
+if (dsn) {
+  Sentry.init({
+    dsn,
+    release,
+    environment,
+    ...sentryOptions,
+    integrations: [Sentry.browserTracingIntegration()],
+  });
+}

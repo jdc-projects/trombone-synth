@@ -1,3 +1,4 @@
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
 import { NodeSDK } from '@opentelemetry/sdk-node';
@@ -5,7 +6,7 @@ import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import * as Sentry from '@sentry/node';
 
 import { type Component, sentryOptions } from './sentry-options.ts';
-import { routine, spanTargets } from './tracing.ts';
+import { sampler, spanTargets } from './tracing.ts';
 
 /**
  * Traces this process with OpenTelemetry, to Tempo and to Sentry, and reports its errors to Sentry
@@ -21,6 +22,10 @@ export function startObservability(component: Component, env = process.env): voi
       // Traces only: Prometheus scrapes the metrics and Loki collects the logs from stdout.
       metricReaders: [],
       logRecordProcessors: [],
+      // Only the trace goes on with outgoing calls: not the browser's baggage, which would reach
+      // third parties such as Runpod.
+      textMapPropagator: new W3CTraceContextPropagator(),
+      sampler,
       spanProcessors: targets.map(
         (target) => new BatchSpanProcessor({ exporter: new OTLPTraceExporter(target) }),
       ),
@@ -30,9 +35,6 @@ export function startObservability(component: Component, env = process.env): voi
           '@opentelemetry/instrumentation-fs': { enabled: false },
           '@opentelemetry/instrumentation-dns': { enabled: false },
           '@opentelemetry/instrumentation-net': { enabled: false },
-          '@opentelemetry/instrumentation-http': {
-            ignoreIncomingRequestHook: (request) => routine(request.headers['user-agent']),
-          },
         }),
       ],
     });

@@ -7,6 +7,7 @@ Uses the homelab's Grafana, Prometheus, Tempo, Loki and Sentry. Everything is de
 | Metrics | api                                 | `/metrics` scraped by a `ServiceMonitor`                           |
 | Metrics | database                            | CloudNativePG's exporter, scraped by its `PodMonitor`              |
 | Traces  | web, api, pool job                  | OpenTelemetry in code, to the cluster collector (Tempo) and Sentry |
+| Traces  | browser, worker                     | Sentry's SDKs, to Sentry, on the same traces                       |
 | Logs    | web, api                            | Structured JSON on stdout, collected by Loki                       |
 | Errors  | browser, web, api, pool job, worker | Self-hosted Sentry, one project, tagged by `component`             |
 
@@ -17,13 +18,17 @@ whose pod cannot change with each commit, the release. Training is not runtime a
 to it. Sentry receives no request content. The web server, API and pool job trace with one
 OpenTelemetry SDK each (`packages/observability`), set up in code: its spans go to the homelab's
 collector, which passes them to Tempo, and to the project's OTLP endpoint, and Sentry attaches each
-error to the span active when it happened, so an error opens on its trace. Every request is traced,
-but for Kubernetes probes and metrics scrapes; request spans are named by route. Valkey commands are
-not traced: no instrumentation covers its client. A 503 the app expects is not reported: the
-listening test before its pool is built, or voting during an outage already alerted on, the
-database's nightly backup included. A 503 from the clip store failing is reported once per failure,
-with it as the cause, so the event says what went wrong; so is a vote lost because its pair could
-not be put back. The browser gets its DSN from the page, so one image works anywhere.
+error to the span active when it happened, so an error opens on its trace. One trace runs from the
+browser to the worker: the browser traces page loads and navigations and sends the W3C `traceparent`
+with its calls to `/api/` and nowhere else, each render request starting a trace of its own; the API
+continues it, passes on the trace alone (no baggage), and hands it to each Runpod job, whose
+`render` span joins it. Every request and render is traced, but for Kubernetes probes and metrics
+scrapes; request spans are named by route. Valkey commands are not traced: no instrumentation covers
+its client. A 503 the app expects is not reported: the listening test before its pool is built, or
+voting during an outage already alerted on, the database's nightly backup included. A 503 from the
+clip store failing is reported once per failure, with it as the cause, so the event says what went
+wrong; so is a vote lost because its pair could not be put back. The browser gets its DSN from the
+page, so one image works anywhere.
 
 ## Key metrics
 

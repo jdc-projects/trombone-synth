@@ -29,6 +29,17 @@
       "items": {
         "type": "number"
       }
+    },
+    "trace": {
+      "type": "object",
+      "properties": {
+        "sentryTrace": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}-[0-9a-f]{16}-[01]$"
+        }
+      },
+      "required": ["sentryTrace"],
+      "additionalProperties": false
     }
   },
   "required": ["version", "voice", "f0Hz", "loudnessDb"],

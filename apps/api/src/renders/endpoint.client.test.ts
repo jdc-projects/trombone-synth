@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { traceContext } from '@trombone-synth/observability';
+import { describe, expect, it, vi } from 'vitest';
 
 import { endpoint, EndpointError } from './endpoint.client.ts';
+
+vi.mock(import('@trombone-synth/observability'), () => ({ traceContext: vi.fn() }));
 
 interface Call {
   method: string;
@@ -44,6 +47,15 @@ describe('endpoint', () => {
       auth: 'Bearer key',
       body: { input: INPUT, policy: { executionTimeout: 120_000 } },
     });
+  });
+
+  it('hands the job the trace it is part of', async () => {
+    const trace = { sentryTrace: `${'a'.repeat(32)}-${'b'.repeat(16)}-1` };
+    vi.mocked(traceContext).mockReturnValueOnce(trace);
+    const { fetcher, calls } = fake({ 'POST /v2/e/run': [200, { id: 'j1', status: 'IN_QUEUE' }] });
+
+    await endpoint('https://api.runpod.ai/v2/e', 'key', fetcher).run(INPUT);
+    expect(calls[0]?.body).toMatchObject({ input: { ...INPUT, trace } });
   });
 
   it('asks the status with GET, as Runpod takes it', async () => {

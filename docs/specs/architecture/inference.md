@@ -5,11 +5,11 @@ model and returns audio.
 
 ## Worker contract (version 1)
 
-| Direction | Fields                                                                                          |
-| --------- | ----------------------------------------------------------------------------------------------- |
-| Input     | `version`, `voice`, `variant` (optional), `f0Hz[]`, `loudnessDb[]` (equal length, at most 60 s) |
-| Output    | `audioFlacBase64`, `sampleRate`, `modelVersion`                                                 |
-| Error     | `error` (message)                                                                               |
+| Direction | Fields                                                                                                              |
+| --------- | ------------------------------------------------------------------------------------------------------------------- |
+| Input     | `version`, `voice`, `variant` (optional), `f0Hz[]`, `loudnessDb[]` (equal length, at most 60 s), `trace` (optional) |
+| Output    | `audioFlacBase64`, `sampleRate`, `modelVersion`                                                                     |
+| Error     | `error` (message)                                                                                                   |
 
 The input schema is generated from `packages/contracts` and used by both sides. 16-bit FLAC keeps
 the response within Runpod's payload limits (10 MB for `/run`), and the model's level is kept
@@ -21,7 +21,11 @@ The worker (`apps/model/Dockerfile`, `trombone_model.serving`) loads every varia
 in `apps/model/models/`, which `npm run models` fills from the lockfile, checking each asset's
 digest. Each `run.json` says which variant its weights are.
 It renders on a GPU with the CUDA build of PyTorch (`TROMBONE_DEVICE=cuda`: a worker placed without
-a usable GPU refuses to start) and reports errors, without the request, to Sentry. Locally and in
+a usable GPU refuses to start) and reports errors, without the request, to Sentry. Each job is a
+`render` span of the trace the API hands it in `trace` (Sentry's `sentry-trace` value), so a render
+shows in the trace of the request that asked for it; without one it starts its own. The render's
+key is taken before the trace is added, so kept renders are shared as before. A worker older than `trace`
+rejects it, so the worker is never rolled back without the API. Locally and in
 CI it renders on whatever the machine has.
 
 ## Request flow

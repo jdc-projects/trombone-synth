@@ -9,20 +9,44 @@ resource "sentry_team" "app" {
   slug         = local.name
 }
 
-resource "sentry_project" "app" {
-  for_each = local.apps
-
+# One project for everything at runtime, so one place to triage and one DSN to configure:
+# docs/specs/operations/observability.md.
+resource "sentry_project" "runtime" {
   organization = local.sentry_organization
   teams        = [sentry_team.app.slug]
-  name         = local.app_names[each.key]
-  slug         = local.app_names[each.key]
-  platform     = each.value.sentry_target
+  name         = local.name
+  slug         = local.name
+  platform     = "node"
 }
 
-data "sentry_key" "app" {
-  for_each = local.apps
-
+data "sentry_key" "runtime" {
   organization = local.sentry_organization
-  project      = sentry_project.app[each.key].slug
+  project      = sentry_project.runtime.slug
   first        = true
+}
+
+locals {
+  # What every runtime component reports to Sentry with.
+  reporting_env = {
+    SENTRY_DSN         = data.sentry_key.runtime.dsn["public"]
+    SENTRY_ENVIRONMENT = "production"
+    APP_VERSION        = var.release
+  }
+}
+
+# Not destroyed, so the issues they hold are not lost with them.
+removed {
+  from = sentry_project.app
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = sentry_project.worker
+
+  lifecycle {
+    destroy = false
+  }
 }

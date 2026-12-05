@@ -27,7 +27,7 @@ flowchart LR
 | Postgres                                | A CloudNativePG `Cluster`, as the homelab's other apps run theirs                                                                                |
 | Ingress                                 | The homelab `ingress` module, pinned to a commit SHA                                                                                             |
 | Runpod endpoint and registry credential | Official `runpod/runpod` provider                                                                                                                |
-| Sentry projects                         | `jianyuan/sentry` provider                                                                                                                       |
+| Sentry project                          | `jianyuan/sentry` provider                                                                                                                       |
 | Grafana and Prometheus                  | Operator custom resources                                                                                                                        |
 | Images                                  | `ghcr.io`; started and scanned before push, deployed by digest; rebuilt only when their inputs change, reusing the last image's unchanged layers |
 

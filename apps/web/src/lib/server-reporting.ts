@@ -11,9 +11,10 @@ export function setUpServerReporting(): void {
   Sentry.init({
     dsn,
     release: process.env['APP_VERSION'],
+    environment: process.env['SENTRY_ENVIRONMENT'],
     // Tracing belongs to OpenTelemetry.
     enableOpenTelemetrySetup: false,
     enableRuntimeChannelInjection: false,
-    ...sentryOptions,
+    ...sentryOptions('web'),
   });
 }

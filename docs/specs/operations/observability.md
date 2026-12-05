@@ -2,20 +2,24 @@
 
 Uses the homelab's Grafana, Prometheus, Tempo, Loki and Sentry. Everything is declared in OpenTofu.
 
-| Signal  | Source                     | Mechanism                                                            |
-| ------- | -------------------------- | -------------------------------------------------------------------- |
-| Metrics | api                        | `/metrics` scraped by a `ServiceMonitor`                             |
-| Metrics | database                   | CloudNativePG's exporter, scraped by its `PodMonitor`                |
-| Traces  | web, api                   | OpenTelemetry operator auto-instrumentation to the cluster collector |
-| Logs    | web, api                   | Structured JSON on stdout, collected by Loki                         |
-| Errors  | web, api, worker, training | Self-hosted Sentry, one project per component                        |
+| Signal  | Source                              | Mechanism                                                            |
+| ------- | ----------------------------------- | -------------------------------------------------------------------- |
+| Metrics | api                                 | `/metrics` scraped by a `ServiceMonitor`                             |
+| Metrics | database                            | CloudNativePG's exporter, scraped by its `PodMonitor`                |
+| Traces  | web, api                            | OpenTelemetry operator auto-instrumentation to the cluster collector |
+| Logs    | web, api                            | Structured JSON on stdout, collected by Loki                         |
+| Errors  | browser, web, api, pool job, worker | Self-hosted Sentry, one project, tagged by `component`               |
 
-Sentry receives errors only, without request content; tracing is OpenTelemetry's. A 503 the app
-expects is not reported: the listening test before its pool is built, or voting during an outage
+Everything at runtime reports to one Sentry project, `trombone-synth`: the browser, the web server,
+the API, the listening pool job and the worker, each event tagged with its `component` (`browser`,
+`web`, `api`, `listening-pool`, `worker`) and carrying the environment and, but for the pool job,
+whose pod cannot change with each commit, the release. Training is not runtime and does not report
+to it. Sentry receives errors only, without request content; tracing is OpenTelemetry's. A 503 the
+app expects is not reported: the listening test before its pool is built, or voting during an outage
 already alerted on, the database's nightly backup included. A 503 from the clip store failing is
 reported once per failure, with it as the cause, so the event says what went wrong; so is a vote
-lost because its pair could not be put back. The browser
-gets its DSN from the page, so one image works anywhere.
+lost because its pair could not be put back. The browser gets its DSN from the page, so one image
+works anywhere.
 
 ## Key metrics
 

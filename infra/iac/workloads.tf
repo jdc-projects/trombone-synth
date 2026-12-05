@@ -68,13 +68,13 @@ resource "kubernetes_deployment_v1" "app" {
             name  = "PORT"
             value = tostring(each.value.port)
           }
-          env {
-            name  = "SENTRY_DSN"
-            value = data.sentry_key.app[each.key].dsn["public"]
-          }
-          env {
-            name  = "APP_VERSION"
-            value = var.release
+          dynamic "env" {
+            for_each = local.reporting_env
+
+            content {
+              name  = env.key
+              value = env.value
+            }
           }
 
           dynamic "env" {

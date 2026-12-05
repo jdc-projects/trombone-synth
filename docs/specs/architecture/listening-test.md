@@ -74,8 +74,8 @@ A Kubernetes job, from the API's image, builds the pool for the deployed models
 ([0022](../../decisions/0022-listening-pool-job.md)). A new API or worker image gives the job a new
 name, so each deploy runs it once, after every Runpod worker runs the new worker image; it does
 nothing when the pool for those models is already built. The deploy does not wait for it: until
-the pool is there, the test says it is not ready. A job that fails after its retries raises the
-cluster's `KubeJobFailed` alert.
+the pool is there, the test says it is not ready. Each failed attempt reports to Sentry as
+`listening-pool`, and a job that fails after its retries raises the cluster's `KubeJobFailed` alert.
 
 Rendering about fifty melodies costs about $0.35 on the GPU endpoint; nothing is rendered again
 while the models stay the same.

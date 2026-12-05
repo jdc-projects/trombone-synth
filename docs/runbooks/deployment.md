@@ -37,12 +37,13 @@ kubectl -n trombone-synth delete job <job name>
 gh workflow run deploy.yml --ref trunk
 ```
 
-Send a test error from each app to Sentry:
+Send a test error from the API and from the browser to Sentry:
 
 ```bash
 kubectl -n trombone-synth exec deploy/trombone-synth-api -- node --input-type=module -e "
   import * as Sentry from '@sentry/node';
-  Sentry.init({ dsn: process.env.SENTRY_DSN });
+  import { startReporting } from './dist/observability/reporting.js';
+  startReporting('api');
   Sentry.captureException(new Error('Deployment check: api'));
   console.log(await Sentry.flush(5000));"
 ```
@@ -51,7 +52,7 @@ For the browser, open the app, then in the console:
 
 ```js
 setTimeout(() => {
-  throw new Error('Deployment check: web');
+  throw new Error('Deployment check: browser');
 });
 ```
 
@@ -66,7 +67,8 @@ BASIC_AUTH=$(printf '%s:%s' "$BASIC_AUTH_USERNAME" "$BASIC_AUTH_PASSWORD" | base
 ## Validation
 
 - The pool job: `Complete`, its log ending `Built pool <key>` or `Pool <key> is already built`.
-- Sentry: an issue in `trombone-synth-api` and one in `trombone-synth-web`.
+- Sentry: both deployment checks in the `trombone-synth` project, one tagged `component:api` and
+  one `component:browser`.
 - Grafana: the Trombone Synth dashboard (folder `trombone-synth`) shows requests and logs.
 - Grafana Explore, Tempo: `{resource.k8s.namespace.name="trombone-synth"}` returns traces.
 

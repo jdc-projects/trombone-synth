@@ -2,6 +2,8 @@
  * Builds the listening test's pool for the deployed models, then exits: the deploy runs it as a
  * Kubernetes job, and the local stack once it is up. Without changed models it does nothing.
  */
+import './instrument.ts';
+
 import path from 'node:path';
 
 import { Logger } from '@nestjs/common';

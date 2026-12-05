@@ -8,9 +8,12 @@ Uses the homelab's Grafana, Prometheus, Tempo, Loki and Sentry. Everything is de
 | Metrics | database                   | CloudNativePG's exporter, scraped by its `PodMonitor`                |
 | Traces  | web, api                   | OpenTelemetry operator auto-instrumentation to the cluster collector |
 | Logs    | web, api                   | Structured JSON on stdout, collected by Loki                         |
-| Errors  | web, api, worker, training | Self-hosted Sentry, one project per component                        |
+| Errors  | web, api, pool job, worker | Self-hosted Sentry, one project, tagged by `component`               |
 
-Sentry receives errors only, without request content; tracing is OpenTelemetry's. A 503 the app
+Everything at runtime reports to one Sentry project, `trombone-synth`: the browser, the web
+server, the API, the listening pool job and the worker, each event tagged with its `component`
+(`browser`, `web`, `api`, `listening-pool`, `worker`) and carrying the release and environment.
+Training is not runtime and does not report to it. Sentry receives errors only, without request content; tracing is OpenTelemetry's. A 503 the app
 expects is not reported: the listening test before its pool is built, or voting during an outage
 already alerted on, the database's nightly backup included. A 503 from the clip store failing is
 reported once per failure, with it as the cause, so the event says what went wrong; so is a vote

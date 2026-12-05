@@ -5,24 +5,22 @@ locals {
 
   apps = {
     web = {
-      image         = var.web_image
-      replicas      = 1
-      port          = 3000
-      health_path   = "/"
-      writable      = ["/tmp", "/repo/apps/web/.next/cache"]
-      sentry_target = "javascript-nextjs"
-      secret_env    = {}
-      env           = {}
+      image       = var.web_image
+      replicas    = 1
+      port        = 3000
+      health_path = "/"
+      writable    = ["/tmp", "/repo/apps/web/.next/cache"]
+      secret_env  = {}
+      env         = {}
     }
     api = {
       image = var.api_image
       # Its state is in Valkey, RustFS (backends.tf) and Postgres (database.tf), so more than one
       # can serve.
-      replicas      = 2
-      port          = 3001
-      health_path   = "/api/v1/health"
-      writable      = ["/tmp"]
-      sentry_target = "node-nestjs"
+      replicas    = 2
+      port        = 3001
+      health_path = "/api/v1/health"
+      writable    = ["/tmp"]
       # Environment variable to the secret and key it is read from.
       # checkov:skip=CKV_SECRET_6:names keys of Kubernetes secrets, not secrets
       secret_env = {

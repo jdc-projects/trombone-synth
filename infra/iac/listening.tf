@@ -6,7 +6,7 @@
 locals {
   listening_pool = "${local.name}-listening-pool"
   # The API's settings, less the database, which the pool does not use.
-  listening_pool_env        = local.apps.api.env
+  listening_pool_env        = merge(local.apps.api.env, local.reporting_env)
   listening_pool_secret_env = { for name, ref in local.apps.api.secret_env : name => ref if name != "DATABASE_URL" }
 }
 

@@ -1,5 +1,9 @@
-/** Shared by server and browser: errors only, with no request or user content. */
-export const sentryOptions = {
+/**
+ * Shared by server and browser: errors only, with no request or user content. Both report to the
+ * app's one Sentry project, told apart by their `component` tag.
+ */
+export const sentryOptions = (component: 'web' | 'browser') => ({
+  initialScope: { tags: { component } },
   dataCollection: {
     userInfo: false,
     cookies: false,
@@ -8,4 +12,4 @@ export const sentryOptions = {
     urlQueryParams: false,
     stackFrameVariables: false,
   },
-};
+});

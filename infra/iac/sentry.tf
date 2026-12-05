@@ -9,20 +9,45 @@ resource "sentry_team" "app" {
   slug         = local.name
 }
 
-resource "sentry_project" "app" {
-  for_each = local.apps
-
+# One project for everything at runtime (web, browser, API, listening pool job and worker), so an
+# error and its trace are in one place; each event's `component` tag says which part sent it.
+resource "sentry_project" "runtime" {
   organization = local.sentry_organization
   teams        = [sentry_team.app.slug]
-  name         = local.app_names[each.key]
-  slug         = local.app_names[each.key]
-  platform     = each.value.sentry_target
+  name         = local.name
+  slug         = local.name
+  platform     = "node"
 }
 
-data "sentry_key" "app" {
-  for_each = local.apps
-
+data "sentry_key" "runtime" {
   organization = local.sentry_organization
-  project      = sentry_project.app[each.key].slug
+  project      = sentry_project.runtime.slug
   first        = true
+}
+
+locals {
+  # What every runtime component reports to Sentry with.
+  reporting_env = {
+    SENTRY_DSN         = data.sentry_key.runtime.dsn["public"]
+    SENTRY_ENVIRONMENT = "production"
+    APP_VERSION        = var.release
+  }
+}
+
+# The projects each component once had are no longer managed, but kept, with their history, until
+# they are deleted by hand.
+removed {
+  from = sentry_project.app
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = sentry_project.worker
+
+  lifecycle {
+    destroy = false
+  }
 }

@@ -18,12 +18,10 @@ resource "runpod_serverless_endpoint" "worker" {
   image    = var.worker_image
   registry = runpod_registry.ghcr.id
   disk     = 10
-  env = {
-    SENTRY_DSN  = data.sentry_key.worker.dsn["public"]
-    APP_VERSION = var.release
+  env = merge(local.reporting_env, {
     # A worker placed without a usable GPU refuses to start rather than render on the CPU.
     TROMBONE_DEVICE = "cuda"
-  }
+  })
 
   # docs/decisions/0017-gpu-inference.md: the 16 GB tier, with the 24 GB tier when it has no
   # capacity, on hosts whose driver runs the locked CUDA 13.2 build (as for training).
@@ -66,16 +64,3 @@ resource "terraform_data" "worker_rollout" {
   }
 }
 
-resource "sentry_project" "worker" {
-  organization = local.sentry_organization
-  teams        = [sentry_team.app.slug]
-  name         = "${local.name}-worker"
-  slug         = "${local.name}-worker"
-  platform     = "python"
-}
-
-data "sentry_key" "worker" {
-  organization = local.sentry_organization
-  project      = sentry_project.worker.slug
-  first        = true
-}

@@ -23,7 +23,12 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   await connection();
 
   return (
-    <html lang="en-GB" data-sentry-dsn={process.env['SENTRY_DSN']}>
+    <html
+      lang="en-GB"
+      data-sentry-dsn={process.env['SENTRY_DSN']}
+      data-sentry-release={process.env['APP_VERSION']}
+      data-sentry-environment={process.env['SENTRY_ENVIRONMENT']}
+    >
       <body className="min-h-dvh font-sans">
         <SiteHeader />
         <Providers>{children}</Providers>

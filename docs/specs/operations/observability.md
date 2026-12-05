@@ -10,7 +10,10 @@ Uses the homelab's Grafana, Prometheus, Tempo, Loki and Sentry. Everything is de
 | Logs    | web, api                   | Structured JSON on stdout, collected by Loki                         |
 | Errors  | web, api, worker, training | Self-hosted Sentry, one project per component                        |
 
-Sentry receives errors only, without request content; tracing is OpenTelemetry's. The browser
+Sentry receives errors only, without request content; tracing is OpenTelemetry's. A 503 the app
+expects is not reported: the listening test before its pool is built, or voting during an outage
+already alerted on. A 503 from a store failing as it was used is reported, with that failure as its
+cause, so the event says what went wrong. The browser
 gets its DSN from the page, so one image works anywhere.
 
 ## Key metrics

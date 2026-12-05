@@ -12,8 +12,9 @@ Uses the homelab's Grafana, Prometheus, Tempo, Loki and Sentry. Everything is de
 
 Sentry receives errors only, without request content; tracing is OpenTelemetry's. A 503 the app
 expects is not reported: the listening test before its pool is built, or voting during an outage
-already alerted on. A 503 from a store failing as it was used is reported, with that failure as its
-cause, so the event says what went wrong. The browser
+already alerted on, the database's nightly backup included. A 503 from the clip store failing is
+reported once per failure, with it as the cause, so the event says what went wrong; so is a vote
+lost because its pair could not be put back. The browser
 gets its DSN from the page, so one image works anywhere.
 
 ## Key metrics

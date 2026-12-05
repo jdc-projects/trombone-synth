@@ -55,11 +55,11 @@ async function refusing<T>(pending: Promise<T>): Promise<T> {
   }
 }
 
-const VOTING_UNAVAILABLE = 'Voting is unavailable just now.';
-/** Voting stops for an outage already known, and alerted on: no need to report each request. */
-const unavailable = () => new ExpectedUnavailable(VOTING_UNAVAILABLE);
-/** Voting stopped by a store failing as it was used: reported, with the failure as its cause. */
-const failed = (cause: unknown) => new ServiceUnavailableException(VOTING_UNAVAILABLE, { cause });
+/**
+ * Voting stops for an outage already known and alerted on, such as the database during its
+ * nightly backup: no need to report each request.
+ */
+const unavailable = () => new ExpectedUnavailable('Voting is unavailable just now.');
 
 /**
  * The blind listening test: pairs to judge, votes counted as totals, and the standings. Until the
@@ -68,6 +68,8 @@ const failed = (cause: unknown) => new ServiceUnavailableException(VOTING_UNAVAI
 @Injectable()
 export class ListeningService {
   private readonly logger = new Logger('ListeningTest');
+  /** Store failures already reported: a failed lookup is kept a while and shared by callers. */
+  private readonly reported = new WeakSet<object>();
   private cached: { at: number; results: Promise<ListeningResults> } | undefined;
 
   constructor(
@@ -82,9 +84,7 @@ export class ListeningService {
     if (!this.pairs || this.database.state() !== 'up') throw unavailable();
     const pool = await this.current?.pool().catch((error: unknown) => {
       this.logger.warn(`The listening pool could not be read: ${String(error)}`);
-      throw new ServiceUnavailableException('The listening test cannot be reached just now.', {
-        cause: error,
-      });
+      throw this.storeFailed('The listening test cannot be reached just now.', error);
     });
     if (!pool) throw new ExpectedUnavailable('The listening test is not ready yet.');
     const { round, id, a, b, seconds } = await refusing(
@@ -108,14 +108,17 @@ export class ListeningService {
       if (!(error instanceof DatabaseUnavailableError)) throw error;
       // Not counted, so the listener can answer it again once the database is back. If it cannot
       // be put back the vote is lost, which is the failure to report.
-      const lost = await this.pairs.restore(pair, issued, client).then(
-        () => undefined,
+      const restored = await this.pairs.restore(pair, issued, client).then(
+        () => ({ ok: true as const }),
         (failure: unknown) => {
           this.logger.warn(`A vote not counted could not be put back: ${String(failure)}`);
-          return failure;
+          return { ok: false as const, failure };
         },
       );
-      throw failed(lost ?? error);
+      if (restored.ok) throw unavailable();
+      throw new ServiceUnavailableException('Voting is unavailable just now.', {
+        cause: new AggregateError([error, restored.failure], 'A vote was lost'),
+      });
     }
     this.cached = undefined;
     return { a: madeBy(issued.a), b: madeBy(issued.b) };
@@ -124,12 +127,18 @@ export class ListeningService {
   async clip(id: string): Promise<Buffer> {
     const audio = await this.current?.clip(id).catch((error: unknown) => {
       this.logger.warn(`A listening clip could not be read: ${String(error)}`);
-      throw new ServiceUnavailableException('The clips cannot be reached just now.', {
-        cause: error,
-      });
+      throw this.storeFailed('The clips cannot be reached just now.', error);
     });
     if (!audio) throw new NotFoundException('No such clip');
     return audio;
+  }
+
+  /** A 503 for a store failure, reported with it as the cause the first time it is seen. */
+  private storeFailed(message: string, cause: unknown): ServiceUnavailableException {
+    const seen = typeof cause === 'object' && cause !== null;
+    if (seen && this.reported.has(cause)) return new ExpectedUnavailable(message);
+    if (seen) this.reported.add(cause);
+    return new ServiceUnavailableException(message, { cause });
   }
 
   /** The standings, read again once they are `RESULTS_MS` old. */
@@ -147,7 +156,7 @@ export class ListeningService {
 
   private async standings(): Promise<ListeningResults> {
     const all = await this.totals.all().catch((error: unknown) => {
-      throw error instanceof DatabaseUnavailableError ? failed(error) : error;
+      throw error instanceof DatabaseUnavailableError ? unavailable() : error;
     });
     // Only sources the test compares; anything else is not this test's to rank.
     const known = (source: string) => listeningSourceSchema.safeParse(source).success;

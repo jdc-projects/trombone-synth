@@ -136,9 +136,9 @@ describe('ListeningService.pair', () => {
   ])('is unavailable %s', async (_, fakes) => {
     const { listening, calls } = service(fakes);
 
-    await expect(listening.pair({}, 'client')).rejects.toThrow(
-      new ExpectedUnavailable('Voting is unavailable just now.'),
-    );
+    const error = await failure(listening.pair({}, 'client'));
+    expect(error).toBeInstanceOf(ExpectedUnavailable);
+    expect((error as Error).message).toBe('Voting is unavailable just now.');
     expect(calls.issue).toEqual([]);
   });
 
@@ -149,7 +149,8 @@ describe('ListeningService.pair', () => {
     const { listening } = service(fakes);
 
     const error = await failure(listening.pair({}, 'client'));
-    expect(error).toEqual(new ExpectedUnavailable('The listening test is not ready yet.'));
+    expect(error).toBeInstanceOf(ExpectedUnavailable);
+    expect((error as Error).message).toBe('The listening test is not ready yet.');
     expect(isServerFault(error)).toBe(false);
   });
 
@@ -160,6 +161,8 @@ describe('ListeningService.pair', () => {
     const error = await failure(listening.pair({}, 'client'));
     expect(reportedCause(error)).toBe(unreachable);
     expect((error as Error).message).toBe('The listening test cannot be reached just now.');
+    // The same failure, kept and handed to the next caller, is not reported again.
+    expect(await failure(listening.pair({}, 'client'))).toBeInstanceOf(ExpectedUnavailable);
   });
 
   it('is not ready, as expected, while the pool has nothing to compare', async () => {
@@ -218,26 +221,28 @@ describe('ListeningService.vote', () => {
     );
   });
 
-  it('puts the pair back when the database cannot count it, and reports why', async () => {
-    const down = new DatabaseUnavailableError();
-    const { listening, calls } = service({ record: () => Promise.reject(down) });
+  it('puts the pair back, unreported, when the database is down', async () => {
+    const { listening, calls } = service({
+      record: () => Promise.reject(new DatabaseUnavailableError()),
+    });
 
-    expect(reportedCause(await failure(listening.vote({ pair: 'p', pick: 'a' }, 'client')))).toBe(
-      down,
+    await expect(listening.vote({ pair: 'p', pick: 'a' }, 'client')).rejects.toThrow(
+      ExpectedUnavailable,
     );
     expect(calls.restored).toEqual(['p for client']);
   });
 
-  it('reports the vote lost when the pair cannot be put back', async () => {
+  it('reports the vote lost when the pair cannot be put back, with both failures', async () => {
+    const down = new DatabaseUnavailableError();
     const gone = new Error('Valkey went away');
     const { listening } = service({
-      record: () => Promise.reject(new DatabaseUnavailableError()),
+      record: () => Promise.reject(down),
       restore: () => Promise.reject(gone),
     });
 
-    expect(reportedCause(await failure(listening.vote({ pair: 'p', pick: 'a' }, 'client')))).toBe(
-      gone,
-    );
+    const cause = reportedCause(await failure(listening.vote({ pair: 'p', pick: 'a' }, 'client')));
+    expect(cause).toBeInstanceOf(AggregateError);
+    expect((cause as AggregateError).errors).toEqual([down, gone]);
   });
 
   it('does not put the pair back after any other failure', async () => {
@@ -332,12 +337,11 @@ describe('ListeningService.results', () => {
 
   it('answers 503 while the database is down, and reads again next time', async () => {
     let down = true;
-    const outage = new DatabaseUnavailableError();
     const { listening } = service({
-      all: () => (down ? Promise.reject(outage) : Promise.resolve([])),
+      all: () => (down ? Promise.reject(new DatabaseUnavailableError()) : Promise.resolve([])),
     });
 
-    expect(reportedCause(await failure(listening.results()))).toBe(outage);
+    await expect(listening.results()).rejects.toThrow(ExpectedUnavailable);
     down = false;
     expect(await listening.results()).toEqual({ votes: 0, standings: [] });
   });

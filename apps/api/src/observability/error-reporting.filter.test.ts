@@ -1,7 +1,7 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 
-import { isServerFault } from './error-reporting.filter.ts';
+import { ExpectedUnavailable, isServerFault } from './error-reporting.filter.ts';
 
 describe('isServerFault', () => {
   it.each([
@@ -19,5 +19,9 @@ describe('isServerFault', () => {
     ['a Fastify request error', { statusCode: 413 }],
   ])('ignores %s', (_, exception) => {
     expect(isServerFault(exception)).toBe(false);
+  });
+
+  it('ignores a 503 the app expects', () => {
+    expect(isServerFault(new ExpectedUnavailable('Not ready yet.'))).toBe(false);
   });
 });

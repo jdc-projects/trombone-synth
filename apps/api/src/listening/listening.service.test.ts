@@ -11,6 +11,7 @@ import { DatabaseUnavailableError, type Vote, type VoteTotals } from '../databas
 import type { CurrentPool } from './current-pool.ts';
 import { ListeningService, RESULTS_MS } from './listening.service.ts';
 import { ListeningRefusal, type Clip, type IssuedPair, type ListeningPairs } from './pairs.ts';
+import { ExpectedUnavailable, isServerFault } from '../observability/error-reporting.filter.ts';
 import type { MadeBy, Pool } from './pool.ts';
 
 const sampled: MadeBy = { source: 'sampled', voice: null, variant: null, release: null };
@@ -103,6 +104,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** The error a call fails with. */
+const failure = (pending: Promise<unknown>) =>
+  pending.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+
+/** What a 503 reported to Sentry gives as its cause; any other error has none. */
+const reportedCause = (error: unknown) =>
+  error instanceof ServiceUnavailableException && isServerFault(error) ? error.cause : undefined;
+
 describe('ListeningService.pair', () => {
   it('gives the clips’ URLs and length, and nothing of what made them', async () => {
     const { listening, calls } = service();
@@ -124,26 +136,39 @@ describe('ListeningService.pair', () => {
   ])('is unavailable %s', async (_, fakes) => {
     const { listening, calls } = service(fakes);
 
-    await expect(listening.pair({}, 'client')).rejects.toThrow('Voting is unavailable just now.');
+    const error = await failure(listening.pair({}, 'client'));
+    expect(error).toBeInstanceOf(ExpectedUnavailable);
+    expect((error as Error).message).toBe('Voting is unavailable just now.');
     expect(calls.issue).toEqual([]);
   });
 
   it.each([
     ['the pool is not built', { ready: undefined }],
-    ['the store cannot be reached', { ready: new Error('unreachable') }],
     ['there is no store', { withPool: false }],
-  ])('is not ready while %s', async (_, fakes) => {
+  ])('is not ready, as expected, while %s', async (_, fakes) => {
     const { listening } = service(fakes);
 
-    await expect(listening.pair({}, 'client')).rejects.toThrow(
-      new ServiceUnavailableException('The listening test is not ready yet.'),
-    );
+    const error = await failure(listening.pair({}, 'client'));
+    expect(error).toBeInstanceOf(ExpectedUnavailable);
+    expect((error as Error).message).toBe('The listening test is not ready yet.');
+    expect(isServerFault(error)).toBe(false);
   });
 
-  it('is not ready while the pool has nothing to compare', async () => {
+  it('reports a store it cannot reach, with why', async () => {
+    const unreachable = new Error('unreachable');
+    const { listening } = service({ ready: unreachable });
+
+    const error = await failure(listening.pair({}, 'client'));
+    expect(reportedCause(error)).toBe(unreachable);
+    expect((error as Error).message).toBe('The listening test cannot be reached just now.');
+    // The same failure, kept and handed to the next caller, is not reported again.
+    expect(await failure(listening.pair({}, 'client'))).toBeInstanceOf(ExpectedUnavailable);
+  });
+
+  it('is not ready, as expected, while the pool has nothing to compare', async () => {
     const { listening } = service({ issue: () => refused('unready') });
 
-    await expect(listening.pair({}, 'client')).rejects.toThrow(ServiceUnavailableException);
+    await expect(listening.pair({}, 'client')).rejects.toThrow(ExpectedUnavailable);
   });
 
   it('answers 429 over the limit', async () => {
@@ -192,30 +217,32 @@ describe('ListeningService.vote', () => {
     const { listening } = service({ withPairs: false });
 
     await expect(listening.vote({ pair: 'p', pick: 'a' }, 'client')).rejects.toThrow(
-      ServiceUnavailableException,
+      ExpectedUnavailable,
     );
   });
 
-  it('puts the pair back when the database cannot count it', async () => {
+  it('puts the pair back, unreported, when the database is down', async () => {
     const { listening, calls } = service({
       record: () => Promise.reject(new DatabaseUnavailableError()),
     });
 
     await expect(listening.vote({ pair: 'p', pick: 'a' }, 'client')).rejects.toThrow(
-      ServiceUnavailableException,
+      ExpectedUnavailable,
     );
     expect(calls.restored).toEqual(['p for client']);
   });
 
-  it('answers 503 still when the pair cannot be put back', async () => {
+  it('reports the vote lost when the pair cannot be put back, with both failures', async () => {
+    const down = new DatabaseUnavailableError();
+    const gone = new Error('Valkey went away');
     const { listening } = service({
-      record: () => Promise.reject(new DatabaseUnavailableError()),
-      restore: () => Promise.reject(new Error('Valkey went away')),
+      record: () => Promise.reject(down),
+      restore: () => Promise.reject(gone),
     });
 
-    await expect(listening.vote({ pair: 'p', pick: 'a' }, 'client')).rejects.toThrow(
-      ServiceUnavailableException,
-    );
+    const cause = reportedCause(await failure(listening.vote({ pair: 'p', pick: 'a' }, 'client')));
+    expect(cause).toBeInstanceOf(AggregateError);
+    expect((cause as AggregateError).errors).toEqual([down, gone]);
   });
 
   it('does not put the pair back after any other failure', async () => {
@@ -239,11 +266,12 @@ describe('ListeningService.clip', () => {
   });
 
   it('answers 503 when the clips cannot be reached', async () => {
-    const { listening } = service({ clip: () => Promise.reject(new Error('unreachable')) });
+    const unreachable = new Error('unreachable');
+    const { listening } = service({ clip: () => Promise.reject(unreachable) });
 
-    await expect(listening.clip('aaa')).rejects.toThrow(
-      new ServiceUnavailableException('The clips cannot be reached just now.'),
-    );
+    const error = await failure(listening.clip('aaa'));
+    expect(reportedCause(error)).toBe(unreachable);
+    expect((error as Error).message).toBe('The clips cannot be reached just now.');
   });
 });
 
@@ -313,7 +341,7 @@ describe('ListeningService.results', () => {
       all: () => (down ? Promise.reject(new DatabaseUnavailableError()) : Promise.resolve([])),
     });
 
-    await expect(listening.results()).rejects.toThrow(ServiceUnavailableException);
+    await expect(listening.results()).rejects.toThrow(ExpectedUnavailable);
     down = false;
     expect(await listening.results()).toEqual({ votes: 0, standings: [] });
   });

@@ -18,7 +18,8 @@ resource "runpod_serverless_endpoint" "worker" {
   image    = var.worker_image
   registry = runpod_registry.ghcr.id
   disk     = 10
-  env = merge(local.reporting_env, {
+  # Not the collector's address: it is inside the cluster, which the worker cannot reach.
+  env = merge({ for name, value in local.reporting_env : name => value if name != "OTEL_EXPORTER_OTLP_ENDPOINT" }, {
     # A worker placed without a usable GPU refuses to start rather than render on the CPU.
     TROMBONE_DEVICE = "cuda"
   })

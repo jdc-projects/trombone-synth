@@ -11,11 +11,16 @@ import { routine, spanTargets } from './tracing.ts';
  * Traces this process with OpenTelemetry, to Tempo and to Sentry, and reports its errors to Sentry
  * on the same traces. Called before anything it traces is loaded.
  */
+let sdk: NodeSDK | undefined;
+
 export function startObservability(component: Component, env = process.env): void {
   const targets = spanTargets(env);
   if (targets.length > 0) {
-    const sdk = new NodeSDK({
+    sdk = new NodeSDK({
       serviceName: `trombone-synth-${component}`,
+      // Traces only: Prometheus scrapes the metrics and Loki collects the logs from stdout.
+      metricReaders: [],
+      logRecordProcessors: [],
       spanProcessors: targets.map(
         (target) => new BatchSpanProcessor({ exporter: new OTLPTraceExporter(target) }),
       ),
@@ -32,9 +37,6 @@ export function startObservability(component: Component, env = process.env): voi
       ],
     });
     sdk.start();
-    // Spans still batched are sent before the process ends.
-    process.once('SIGTERM', () => void sdk.shutdown());
-    process.once('beforeExit', () => void sdk.shutdown());
   }
   const options = sentryOptions(env, component);
   if (options) {
@@ -43,4 +45,13 @@ export function startObservability(component: Component, env = process.env): voi
       integrations: (defaults) => [...defaults, Sentry.openTelemetryIntegration()],
     });
   }
+}
+
+/**
+ * Sends the spans still batched, then stops tracing: called as the process ends, from its own
+ * shutdown, so the signal that ends it keeps its usual effect.
+ */
+export async function flushObservability(): Promise<void> {
+  await sdk?.shutdown();
+  sdk = undefined;
 }

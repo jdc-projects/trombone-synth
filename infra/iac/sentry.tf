@@ -26,8 +26,8 @@ data "sentry_key" "runtime" {
 }
 
 locals {
-  # What every runtime component reports and traces with: Sentry, and the homelab's collector,
-  # which passes spans on to Tempo.
+  # What the runtime components report and trace with: Sentry, and the homelab's collector, which
+  # passes spans on to Tempo.
   reporting_env = {
     OTEL_EXPORTER_OTLP_ENDPOINT = "http://otel-collector.otel.svc:4318"
     SENTRY_DSN                  = data.sentry_key.runtime.dsn["public"]

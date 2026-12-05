@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { inputsHash } from './image-inputs.ts';
+import { inputsHash, inputsOf, reaches } from './image-inputs.ts';
 
 const tree =
   (...lines: string[]) =>
@@ -29,6 +29,14 @@ describe('image inputs hash', () => {
     expect(asked).toContain('models.lock.json');
     expect(asked).toContain('scripts/src/release.ts');
     expect(asked).not.toContain('apps/web/');
+  });
+
+  it('does not rebuild the worker for a change to the API’s contract', () => {
+    const worker = inputsOf('model') ?? [];
+    expect(reaches(['packages/contracts/generated/openapi.json'], worker)).toBe(false);
+    expect(reaches(['packages/contracts/generated/inference-request.schema.json'], worker)).toBe(
+      true,
+    );
   });
 
   it('refuses an app it has no inputs for', () => {

@@ -32,7 +32,13 @@ const IMAGE_INPUTS: Record<string, string[]> = {
     '.nvmrc',
   ],
   web: ['apps/web/', 'packages/', 'package.json', 'package-lock.json', 'turbo.json', '.nvmrc'],
-  model: ['apps/model/', 'models.lock.json', 'packages/contracts/generated/'],
+  // Only the schema the worker copies: an API contract change must not rebuild it, since a new
+  // worker image means a Runpod rollout and a new listening pool rendered on paid GPUs.
+  model: [
+    'apps/model/',
+    'models.lock.json',
+    'packages/contracts/generated/inference-request.schema.json',
+  ],
 };
 
 /** The app a Dockerfile at apps/<app>/Dockerfile builds. */

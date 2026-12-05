@@ -1,4 +1,4 @@
-import { startNewTrace } from '@sentry/browser';
+import { startNewTrace, startSpan } from '@sentry/browser';
 import {
   errorSchema,
   renderJobSchema,
@@ -32,14 +32,17 @@ export async function requestRender(
   variant: VariantId,
   signal: AbortSignal,
 ): Promise<Render> {
-  // A trace of its own, from this request to the worker's render, apart from the page's others.
+  // A trace of its own, from this request to the worker's render, apart from the page's others. Its
+  // span is the trace's root: without one the trace is sent on unsampled, and so dropped.
   const response = await startNewTrace(() =>
-    fetch('/api/v1/renders', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(renderRequest(choice, voice, variant)),
-      signal,
-    }),
+    startSpan({ name: 'render', op: 'render.request' }, () =>
+      fetch('/api/v1/renders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(renderRequest(choice, voice, variant)),
+        signal,
+      }),
+    ),
   );
   if (EXPLAINED.has(response.status)) throw await refusal(response);
   if (!response.ok) throw new Error(`Render request failed: ${String(response.status)}`);

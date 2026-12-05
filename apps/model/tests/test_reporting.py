@@ -105,3 +105,19 @@ def test_marks_a_turned_down_render_failed(monkeypatch: pytest.MonkeyPatch) -> N
     reporting.reported(lambda job: {"error": "Invalid request"})({"input": {}})
     reporting.reported(lambda job: {"audio": "..."})({"input": {}})
     assert statuses == ["error", "ok"]
+
+
+def test_keeps_each_jobs_trace_to_itself() -> None:
+    sentry_sdk.init(dsn=None, traces_sample_rate=1.0)
+    incoming = "a" * 32
+    within: list[str | None] = []
+
+    def handler(job: dict[str, Any]) -> dict[str, Any]:
+        within.append(sentry_sdk.get_traceparent())
+        return {"ok": True}
+
+    reporting.reported(handler)({"input": {"trace": {"sentryTrace": f"{incoming}-{'b' * 16}-1"}}})
+
+    assert (within[0] or "").startswith(incoming)
+    # Whatever is reported after the job is not filed under its trace.
+    assert not (sentry_sdk.get_traceparent() or "").startswith(incoming)

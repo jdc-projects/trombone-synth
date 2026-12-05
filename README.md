@@ -122,11 +122,18 @@ What the numbers say, and what they cannot:
 - **The noise between runs is one pair of runs,** so a difference of about twice it is a hint, not
   a finding. Nor do the two differ in seed alone: each default was trained before the variants, on
   slightly older training code, and my default on an RTX 3090 rather than a 4090.
-- **No one has judged whether any variant can be told apart by ear.** Choose Size and Training
-  beside the voice in the app to hear them for yourself.
-- **Small and unblinded:** two tunes, one player, and spectral distance rather than ears. No
-  listening test was run. To hear the difference, open a test tune in the app and switch between
-  the renders and the recording.
+- **Whether any variant can be told apart by ear is for the blind test to say.** Choose Size and
+  Training beside the voice in the app to hear them for yourself.
+- **Small, and measured rather than heard:** two tunes, one player, and spectral distance rather
+  than ears. To hear the difference, open a test tune in the app and switch between the renders and
+  the recording.
+- **A blind test asks people instead.** In the app's Blind test, listeners hear two clips of the
+  same passage, from the sampled trombone and every variant of the professional model and my open
+  voice, and pick the one more like a real trombone without knowing which is which. Its results
+  page ranks every source by its chance of being picked over the sampled trombone, with a 95 %
+  range, live from the votes ([listening test](docs/specs/architecture/listening-test.md)). It
+  opened on 5 December 2026; once enough votes are in, they are reported here beside the measured
+  distances.
 
 <!-- evaluation:start -->
 

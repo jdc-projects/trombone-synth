@@ -1,12 +1,13 @@
 # Builds the listening test's pool of clips for the deployed models, from the API's image. A new
 # API or worker image gives the job a new name, so it runs once for each; it does nothing when the
 # pool those models make is already built. The deploy does not wait for it: until the pool is
-# there, the listening test says it is not ready. The cluster's KubeJobFailed alert reports a
-# failure.
+# there, the listening test says it is not ready. Each failed attempt reports to Sentry, and the
+# cluster's KubeJobFailed alert reports a job that fails after its retries.
 locals {
   listening_pool = "${local.name}-listening-pool"
-  # The API's settings, less the database, which the pool does not use.
-  listening_pool_env        = merge(local.apps.api.env, local.reporting_env)
+  # The API's settings, less the database, which the pool does not use. Not the release: it changes
+  # with every commit, and a job's pod template cannot change under the same name.
+  listening_pool_env        = merge(local.apps.api.env, { for name, value in local.reporting_env : name => value if name != "APP_VERSION" })
   listening_pool_secret_env = { for name, ref in local.apps.api.secret_env : name => ref if name != "DATABASE_URL" }
 }
 

@@ -42,7 +42,8 @@ Send a test error from the API and from the browser to Sentry:
 ```bash
 kubectl -n trombone-synth exec deploy/trombone-synth-api -- node --input-type=module -e "
   import * as Sentry from '@sentry/node';
-  Sentry.init({ dsn: process.env.SENTRY_DSN, initialScope: { tags: { component: 'api' } } });
+  import { startReporting } from './dist/observability/reporting.js';
+  startReporting('api');
   Sentry.captureException(new Error('Deployment check: api'));
   console.log(await Sentry.flush(5000));"
 ```
@@ -51,7 +52,7 @@ For the browser, open the app, then in the console:
 
 ```js
 setTimeout(() => {
-  throw new Error('Deployment check: web');
+  throw new Error('Deployment check: browser');
 });
 ```
 

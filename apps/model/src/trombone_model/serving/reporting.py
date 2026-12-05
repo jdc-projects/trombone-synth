@@ -10,8 +10,7 @@ from trombone_model.serving.handler import Handler, Job
 def start(dsn: str | None, release: str | None, environment: str | None = None) -> None:
     """Reports errors only when a DSN is configured, as it is in deployment.
 
-    The app has one Sentry project for everything at runtime; the worker's events carry the
-    `component` tag `worker`.
+    Tagged `worker`, to tell its events apart in the shared project (observability.md).
     """
     if dsn:
         sentry_sdk.init(

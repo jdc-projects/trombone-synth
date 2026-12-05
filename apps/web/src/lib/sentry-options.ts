@@ -1,6 +1,6 @@
 /**
- * Shared by server and browser: errors only, with no request or user content. Both report to the
- * app's one Sentry project, told apart by their `component` tag.
+ * Shared by server and browser: errors only, with no request or user content, tagged to tell them
+ * apart in the shared project (docs/specs/operations/observability.md).
  */
 export const sentryOptions = (component: 'web' | 'browser') => ({
   initialScope: { tags: { component } },

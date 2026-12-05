@@ -9,8 +9,8 @@ resource "sentry_team" "app" {
   slug         = local.name
 }
 
-# One project for everything at runtime (web, browser, API, listening pool job and worker), so an
-# error and its trace are in one place; each event's `component` tag says which part sent it.
+# One project for everything at runtime, so one place to triage and one DSN to configure:
+# docs/specs/operations/observability.md.
 resource "sentry_project" "runtime" {
   organization = local.sentry_organization
   teams        = [sentry_team.app.slug]
@@ -34,8 +34,7 @@ locals {
   }
 }
 
-# The projects each component once had are no longer managed, but kept, with their history, until
-# they are deleted by hand.
+# Not destroyed, so the issues they hold are not lost with them.
 removed {
   from = sentry_project.app
 

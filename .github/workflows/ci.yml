@@ -1,18 +1,16 @@
 name: CI
 
+# Pull requests only: the trunk ruleset merges a pull request only when it is up to date and has
+# passed, so what lands on trunk has been tested. Trunk runs just the jobs whose Turbo cache pull
+# requests restore (cache-warm.yml).
 on:
   pull_request:
-  push:
-    branches: [trunk]
 
 permissions: {}
 
-# On trunk CI runs beside the deploy (deploy.yml), which does not wait for it: the pull request
-# already passed these gates. The trunk run warms the caches pull requests restore, and reports a
-# broken trunk.
 concurrency:
   group: ci-${{ github.ref }}
-  # A superseded run's results are never needed, on a pull request or on trunk.
+  # A superseded run's results are never needed.
   cancel-in-progress: true
 
 jobs:
@@ -27,6 +25,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          # Restoring and saving its outputs takes as long as building them again.
+          turbo-cache: 'false'
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
           tofu_version: 1.13.x
@@ -85,6 +86,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          # Restoring and saving its outputs takes as long as building them again.
+          turbo-cache: 'false'
       - uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
       - name: Install Chromium
         # Usually about a minute, but the Ubuntu mirror is sometimes slow from the homelab, so each
@@ -132,7 +136,6 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - name: Log in to the registry
-        if: github.event_name == 'pull_request'
         env:
           REGISTRY_TOKEN: ${{ github.token }}
           REGISTRY_USER: ${{ github.actor }}
@@ -140,8 +143,7 @@ jobs:
       - run: node --run security
         env:
           IMAGE_CACHE_REPOSITORY: ghcr.io/${{ github.repository }}
-          # Trunk leaves images to the deploy, which builds and scans every one before pushing it;
-          # a pull request scans only the images its changes reach.
-          SCAN_IMAGES: ${{ github.event_name == 'pull_request' && format('changed:{0}', github.event.pull_request.base.sha) || 'none' }}
-      - if: always() && github.event_name == 'pull_request'
+          # Only the images the changes reach; the deploy builds and scans every one it pushes.
+          SCAN_IMAGES: changed:${{ github.event.pull_request.base.sha }}
+      - if: always()
         run: docker logout ghcr.io

@@ -1,8 +1,8 @@
 name: Deploy
 
-# Every push to trunk deploys at once. What merges has passed CI on its pull request, so the
-# deploy does not wait for CI to run again on trunk; that run warms the caches pull requests
-# restore, and reports a broken trunk. Can also be re-run by hand.
+# Every push to trunk deploys at once: what merges has passed CI on its pull request, and CI does
+# not run again on trunk. Beside the deploy, cache-warm.yml refreshes the Turbo caches pull requests
+# restore. Can also be re-run by hand.
 on:
   push:
     branches: [trunk]

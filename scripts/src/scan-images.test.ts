@@ -15,10 +15,6 @@ describe('images to scan', () => {
     expect(selectImages(ALL, 'changed:not-a-commit', since())).toEqual(ALL);
   });
 
-  it('scans none on trunk, where the deploy scans them all', () => {
-    expect(selectImages(ALL, 'none', since('apps/api/src/main.ts'))).toEqual([]);
-  });
-
   it.each([
     [['docs/runbooks/recording.md'], []],
     [['apps/web/src/app/page.tsx'], ['apps/web/Dockerfile']],

@@ -1,0 +1,46 @@
+name: Warm caches
+
+# A pull request can restore only the caches saved on trunk, and CI runs on pull requests only. On
+# each push to trunk these jobs run the Turbo tasks that are slow to repeat, so a new pull request
+# finds them cached. Job ids match ci.yml's: the setup action keys Turbo's cache by job.
+on:
+  push:
+    branches: [trunk]
+
+permissions: {}
+
+concurrency:
+  group: cache-warm
+  # The newest trunk is the one pull requests will start from.
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit, Python and mutation tests
+    runs-on: self-hosted
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the code
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # Integration and contract tests are left out: they need the local stack and are quick.
+      - run: npm run test:unit
+      - run: npm run test:python
+      - run: npx turbo run test:mutation --filter='!@trombone-synth/model'
+
+  mutation-python:
+    name: Python mutation
+    runs-on: self-hosted
+    # As in ci.yml; Turbo skips it when the model is unchanged.
+    timeout-minutes: 45
+    permissions:
+      contents: read # check out the code
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npx turbo run test:mutation --filter=@trombone-synth/model

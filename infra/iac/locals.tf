@@ -8,7 +8,7 @@ locals {
       image       = var.web_image
       replicas    = 1
       port        = 3000
-      health_path = "/"
+      health_path = "/health"
       writable    = ["/tmp", "/repo/apps/web/.next/cache"]
       secret_env  = {}
       env         = {}

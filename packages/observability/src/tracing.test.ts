@@ -91,6 +91,17 @@ describe('sampler', () => {
     expect(kept('Prometheus/3.13.2')).toEqual([]);
   });
 
+  it('drops a request to the web server’s probe path, as Next names it', () => {
+    exporter.reset();
+    tracer
+      .startSpan('GET', { kind: SpanKind.SERVER, attributes: { 'http.target': '/health' } })
+      .end();
+    tracer.startSpan('GET', { kind: SpanKind.SERVER, attributes: { 'http.target': '/' } }).end();
+    expect(exporter.getFinishedSpans().map((span) => span.attributes['http.target'])).toEqual([
+      '/',
+    ]);
+  });
+
   it('keeps everyone else’s, and the app’s own calls whoever their client is', () => {
     expect(kept('Mozilla/5.0')).toEqual(['GET /', 'GET']);
     expect(kept('kube-probe/1.36', SpanKind.CLIENT)).toEqual(['GET /', 'GET']);

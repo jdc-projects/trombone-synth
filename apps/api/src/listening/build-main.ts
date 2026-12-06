@@ -7,7 +7,7 @@ import './instrument.ts';
 import path from 'node:path';
 
 import { Logger } from '@nestjs/common';
-import { flushObservability } from '@trombone-synth/observability';
+import { flushObservability, traced } from '@trombone-synth/observability';
 import { SoundBankLoader } from 'spessasynth_core';
 
 import { MetricsService } from '../metrics/metrics.service.ts';
@@ -33,24 +33,27 @@ if (!url || !valkey || !storage) {
 try {
   const voices = new VoicesService(env['MODELS_DIR'] ?? path.resolve('../model/models'));
   const inputs = await poolInputs(env, voices);
-  await buildPool({
-    inputs,
-    // A copy, in an ArrayBuffer of its own, as the loader takes.
-    bank: SoundBankLoader.fromArrayBuffer(new Uint8Array(inputs.soundBank).buffer),
-    voices,
-    // The app's own renders, so no client's limit applies; kept renders are shared with the app.
-    jobs: new RenderJobs({
-      endpoint: endpoint(url, env['RUNPOD_RUNTIME_API_KEY'], fetch),
-      events: new MetricsService().renderEvents(),
-      valkey,
-      store: renderStore(storage),
-      renderer: inputs.renderer,
+  // One trace for the build, its renders and their polls under it.
+  await traced('build listening pool', () =>
+    buildPool({
+      inputs,
+      // A copy, in an ArrayBuffer of its own, as the loader takes.
+      bank: SoundBankLoader.fromArrayBuffer(new Uint8Array(inputs.soundBank).buffer),
+      voices,
+      // The app's own renders, so no client's limit applies; kept renders are shared with the app.
+      jobs: new RenderJobs({
+        endpoint: endpoint(url, env['RUNPOD_RUNTIME_API_KEY'], fetch),
+        events: new MetricsService().renderEvents(),
+        valkey,
+        store: renderStore(storage),
+        renderer: inputs.renderer,
+      }),
+      store: poolStore(storage),
+      log: (message) => {
+        logger.log(message);
+      },
     }),
-    store: poolStore(storage),
-    log: (message) => {
-      logger.log(message);
-    },
-  });
+  );
 } finally {
   await valkey.quit().catch(() => undefined);
   // The build's spans, sent even when it failed, so its error in Sentry has its trace.

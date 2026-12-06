@@ -23,6 +23,12 @@ runs:
         path: .turbo
         key: turbo-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
         restore-keys: turbo-${{ runner.os }}-${{ github.job }}-
+    # Each run saves the whole restored cache again, so old task results would pile up forever. A
+    # result still in use but pruned runs again once, usually on trunk. The archive keeps file times.
+    - name: Prune Turbo results over two weeks old
+      if: inputs.turbo-cache == 'true'
+      shell: bash
+      run: find .turbo/cache -type f -mtime +14 -delete 2>/dev/null || true
     # The homelab's Xeons have AVX but not AVX2 or AVX-512, yet the MKL in torch's CPU wheel now
     # and then runs an AVX-512 kernel (sin, exp) in a worker thread and dies with an illegal
     # instruction (exit 132). Capping MKL's dispatch and keeping PyTorch on one thread avoids it;

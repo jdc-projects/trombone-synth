@@ -11,12 +11,12 @@ permissions: {}
 
 concurrency:
   group: cache-warm
-  # The newest trunk is the one pull requests will start from.
-  cancel-in-progress: true
+  # A run is left to finish, so a long Python mutation run is saved; at most one newer run waits.
+  cancel-in-progress: false
 
 jobs:
   test:
-    name: Unit, Python and mutation tests
+    name: Cache unit, Python and mutation tests
     runs-on: self-hosted
     timeout-minutes: 30
     permissions:
@@ -32,7 +32,7 @@ jobs:
       - run: npx turbo run test:mutation --filter='!@trombone-synth/model'
 
   mutation-python:
-    name: Python mutation
+    name: Cache Python mutation tests
     runs-on: self-hosted
     # As in ci.yml; Turbo skips it when the model is unchanged.
     timeout-minutes: 45

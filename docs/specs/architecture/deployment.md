@@ -5,8 +5,7 @@ module (`infra/iac`), using `self-hosted` runners. State uses the Kubernetes bac
 cluster's `tf-state` namespace. Images are built in one job and applied in another, which waits
 for the state lock and has time for every rollout to finish or fail.
 CI does not run again on `trunk`: what merges has passed CI on its pull request, up to date with
-`trunk`. Beside the deploy, a small workflow (`cache-warm.yml`) runs the tests whose Turbo cache
-pull requests restore.
+`trunk` ([continuous integration](../development/workflow.md#continuous-integration)).
 
 ```mermaid
 flowchart LR

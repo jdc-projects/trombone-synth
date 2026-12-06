@@ -33,7 +33,7 @@ GitHub Actions on `self-hosted` runners: Kubernetes pods from an `actions-runner
 Docker-in-Docker sidecar that shares the pod's network. Containers reach servers on the runner via
 `host-gateway`. Declare every Turborepo task input, so a cache hit is never stale.
 CI runs on pull requests only. A pull request can restore only caches saved on `trunk`, so on each
-push to `trunk` `cache-warm.yml` runs the slow tests (Python, mutation) to cache them. Builds, lint,
+push to `trunk` `cache-warm.yml` runs the unit, Python and mutation tests to cache them. Builds, lint,
 type checks and the browser tests keep no Actions cache, and npm keeps none: on the runners
 restoring and saving them takes as long as the work they save.
 Pull Docker Hub images through `mirror.gcr.io`: the runners share one address and otherwise hit the

@@ -26,6 +26,18 @@ export function spanTargets(env: NodeJS.ProcessEnv): SpanTarget[] {
 /** Clients that ask every few seconds and say nothing: Kubernetes probes and metrics scrapes. */
 const ROUTINE = ['kube-probe/', 'Prometheus/'];
 
+/**
+ * The web server's probe path. Next's own span is its request's first, as its HTTP server is loaded
+ * before tracing starts, and it carries the path but not the user agent.
+ */
+const PROBE_PATHS = new Set(['/health']);
+
+/** A request target's path, without its query or a trailing slash. */
+const path = (target: unknown): string =>
+  String(target)
+    .replace(/[?#].*$/, '')
+    .replace(/(.)\/$/, '$1');
+
 /** Whether an incoming request is routine, by its user agent, so not traced. */
 export const routine = (userAgent: unknown): boolean =>
   typeof userAgent === 'string' && ROUTINE.some((client) => userAgent.startsWith(client));
@@ -39,7 +51,9 @@ export const sampler = new ParentBasedSampler({
   root: {
     shouldSample: (_context, _traceId, _name, kind, attributes) => ({
       decision:
-        kind === SpanKind.SERVER && routine(attributes[ATTR_USER_AGENT_ORIGINAL])
+        kind === SpanKind.SERVER &&
+        (routine(attributes[ATTR_USER_AGENT_ORIGINAL]) ||
+          PROBE_PATHS.has(path(attributes['http.target'])))
           ? SamplingDecision.NOT_RECORD
           : SamplingDecision.RECORD_AND_SAMPLED,
     }),

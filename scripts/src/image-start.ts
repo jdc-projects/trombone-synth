@@ -12,15 +12,17 @@ interface Start {
   command?: string[];
 }
 
-const node = (url: string) => [
+/** A probe that each URL answers OK. */
+const node = (...urls: string[]) => [
   'node',
   '-e',
-  `fetch('${url}').then((r) => process.exit(r.ok ? 0 : 1))`,
+  `Promise.all(${JSON.stringify(urls)}.map((url) => fetch(url))).then((rs) => process.exit(rs.every((r) => r.ok) ? 0 : 1))`,
 ];
 const python = '/repo/apps/model/.venv/bin/python';
 const starts = new Map<string, Start>([
   ['api', { probe: node('http://127.0.0.1:3001/api/v1/health') }],
-  ['web', { probe: node('http://127.0.0.1:3000/') }],
+  // The page, and the path Kubernetes probes.
+  ['web', { probe: node('http://127.0.0.1:3000/', 'http://127.0.0.1:3000/health') }],
   // The worker answers Runpod's queue, not HTTP, so it is started on the SDK's local server with
   // its baked-in models instead, which proves the same imports and model loading.
   [

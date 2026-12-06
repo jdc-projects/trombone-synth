@@ -7,15 +7,15 @@ runs:
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version-file: .nvmrc
-        cache: npm
+        package-manager-cache: false # measurement only: cold npm cache
     - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       with:
         version: 0.13.10 # as in apps/model/Dockerfile
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo
-        key: turbo-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
-        restore-keys: turbo-${{ runner.os }}-${{ github.job }}-
+        key: turbo-cold-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
+        restore-keys: turbo-cold-${{ runner.os }}-${{ github.job }}-
     # The homelab's Xeons have AVX but not AVX2 or AVX-512, yet the MKL in torch's CPU wheel now
     # and then runs an AVX-512 kernel (sin, exp) in a worker thread and dies with an illegal
     # instruction (exit 132). Capping MKL's dispatch and keeping PyTorch on one thread avoids it;

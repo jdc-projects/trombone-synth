@@ -5,9 +5,17 @@ import {
   SimpleSpanProcessor,
   TracerProvider,
 } from '@opentelemetry/sdk-trace';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { traced } from './traced.ts';
+
+const captured = vi.hoisted(() => [] as unknown[]);
+vi.mock(import('@sentry/node'), () => ({
+  captureException: (error: unknown) => {
+    captured.push(error);
+    return '';
+  },
+}));
 
 const exporter = new InMemorySpanExporter();
 
@@ -52,15 +60,37 @@ describe('traced', () => {
     ).toHaveLength(2);
   });
 
-  it('marks the span failed and passes the failure on', async () => {
-    await expect(traced('build', () => Promise.reject(new Error('lost')))).rejects.toThrow('lost');
+  it('marks the span failed, reports it, and passes the failure on', async () => {
+    const lost = new Error('lost');
+    await expect(traced('build', () => Promise.reject(lost))).rejects.toBe(lost);
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- what a library might throw
-    await expect(traced('build', () => Promise.reject('lost'))).rejects.toBe('lost');
+    await expect(traced('build', () => Promise.reject('gone'))).rejects.toBe('gone');
 
-    const [span, odd] = exporter.getFinishedSpans();
-    expect(span?.status.code).toBe(SpanStatusCode.ERROR);
-    expect(span?.events.map((event) => event.name)).toEqual(['exception']);
-    expect(odd?.status.code).toBe(SpanStatusCode.ERROR);
-    expect(odd?.events).toEqual([]);
+    const [error, odd] = exporter.getFinishedSpans();
+    expect(error?.status).toEqual({ code: SpanStatusCode.ERROR, message: 'Error: lost' });
+    expect(odd?.status).toEqual({ code: SpanStatusCode.ERROR, message: 'gone' });
+    expect(odd?.events.map((event) => event.name)).toEqual(['exception']);
+    expect(captured).toEqual([lost, 'gone']);
+  });
+
+  it('starts a trace of its own, linked to the one it is in, when asked', async () => {
+    await traced('build', async () => {
+      await traced('render', call, true);
+      await traced('render', call);
+    });
+
+    const spans = exporter.getFinishedSpans();
+    const build = spans.find((span) => span.name === 'build')?.spanContext();
+    const [own, within] = spans.filter((span) => span.name === 'render');
+    expect(own?.spanContext().traceId).not.toBe(build?.traceId);
+    expect(own?.parentSpanContext).toBeUndefined();
+    expect(own?.links.map((link) => link.context.spanId)).toEqual([build?.spanId]);
+    expect(within?.spanContext().traceId).toBe(build?.traceId);
+    expect(within?.links).toEqual([]);
+  });
+
+  it('starts a trace of its own outside any span, with nothing to link', async () => {
+    await traced('render', call, true);
+    expect(exporter.getFinishedSpans().find((span) => span.name === 'render')?.links).toEqual([]);
   });
 });

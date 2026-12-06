@@ -7,6 +7,7 @@ import {
   type TrainedVariant,
   type VoiceId,
 } from '@trombone-synth/contracts';
+import { traced } from '@trombone-synth/observability';
 import { parseMelody, perform, type Melody } from '@trombone-synth/performance';
 import { renderSampled, SAMPLE_RATE } from '@trombone-synth/performance/sampled';
 import type { BasicSoundBank } from 'spessasynth_core';
@@ -103,15 +104,22 @@ async function modelRender(
   melody: Melody,
 ): Promise<Audio> {
   const { jobs, voices } = options;
-  const { f0Hz, loudnessDb } = perform(melody, voices.manifest(voice, variant));
-  const chosen = variant === DEFAULT_VARIANT ? {} : { variant };
-  const input = { version: 1 as const, voice, ...chosen, f0Hz, loudnessDb };
-  const job = await completed(options, await jobs.start(input, release, null), release);
-  const flac = await jobs.audio(job.id);
-  if (!flac) throw new Error(`${release}'s render has no audio`);
-  const audio = await decodeFlac(flac);
-  if (audio.sampleRate !== SAMPLE_RATE) throw new Error(`${release} is not at 48 kHz`);
-  return audio;
+  // A trace of its own, linked to the build's: its polls, every 2 s, would swell the build's.
+  return traced(
+    'render',
+    async () => {
+      const { f0Hz, loudnessDb } = perform(melody, voices.manifest(voice, variant));
+      const chosen = variant === DEFAULT_VARIANT ? {} : { variant };
+      const input = { version: 1 as const, voice, ...chosen, f0Hz, loudnessDb };
+      const job = await completed(options, await jobs.start(input, release, null), release);
+      const flac = await jobs.audio(job.id);
+      if (!flac) throw new Error(`${release}'s render has no audio`);
+      const audio = await decodeFlac(flac);
+      if (audio.sampleRate !== SAMPLE_RATE) throw new Error(`${release} is not at 48 kHz`);
+      return audio;
+    },
+    true,
+  );
 }
 
 interface Cut {

@@ -32,6 +32,12 @@ const ROUTINE = ['kube-probe/', 'Prometheus/'];
  */
 const PROBE_PATHS = new Set(['/health']);
 
+/** A request target's path, without its query or a trailing slash. */
+const path = (target: unknown): string =>
+  String(target)
+    .replace(/[?#].*$/, '')
+    .replace(/(.)\/$/, '$1');
+
 /** Whether an incoming request is routine, by its user agent, so not traced. */
 export const routine = (userAgent: unknown): boolean =>
   typeof userAgent === 'string' && ROUTINE.some((client) => userAgent.startsWith(client));
@@ -47,7 +53,7 @@ export const sampler = new ParentBasedSampler({
       decision:
         kind === SpanKind.SERVER &&
         (routine(attributes[ATTR_USER_AGENT_ORIGINAL]) ||
-          PROBE_PATHS.has(String(attributes['http.target'])))
+          PROBE_PATHS.has(path(attributes['http.target'])))
           ? SamplingDecision.NOT_RECORD
           : SamplingDecision.RECORD_AND_SAMPLED,
     }),

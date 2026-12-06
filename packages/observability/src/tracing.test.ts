@@ -96,6 +96,11 @@ describe('sampler', () => {
     tracer
       .startSpan('GET', { kind: SpanKind.SERVER, attributes: { 'http.target': '/health' } })
       .end();
+    for (const target of ['/health?probe=1', '/health/']) {
+      tracer
+        .startSpan('GET', { kind: SpanKind.SERVER, attributes: { 'http.target': target } })
+        .end();
+    }
     tracer.startSpan('GET', { kind: SpanKind.SERVER, attributes: { 'http.target': '/' } }).end();
     expect(exporter.getFinishedSpans().map((span) => span.attributes['http.target'])).toEqual([
       '/',

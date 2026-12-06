@@ -118,7 +118,7 @@ async function modelRender(
       if (audio.sampleRate !== SAMPLE_RATE) throw new Error(`${release} is not at 48 kHz`);
       return audio;
     },
-    true,
+    { own: true },
   );
 }
 

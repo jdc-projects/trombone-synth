@@ -33,6 +33,7 @@ afterAll(() => {
 
 beforeEach(() => {
   exporter.reset();
+  captured.length = 0;
 });
 
 /** A call made within the work, as a client library's would be. */
@@ -60,11 +61,13 @@ describe('traced', () => {
     ).toHaveLength(2);
   });
 
-  it('marks the span failed, reports it, and passes the failure on', async () => {
+  it('marks the span failed, reports it when asked, and passes the failure on', async () => {
     const lost = new Error('lost');
-    await expect(traced('build', () => Promise.reject(lost))).rejects.toBe(lost);
-    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- what a library might throw
-    await expect(traced('build', () => Promise.reject('gone'))).rejects.toBe('gone');
+    await expect(traced('build', () => Promise.reject(lost), { report: true })).rejects.toBe(lost);
+    await expect(
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- what a library might throw
+      traced('build', () => Promise.reject('gone'), { report: true }),
+    ).rejects.toBe('gone');
 
     const [error, odd] = exporter.getFinishedSpans();
     expect(error?.status).toEqual({ code: SpanStatusCode.ERROR, message: 'Error: lost' });
@@ -73,9 +76,25 @@ describe('traced', () => {
     expect(captured).toEqual([lost, 'gone']);
   });
 
+  it('leaves the report to the outermost span', async () => {
+    const lost = new Error('lost');
+    const build = traced(
+      'build',
+      () => traced('render', () => Promise.reject(lost), { own: true }),
+      { report: true },
+    );
+
+    await expect(build).rejects.toBe(lost);
+    expect(captured).toEqual([lost]);
+    expect(exporter.getFinishedSpans().map((span) => span.status.code)).toEqual([
+      SpanStatusCode.ERROR,
+      SpanStatusCode.ERROR,
+    ]);
+  });
+
   it('starts a trace of its own, linked to the one it is in, when asked', async () => {
     await traced('build', async () => {
-      await traced('render', call, true);
+      await traced('render', call, { own: true });
       await traced('render', call);
     });
 
@@ -90,7 +109,7 @@ describe('traced', () => {
   });
 
   it('starts a trace of its own outside any span, with nothing to link', async () => {
-    await traced('render', call, true);
+    await traced('render', call, { own: true });
     expect(exporter.getFinishedSpans().find((span) => span.name === 'render')?.links).toEqual([]);
   });
 });

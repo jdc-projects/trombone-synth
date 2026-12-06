@@ -127,8 +127,7 @@ What the numbers say, and what they cannot:
   choose Size and Training beside the voice to hear the variants.
 - **Whether people can tell them apart is for the blind test,** which opened in the app on
   5 December 2026 ([listening test](docs/specs/architecture/listening-test.md)). Its results page
-  ranks the sources live; once enough votes are in, they go here beside the measured distances
-  (#68).
+  ranks the sources live, by votes.
 
 <!-- evaluation:start -->
 

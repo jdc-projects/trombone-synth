@@ -1,6 +1,14 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { parsePinned, pinnedImage, throughMirror } from './pinned-images.ts';
+import { repoRoot } from './repo.ts';
+
+const read = (file: string) => readFileSync(path.join(repoRoot, file), 'utf8');
+/** The first capture of `pattern` in `file`. */
+const find = (file: string, pattern: RegExp) => pattern.exec(read(file))?.[1];
 
 describe('pinned images', () => {
   it('reads each stage name and its image, ignoring comments', () => {
@@ -41,5 +49,20 @@ describe('pinned images', () => {
       'mirror.gcr.io/rhysd/actionlint:1@sha256:abc',
     );
     expect(throughMirror('ghcr.io/zizmorcore/zizmor:1')).toBe('ghcr.io/zizmorcore/zizmor:1');
+  });
+
+  // Dependabot moves the worker's uv; CI and the training pod must follow it in the same change.
+  it('runs one uv everywhere', () => {
+    const worker = find('apps/model/Dockerfile', /^FROM ghcr\.io\/astral-sh\/uv:([\d.]+)@/m);
+    expect(worker).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(find('.github/actions/setup/action.yml', /version: ([\d.]+)/)).toBe(worker);
+    expect(find('apps/model/pod/train.sh', /^uv_version=([\d.]+)$/m)).toBe(worker);
+  });
+
+  // Dependabot moves each in its own pull request; the tests must run what is deployed.
+  it('runs the deployed Postgres version locally', () => {
+    const deployed = /postgresql:([\d.]+)-/.exec(pinnedImage('database'))?.[1];
+    expect(deployed).toMatch(/^\d+\.\d+$/);
+    expect(find('infra/compose.yaml', /\/postgres:([\d.]+)-/)).toBe(deployed);
   });
 });

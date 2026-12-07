@@ -15,6 +15,9 @@ const BUILD_INPUTS = ['.dockerignore', 'scripts/src/image-build.ts'];
  */
 const TOOLING_INPUTS = [
   'scripts/src/tool.ts',
+  // The scanners' images, among the other pinned images.
+  'infra/images/pinned.dockerfile',
+  'scripts/src/pinned-images.ts',
   'scripts/src/image-start.ts',
   'scripts/src/image-inputs.ts',
   'scripts/src/release.ts',

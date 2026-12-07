@@ -47,10 +47,13 @@ updates:
       default-days: 7
     labels: [dependencies, python]
     groups:
+      # On its own: the training pod's image (infra/images/pinned.dockerfile) must move with it.
+      pytorch-security:
+        applies-to: security-updates
+        patterns: [torch]
       uv-security:
         applies-to: security-updates
         patterns: ['*']
-      # On its own: the training pod's image (infra/images/pinned.dockerfile) must move with it.
       pytorch:
         applies-to: version-updates
         patterns: [torch]

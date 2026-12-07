@@ -20,15 +20,8 @@ import { selectImages } from './scan-images.ts';
 
 const cache = path.join(repoRoot, '.cache/tools');
 
-const images = Object.fromEntries(
-  ['actionlint', 'hadolint', 'lychee', 'gitleaks', 'zizmor', 'checkov', 'trivy'].map((name) => [
-    name,
-    throughMirror(pinnedImage(name)),
-  ]),
-) as Record<
-  'actionlint' | 'hadolint' | 'lychee' | 'gitleaks' | 'zizmor' | 'checkov' | 'trivy',
-  string
->;
+/** A tool's pinned image, looked up only when that tool runs. */
+const image = (name: string): string => throughMirror(pinnedImage(name));
 
 function inContainer(image: string, args: string[], options: string[] = []): void {
   run('docker', [
@@ -145,7 +138,7 @@ async function scanImage(tag: string): Promise<void> {
     `${binary}:/out`,
     '--entrypoint',
     'cp',
-    images.trivy,
+    image('trivy'),
     '/usr/local/bin/trivy',
     '/out/trivy',
   ]);
@@ -198,7 +191,7 @@ async function scanDockerfile(dockerfile: string): Promise<void> {
 
 async function runTrivy(): Promise<void> {
   for (const lockfile of files('*package-lock.json', '*uv.lock')) {
-    inContainer(images.trivy, ['fs', '--scanners=vuln', ...trivyPolicy, lockfile]);
+    inContainer(image('trivy'), ['fs', '--scanners=vuln', ...trivyPolicy, lockfile]);
   }
   for (const dockerfile of imagesToScan(dockerfiles())) await scanDockerfile(dockerfile);
 }
@@ -206,13 +199,13 @@ async function runTrivy(): Promise<void> {
 const tools = new Map<string, () => void | Promise<void>>(
   Object.entries({
     actionlint: () => {
-      inContainer(images.actionlint, []);
+      inContainer(image('actionlint'), []);
     },
     hadolint: () => {
-      inContainer(images.hadolint, ['hadolint', '--failure-threshold', 'info', ...dockerfiles()]);
+      inContainer(image('hadolint'), ['hadolint', '--failure-threshold', 'info', ...dockerfiles()]);
     },
     lychee: () => {
-      inContainer(images.lychee, [
+      inContainer(image('lychee'), [
         '--offline',
         '--include-fragments',
         '--no-progress',
@@ -222,15 +215,15 @@ const tools = new Map<string, () => void | Promise<void>>(
     // History, staged changes, then unstaged changes; ignored files never reach the repo.
     gitleaks: () => {
       const options = ['--redact', '--no-banner'];
-      inContainer(images.gitleaks, ['git', ...options, '.']);
-      inContainer(images.gitleaks, ['git', '--pre-commit', '--staged', ...options, '.']);
-      inContainer(images.gitleaks, ['git', '--pre-commit', ...options, '.']);
+      inContainer(image('gitleaks'), ['git', ...options, '.']);
+      inContainer(image('gitleaks'), ['git', '--pre-commit', '--staged', ...options, '.']);
+      inContainer(image('gitleaks'), ['git', '--pre-commit', ...options, '.']);
     },
     zizmor: () => {
-      inContainer(images.zizmor, ['--offline', '--persona=pedantic', '.github']);
+      inContainer(image('zizmor'), ['--offline', '--persona=pedantic', '.github']);
     },
     checkov: () => {
-      inContainer(images.checkov, ['--directory', '/repo', '--quiet', '--compact']);
+      inContainer(image('checkov'), ['--directory', '/repo', '--quiet', '--compact']);
     },
     trivy: runTrivy,
     image: () => scanImage(process.argv[3] ?? ''),

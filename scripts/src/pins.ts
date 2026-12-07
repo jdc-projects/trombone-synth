@@ -34,9 +34,9 @@ export const PINS: Pin[] = [
     checked: '2026-11-29',
   },
   {
-    what: 'uv in CI',
-    files: ['.github/actions/setup/action.yml'],
-    note: "the same version as apps/model/Dockerfile's uv stage, which Dependabot updates",
+    what: 'uv in CI and on the training pod',
+    files: ['.github/actions/setup/action.yml', 'apps/model/pod/train.sh'],
+    note: "the same version as apps/model/Dockerfile's uv stage, which Dependabot updates; a test fails until they match",
     checked: '2026-11-30',
   },
   {

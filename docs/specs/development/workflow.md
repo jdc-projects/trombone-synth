@@ -51,12 +51,17 @@ and are squash-merged after review like any other; nothing merges itself.
   never reaches `trunk`. Each ecosystem's minor and patch updates share one pull request; each
   major has its own. Ranges stay at their majors, so an update within one moves only the lockfile.
 - **The worker's dependencies** (uv, and `apps/model/Dockerfile`) come monthly: each update means a
-  new worker image, a Runpod rollout and a new listening pool. A PyTorch update comes alone;
-  update the training pod's image in `infra/images/pinned.dockerfile` with it.
+  new worker image, a Runpod rollout and a new listening pool. A PyTorch update, version or
+  security, comes alone; update the training pod's image in `infra/images/pinned.dockerfile` with
+  it.
+- **Versions that move together** fail a test until they match: uv in the worker's Dockerfile,
+  CI's setup action and the training pod (`apps/model/pod/train.sh`, with its checksum); and the
+  Postgres in `infra/compose.yaml` and the deployed one. Update the rest in the same pull request.
 - **Images pinned outside Dockerfiles and Compose** (the lint and security tools, the training
   pod, the database) live in `infra/images/pinned.dockerfile`, which the scripts and OpenTofu read
   and Dependabot updates. Name Docker Hub images there as on Docker Hub: the mirror lists only the
-  tags someone has pulled through it.
+  tags someone has pulled through it. The Dockerfiles and Compose name their popular images
+  through the mirror, which lists new tags soon after release.
 - **What Dependabot cannot update** (runtimes, the uv and OpenTofu CLIs in CI, Opengrep, the
   homelab modules) is listed in `scripts/src/pins.ts`. Each records when it was last confirmed
   current; a weekly workflow fails once one goes unconfirmed for 90 days. To confirm one, update

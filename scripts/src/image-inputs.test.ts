@@ -51,6 +51,13 @@ describe('image inputs hash', () => {
     expect(reaches(['scripts/src/tool.ts'], inputsOf('web') ?? [])).toBe(true);
   });
 
+  it('rebuilds and rescans the app images when a scanner is updated', () => {
+    const scanner = ['infra/images/pinned.dockerfile'];
+    expect(reaches(scanner, inputsOf('api') ?? [])).toBe(true);
+    expect(reaches(scanner, inputsOf('web') ?? [])).toBe(true);
+    expect(reaches(scanner, inputsOf('model') ?? [])).toBe(false);
+  });
+
   it('does not rebuild the worker for a change to the API’s contract', () => {
     const worker = inputsOf('model') ?? [];
     expect(reaches(['packages/contracts/generated/openapi.json'], worker)).toBe(false);

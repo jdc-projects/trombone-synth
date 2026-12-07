@@ -25,6 +25,8 @@ export function suite(
       // local worker while the tests render on it.
       env: { LISTENING_POOL: 'off', ...options.env },
       url: `${baseURL}${readyPath}`,
+      // A fresh CI runner pulls every image first, which alone can take a minute when runners are busy.
+      timeout: 180_000,
       reuseExistingServer: false,
       stdout: process.env['CI'] ? 'pipe' : 'ignore',
       gracefulShutdown: { signal: 'SIGTERM', timeout: 30_000 },

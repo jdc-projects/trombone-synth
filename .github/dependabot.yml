@@ -45,6 +45,8 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    # As for npm: ranges stay at their majors.
+    versioning-strategy: increase-if-necessary
     labels: [dependencies, python]
     groups:
       # On its own: the training pod's image (infra/images/pinned.dockerfile) must move with it.

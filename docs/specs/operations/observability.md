@@ -13,8 +13,10 @@ Uses the homelab's Grafana, Prometheus, Tempo, Loki and Sentry. Everything is de
 
 Everything at runtime reports to one Sentry project, `trombone-synth`: the browser, the web server,
 the API, the listening pool job and the worker, each event tagged with its `component` (`browser`,
-`web`, `api`, `listening-pool`, `worker`) and carrying the environment and, but for the pool job,
-whose pod cannot change with each commit, the release. Training is not runtime and does not report
+`web`, `api`, `listening-pool`, `worker`) and carrying the environment and the release. The
+release is the commit, with two exceptions. The pool job's pod cannot change with each commit, so it
+reports none. The worker reports its image (`worker@<digest>`), because any change to its settings
+replaces every worker. Training is not runtime and does not report
 to it. Sentry receives no request content. The web server, API and pool job trace with one
 OpenTelemetry SDK each (`packages/observability`), set up in code: its spans go to the homelab's
 collector, which passes them to Tempo, and to the project's OTLP endpoint, and Sentry attaches each

@@ -19,8 +19,8 @@ resource "runpod_serverless_endpoint" "worker" {
   registry = runpod_registry.ghcr.id
   disk     = 10
   # Not the collector's address: it is inside the cluster, which the worker cannot reach. Its release
-  # is its image, not the commit: any change here replaces every worker, so it must change only
-  # with the image.
+  # is its image, not the commit: any change here replaces every worker, so nothing here may change
+  # with each commit.
   env = merge({ for name, value in local.reporting_env : name => value if name != "OTEL_EXPORTER_OTLP_ENDPOINT" }, {
     APP_VERSION = "worker@${substr(split("@sha256:", var.worker_image)[1], 0, 12)}"
     # A worker placed without a usable GPU refuses to start rather than render on the CPU.

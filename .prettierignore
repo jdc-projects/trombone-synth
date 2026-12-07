@@ -12,3 +12,5 @@ LICENSE
 **/playwright-report/
 **/.stryker-tmp/
 **/mutants/
+# Vendored from SchemaStore.
+scripts/schemas/

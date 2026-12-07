@@ -32,8 +32,8 @@ resource "kubernetes_manifest" "database" {
     }
 
     spec = {
-      # The Postgres the local stack and the tests run (infra/compose.yaml), as CloudNativePG builds it.
-      imageName = "ghcr.io/cloudnative-pg/postgresql:19.0-standard-trixie@sha256:9a7265791a44b34f03d87782b3e727b2b5ced6e0cad518ed14818bd25265a587"
+      # Pinned in infra/images/pinned.dockerfile, where Dependabot keeps it current.
+      imageName = regex("(?m)^FROM (\\S+) AS database$", file("${path.module}/../images/pinned.dockerfile"))[0]
 
       instances = local.database_instances
 

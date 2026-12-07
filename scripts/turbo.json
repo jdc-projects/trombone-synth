@@ -1,7 +1,20 @@
 {
   "extends": ["//"],
   "tasks": {
-    "typecheck": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/infra/routing/**"] },
-    "test:unit": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/infra/routing/**"] }
+    "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/infra/routing/**"]
+    },
+    "test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/infra/routing/**",
+        "$TURBO_ROOT$/infra/images/**",
+        "$TURBO_ROOT$/infra/compose.yaml",
+        "$TURBO_ROOT$/.github/dependabot.yml",
+        "$TURBO_ROOT$/.github/actions/setup/action.yml",
+        "$TURBO_ROOT$/apps/model/Dockerfile",
+        "$TURBO_ROOT$/apps/model/pod/train.sh"
+      ]
+    }
   }
 }

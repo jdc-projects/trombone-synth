@@ -1,0 +1,32 @@
+name: Check manual pins
+
+# Versions Dependabot cannot update are confirmed by hand; this fails once one has gone unconfirmed
+# too long (scripts/src/pins.ts).
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pins
+  cancel-in-progress: true
+
+jobs:
+  pins:
+    name: Manual pins confirmed recently
+    runs-on: self-hosted
+    timeout-minutes: 5
+    permissions:
+      contents: read # check out the code
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # Needs no dependencies.
+      - run: node scripts/src/pins.ts

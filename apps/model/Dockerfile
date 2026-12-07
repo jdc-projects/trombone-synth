@@ -3,8 +3,10 @@
 # untrained stand-ins:
 #   docker build -f apps/model/Dockerfile .
 #
-# One stage, so the CUDA build of PyTorch (about 7 GB installed) is stored once: uv is mounted for
-# the installs rather than copied in, and keeps no cache.
+# The image is one stage, so the CUDA build of PyTorch (about 7 GB installed) is stored once: uv is
+# mounted for the installs rather than copied in, and keeps no cache. Its image is named so that
+# Dependabot updates it; the setup action (.github/actions/setup) runs the same version.
+FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 FROM mirror.gcr.io/library/python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1
 WORKDIR /repo/apps/model
@@ -20,11 +22,11 @@ RUN rm -rf /usr/local/lib/python3.13/site-packages/pip* /usr/local/bin/pip*
 COPY apps/model/pyproject.toml apps/model/uv.lock apps/model/.python-version ./
 # Dependencies first, so a code change does not reinstall them. Serving renders on a GPU, with
 # PyTorch's CUDA build, whose wheels bring the CUDA libraries; Runpod's hosts supply the driver.
-RUN --mount=type=bind,from=ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f,source=/uv,target=/usr/local/bin/uv \
+RUN --mount=type=bind,from=uv,source=/uv,target=/usr/local/bin/uv \
     uv sync --locked --no-default-groups --group cuda --no-install-project
 COPY apps/model/src ./src
 COPY apps/model/configs ./configs
-RUN --mount=type=bind,from=ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f,source=/uv,target=/usr/local/bin/uv \
+RUN --mount=type=bind,from=uv,source=/uv,target=/usr/local/bin/uv \
     uv sync --locked --no-default-groups --group cuda
 COPY apps/model/models ./models
 ARG FIXTURE=0

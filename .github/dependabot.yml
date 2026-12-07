@@ -1,0 +1,168 @@
+# How updates arrive and are reviewed: docs/specs/development/workflow.md#dependency-updates.
+#
+# Version updates come weekly (the worker's monthly), after a week's cooldown, so a release pulled
+# within days never reaches trunk. Each ecosystem's minor and patch updates share one pull request;
+# each major has its own. Security updates come as soon as an advisory is published, without a
+# cooldown, grouped apart from version updates so a fix waits for nothing else. Majors held back on
+# purpose are ignored with the reason beside them. What Dependabot cannot update is in
+# scripts/src/pins.ts.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    # Ranges stay at their majors: updates within one only move the lockfile.
+    versioning-strategy: increase-if-necessary
+    labels: [dependencies, javascript]
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ['*']
+      npm:
+        applies-to: version-updates
+        update-types: [minor, patch]
+    ignore:
+      # docs/decisions/0005-typescript-and-eslint-majors.md
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      - dependency-name: eslint
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@eslint/js'
+        update-types: ['version-update:semver-major']
+      # Moves with the Node.js major in .nvmrc (scripts/src/pins.ts).
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  # Monthly: a new lockfile means a new worker image, a Runpod rollout and a new listening pool.
+  - package-ecosystem: uv
+    directory: /apps/model
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [dependencies, python]
+    groups:
+      uv-security:
+        applies-to: security-updates
+        patterns: ['*']
+      # On its own: the training pod's image (infra/images/pinned.dockerfile) must move with it.
+      pytorch:
+        applies-to: version-updates
+        patterns: [torch]
+      uv:
+        applies-to: version-updates
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directories: [/, /.github/actions/*]
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    labels: [dependencies, github-actions]
+    groups:
+      actions-security:
+        applies-to: security-updates
+        patterns: ['*']
+      actions:
+        applies-to: version-updates
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories: [/apps/api, /apps/web]
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    labels: [dependencies, docker]
+    groups:
+      docker-apps:
+        applies-to: version-updates
+        update-types: [minor, patch]
+    ignore:
+      # Moves with the Node.js major in .nvmrc (scripts/src/pins.ts).
+      - dependency-name: '*/node'
+        update-types: ['version-update:semver-major']
+
+  # Monthly, as for uv: the worker image.
+  - package-ecosystem: docker
+    directory: /apps/model
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [dependencies, docker]
+    groups:
+      docker-worker:
+        applies-to: version-updates
+        update-types: [minor, patch]
+    ignore:
+      # Moves with apps/model/.python-version and requires-python (scripts/src/pins.ts).
+      - dependency-name: '*/python'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+
+  - package-ecosystem: docker
+    directory: /infra/images
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    labels: [dependencies, docker]
+    groups:
+      docker-pinned:
+        applies-to: version-updates
+        update-types: [minor, patch]
+    ignore:
+      # Moves with the locked PyTorch (the uv ecosystem's pytorch group), not alone.
+      - dependency-name: runpod/pytorch
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
+      # A new Postgres major needs a planned upgrade of the database's data.
+      - dependency-name: cloudnative-pg/postgresql
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: docker-compose
+    directory: /infra
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    labels: [dependencies, docker]
+    groups:
+      compose:
+        applies-to: version-updates
+        update-types: [minor, patch]
+    ignore:
+      # Matches the deployed database (infra/images/pinned.dockerfile), whose major is held.
+      - dependency-name: '*/postgres'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: opentofu
+    directory: /infra/iac
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    labels: [dependencies, opentofu]
+    groups:
+      opentofu:
+        applies-to: version-updates
+        update-types: [minor, patch]
+    ignore:
+      # The minor the homelab's other Sentry consumers run against its server (versions.tf).
+      - dependency-name: jianyuan/sentry
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']

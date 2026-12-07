@@ -5,6 +5,7 @@
 import type { TrainedVariant } from '@trombone-synth/contracts';
 
 import type { GitHub, Release } from '../github.ts';
+import { pinnedImage } from '../pinned-images.ts';
 import { RunpodError, secretReference, type CreatePod, type Pod, type Runpod } from '../runpod.ts';
 
 export type Model = 'professional' | 'mine';
@@ -14,9 +15,6 @@ type Trigger = 'local' | 'actions';
 export const POD_PREFIX = 'trombone-synth-train-';
 /** Training refuses to start below this balance in USD (docs/specs/operations/budget.md). */
 export const BALANCE_FLOOR = 150;
-// The stock image whose CUDA and PyTorch match the locked build; Runpod hosts often cache it.
-const IMAGE =
-  'runpod/pytorch:2.2.0-cu1320-torch2150-ubuntu2404@sha256:be2b1487f7e8bf5f9d5c1f8cabbf62538d69e14093378ccc89febfc5ff678e65';
 const MIN_CUDA = '13.2';
 export const SECRETS = {
   release: 'trombone-synth-release-token',
@@ -223,7 +221,7 @@ function podBody(
 ): (gpu: string) => CreatePod {
   return (gpu) => ({
     name: podName(request.model, request.variant, request.smoke),
-    image: IMAGE,
+    image: pinnedImage('training'),
     gpu: { id: gpu, count: 1, minCudaVersion: MIN_CUDA },
     cloud: 'SECURE',
     disk: 40,

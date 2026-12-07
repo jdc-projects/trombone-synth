@@ -38,6 +38,22 @@ first training run. Secret purposes and scopes are listed in
    The pull token expires: the cluster cannot pull new images until it is replaced. The first
    deployment needs only the cluster values, the basic auth pair and the pull token.
 
+4. Turn on Dependabot (Settings → Code security): the dependency graph, Dependabot alerts and
+   Dependabot security updates. Grouping security updates comes from `.github/dependabot.yml`.
+
+   ```bash
+   gh api -X PUT repos/jdc-projects/trombone-synth/vulnerability-alerts
+   gh api -X PUT repos/jdc-projects/trombone-synth/automated-security-fixes
+   for label in dependencies javascript python github-actions docker opentofu; do
+     gh label create "$label" --force
+   done
+   ```
+
+   CI needs no secrets, so Dependabot needs none of its own.
+
 ## Validation
 
 `gh secret list` and `gh variable list` show every name above.
+`gh api repos/jdc-projects/trombone-synth/automated-security-fixes` shows `"enabled":true`, and
+Insights → Dependency graph → Dependabot lists every ecosystem in `.github/dependabot.yml` without
+errors.

@@ -5,6 +5,8 @@ skip-path:
   - .cache
   - .next
   - .terraform
+  # A list of pinned images that nothing builds or runs (see the file).
+  - infra/images
 skip-check:
   # Authentication is applied at the edge, so the API declares no security scheme.
   - CKV_OPENAPI_4

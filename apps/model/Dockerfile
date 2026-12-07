@@ -6,7 +6,7 @@
 # The image is one stage, so the CUDA build of PyTorch (about 7 GB installed) is stored once: uv is
 # mounted for the installs rather than copied in, and keeps no cache. Its image is named so that
 # Dependabot updates it; the setup action (.github/actions/setup) runs the same version.
-FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
 FROM mirror.gcr.io/library/python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1
 WORKDIR /repo/apps/model

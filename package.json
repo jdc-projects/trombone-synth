@@ -4,7 +4,7 @@
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
-  "packageManager": "npm@11.20.0",
+  "packageManager": "npm@11.21.3",
   "engines": {
     "node": "^26"
   },
@@ -87,7 +87,13 @@
     "typescript": "^6"
   },
   "overrides": {
+    "@nestjs/cli": {
+      "minimatch": "^11.0.11"
+    },
     "effect": "^3",
+    "engine.io-client": {
+      "ws": "^8.23.0"
+    },
     "openapi-typescript": {
       "typescript": "$typescript"
     },

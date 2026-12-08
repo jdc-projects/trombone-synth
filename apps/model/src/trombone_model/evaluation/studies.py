@@ -76,7 +76,7 @@ class Renders:
             self.made[melody, voice] = rendered
         return self.made[melody, voice]
 
-    def of(self, models: dict[str, Model], variant: str) -> "Renders":
+    def of(self, models: dict[str, Model], variant: str) -> Renders:
         """The same melodies through another variant's models, kept in a folder of its own."""
         return Renders(models, self.inputs, self.out / "variants" / variant)
 

@@ -1,7 +1,7 @@
 [project]
 name = "trombone-model"
 version = "0.0.0"
-requires-python = ">=3.13,<3.14"
+requires-python = ">=3.15,<3.16"
 license = "GPL-3.0-only"
 dependencies = [
   "httpx>=0.29,<0.30",

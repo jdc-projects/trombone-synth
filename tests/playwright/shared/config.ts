@@ -7,10 +7,11 @@ export function suite(
   testDir: string,
   stackArgs: string,
   readyPath: string,
-  options: { setup?: string; env?: Record<string, string> } = {},
+  options: { setup?: string; env?: Record<string, string>; timeout?: number } = {},
 ) {
   return defineConfig({
     testDir,
+    ...(options.timeout ? { timeout: options.timeout } : {}),
     outputDir: `test-results/${testDir}`,
     forbidOnly: Boolean(process.env['CI']),
     retries: 0,

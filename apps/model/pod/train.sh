@@ -10,8 +10,8 @@ set -euo pipefail
 log() { printf '%s train: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 
 # uv by checksum, so the pod installs exactly what was reviewed.
-uv_version=0.13.10
-uv_sha256=bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c
+uv_version=0.13.13
+uv_sha256=f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9
 log "installing uv $uv_version"
 curl -fsSL -o /tmp/uv.tar.gz \
   "https://github.com/astral-sh/uv/releases/download/$uv_version/uv-x86_64-unknown-linux-gnu.tar.gz"

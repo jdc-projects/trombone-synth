@@ -23,37 +23,37 @@ export const MAX_AGE_DAYS = 90;
 export const PINS: Pin[] = [
   {
     what: 'Node.js major',
-    files: ['.nvmrc', 'apps/api/Dockerfile', 'apps/web/Dockerfile'],
-    note: 'and @types/node in each package.json',
-    checked: '2026-11-29',
+    files: ['.nvmrc', 'package.json', 'apps/api/Dockerfile', 'apps/web/Dockerfile'],
+    note: 'engines, and @types/node in each package.json; packageManager names the npm the latest release bundles',
+    checked: '2026-12-08',
   },
   {
     what: 'Python minor',
     files: ['apps/model/.python-version', 'apps/model/pyproject.toml', 'apps/model/Dockerfile'],
     note: "requires-python, and the Dockerfile's base image and site-packages path",
-    checked: '2026-11-29',
+    checked: '2026-12-08',
   },
   {
     what: 'uv in CI and on the training pod',
     files: ['.github/actions/setup/action.yml', 'apps/model/pod/train.sh'],
     note: "the same version as apps/model/Dockerfile's uv stage, which Dependabot updates; a test fails until they match",
-    checked: '2026-11-30',
+    checked: '2026-12-08',
   },
   {
     what: 'OpenTofu CLI',
     files: ['.github/workflows/ci.yml', '.github/workflows/deploy.yml'],
-    checked: '2026-11-29',
+    checked: '2026-12-08',
   },
   {
     what: 'Opengrep binary and rules',
     files: ['scripts/src/tool.ts'],
-    checked: '2026-11-29',
+    checked: '2026-12-08',
   },
   {
     what: 'Homelab OpenTofu modules',
     files: ['infra/iac/ingress.tf', 'infra/iac/observability.tf'],
     note: 'the commit in each module source',
-    checked: '2026-11-29',
+    checked: '2026-12-08',
   },
 ];
 

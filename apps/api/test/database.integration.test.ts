@@ -21,27 +21,32 @@ function vote(winner = 'professional', loser = 'sampled'): Vote {
 }
 
 describe('the database', () => {
-  it('has no drift between the schema and the migrations applied to it', () => {
-    const { status, stdout, stderr } = spawnSync(
-      'npx',
-      [
-        'prisma',
-        'migrate',
-        'diff',
-        '--from-config-datasource',
-        '--to-schema',
-        'prisma/schema.prisma',
-        '--exit-code',
-      ],
-      {
-        cwd: path.resolve(import.meta.dirname, '..'),
-        env: { ...process.env, DATABASE_URL: inject('databaseUrl') },
-        encoding: 'utf8',
-      },
-    );
+  // Runs the Prisma CLI, which can take several seconds on a busy CI runner.
+  it(
+    'has no drift between the schema and the migrations applied to it',
+    { timeout: 30_000 },
+    () => {
+      const { status, stdout, stderr } = spawnSync(
+        'npx',
+        [
+          'prisma',
+          'migrate',
+          'diff',
+          '--from-config-datasource',
+          '--to-schema',
+          'prisma/schema.prisma',
+          '--exit-code',
+        ],
+        {
+          cwd: path.resolve(import.meta.dirname, '..'),
+          env: { ...process.env, DATABASE_URL: inject('databaseUrl') },
+          encoding: 'utf8',
+        },
+      );
 
-    expect({ status, stdout, stderr }).toMatchObject({ status: 0 });
-  });
+      expect({ status, stdout, stderr }).toMatchObject({ status: 0 });
+    },
+  );
 
   it('keeps nothing but totals', async () => {
     const prisma = database();

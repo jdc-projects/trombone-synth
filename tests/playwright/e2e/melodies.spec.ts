@@ -71,8 +71,10 @@ test('shows the curves for a library melody, slides intact, without leaving the 
   await pick(page, /Professional model/);
   await page.getByRole('button', { name: 'Render' }).click();
 
+  // Shown once the render answers, which can wait behind another test's render on the one worker.
   await expect(page.getByRole('main').getByRole('status')).toContainText(
     'Every note is within this voice’s range.',
+    { timeout: 60_000 },
   );
   await page.getByRole('button', { name: 'What the model hears' }).click();
   await expect(page.getByRole('figure', { name: /Curves sent to the model/ })).toBeVisible();

@@ -33,7 +33,7 @@ class Batch:
     loudness_db: Tensor
     voice: Tensor
 
-    def to(self, device: torch.device) -> "Batch":
+    def to(self, device: torch.device) -> Batch:
         return Batch(
             *(
                 tensor.to(device)

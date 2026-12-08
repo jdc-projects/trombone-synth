@@ -92,7 +92,7 @@ def test_marks_a_turned_down_render_failed(monkeypatch: pytest.MonkeyPatch) -> N
     class Span:
         status = "ok"
 
-        def __enter__(self) -> "Span":
+        def __enter__(self) -> Span:
             return self
 
         def __exit__(self, *_: object) -> None:

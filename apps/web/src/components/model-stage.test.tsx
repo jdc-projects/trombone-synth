@@ -28,9 +28,16 @@ function Harness({
   voice = 'professional',
   variant = 'default',
   trained = true,
-}: Readonly<{ choice?: Choice; voice?: VoiceId; variant?: VariantId; trained?: boolean }>) {
+  lookUp = false,
+}: Readonly<{
+  choice?: Choice;
+  voice?: VoiceId;
+  variant?: VariantId;
+  trained?: boolean;
+  lookUp?: boolean;
+}>) {
   const [asked, setAsked] = useState(false);
-  const { state, retry } = useModelRender(choice, voice, variant, asked);
+  const { state, retry } = useModelRender(choice, voice, variant, asked, lookUp);
   return (
     <>
       <ModelStage
@@ -286,4 +293,94 @@ describe('A model source', () => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(fetch.mock.calls.length).toBe(asked);
   }, 15_000);
+
+  describe('with a render already kept', () => {
+    const kept = {
+      id: 'kept-1',
+      status: 'completed',
+      elapsedSeconds: 0,
+      modelVersion: 'model-professional-1',
+    };
+
+    /** The API's lookup answers `render`; audio is served; nothing else should be asked. */
+    function lookupApi(lookup: () => Response) {
+      const fetch = vi.fn((url: string) => {
+        if (url === '/api/v1/renders/lookup') return Promise.resolve(lookup());
+        if (url.endsWith('/audio')) return Promise.resolve(new Response(new Uint8Array(4)));
+        return Promise.resolve(
+          Response.json({ curves, notesMoved: 0, notesClamped: 0, job: null }, { status: 200 }),
+        );
+      });
+      vi.stubGlobal('fetch', fetch);
+      return fetch;
+    }
+
+    it('plays it without Render being pressed, starting nothing', async () => {
+      const fetch = lookupApi(() =>
+        Response.json({ render: { curves, notesMoved: 0, notesClamped: 0, job: kept } }),
+      );
+
+      renderWithQueries(<Harness lookUp />);
+
+      expect(await screen.findByText('Ready: model-professional-1')).toBeDefined();
+      expect(screen.queryByRole('button', { name: /Render/ })).toBeNull();
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/v1/renders/lookup',
+        expect.objectContaining({
+          method: 'POST',
+          body: '{"voice":"professional","melody":"scale"}',
+        }),
+      );
+      expect(fetch).toHaveBeenCalledWith('/api/v1/renders/kept-1/audio', expect.anything());
+      expect(fetch.mock.calls.filter(([url]) => url === '/api/v1/renders')).toHaveLength(0);
+    });
+
+    it('says it is checking, then offers Render when none is kept', async () => {
+      let answer: (response: Response) => void = () => undefined;
+      const fetch = vi.fn(
+        (url: string) =>
+          new Promise<Response>((resolve) => {
+            if (url === '/api/v1/renders/lookup') answer = resolve;
+          }),
+      );
+      vi.stubGlobal('fetch', fetch);
+
+      renderWithQueries(<Harness lookUp />);
+      expect(await screen.findByText('Checking for a saved render…')).toBeDefined();
+      answer(Response.json({ render: null }));
+
+      expect(await screen.findByRole('button', { name: /Render/ })).toBeDefined();
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for a render on retry when the kept one cannot be fetched', async () => {
+      const fetch = vi.fn((url: string) => {
+        if (url === '/api/v1/renders/lookup') {
+          return Promise.resolve(
+            Response.json({ render: { curves, notesMoved: 0, notesClamped: 0, job: kept } }),
+          );
+        }
+        if (url.endsWith('/audio')) return Promise.resolve(new Response(null, { status: 404 }));
+        return Promise.resolve(
+          Response.json({ curves, notesMoved: 0, notesClamped: 0, job: null }, { status: 200 }),
+        );
+      });
+      vi.stubGlobal('fetch', fetch);
+
+      renderWithQueries(<Harness lookUp />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+      await vi.waitFor(() => {
+        expect(fetch.mock.calls.filter(([url]) => url === '/api/v1/renders')).toHaveLength(1);
+      });
+    });
+
+    it('offers Render when the lookup fails', async () => {
+      lookupApi(() => new Response(null, { status: 503 }));
+
+      renderWithQueries(<Harness lookUp />);
+
+      expect(await screen.findByRole('button', { name: /Render/ })).toBeDefined();
+    });
+  });
 });

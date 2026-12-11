@@ -143,6 +143,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/renders/lookup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['RendersController_lookup_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/renders/kept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['RendersController_kept_v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/renders/{id}': {
     parameters: {
       query?: never;
@@ -708,6 +740,167 @@ export interface operations {
         };
       };
       /** @description Rendering is unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+    };
+  };
+  RendersController_lookup_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json':
+          | {
+              /** @enum {string} */
+              voice: 'professional' | 'open' | 'cup' | 'harmon';
+              /** @enum {string} */
+              variant?: 'default' | 'longer' | 'larger' | 'larger-longer';
+              melody: string;
+            }
+          | {
+              /** @enum {string} */
+              voice: 'professional' | 'open' | 'cup' | 'harmon';
+              /** @enum {string} */
+              variant?: 'default' | 'longer' | 'larger' | 'larger-longer';
+              /** Format: base64 */
+              midiBase64: string;
+            };
+      };
+    };
+    responses: {
+      /** @description The kept render of the melody, with its curves; null if none is kept */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            render: {
+              curves: {
+                /** @enum {number} */
+                frameRate: 250;
+                f0Hz: number[];
+                loudnessDb: number[];
+              };
+              notesMoved: number;
+              notesClamped: number;
+              job: {
+                id: string;
+                /** @enum {string} */
+                status: 'queued' | 'starting' | 'running' | 'completed' | 'failed';
+                elapsedSeconds: number;
+                error?: string;
+                modelVersion?: string;
+              } | null;
+            } | null;
+          };
+        };
+      };
+      /** @description Malformed request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description No melody with this id */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description Not a readable melody, or longer than 60 s */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description Rendering is unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+    };
+  };
+  RendersController_kept_v1: {
+    parameters: {
+      query: {
+        voice: 'professional' | 'open' | 'cup' | 'harmon';
+        variant?: 'default' | 'longer' | 'larger' | 'larger-longer';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The library melodies whose render in the voice and variant is kept */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            melodies: string[];
+          };
+        };
+      };
+      /** @description Malformed request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            statusCode: number;
+            message: string | string[];
+            error?: string;
+          };
+        };
+      };
+      /** @description The record of kept renders is unavailable */
       503: {
         headers: {
           [name: string]: unknown;

@@ -1,0 +1,23 @@
+meta {
+  name: Render lookup
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/v1/renders/lookup
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "voice": "professional",
+    "melody": "slide-showcase"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body: isJson
+}

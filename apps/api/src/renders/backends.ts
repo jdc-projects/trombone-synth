@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Valkey } from 'iovalkey';
 
+import { KeptRenders } from '../database/kept-renders.ts';
 import { VoicesService } from '../voices/voices.service.ts';
 import { storageFrom } from '../storage/s3.ts';
 import { renderStore, type RenderStore } from './render-store.ts';
@@ -50,7 +51,10 @@ export function storeFrom(env: Environment): RenderStore | null {
   return config ? renderStore(config) : null;
 }
 
-/** Readies storage for the deployed models when the API starts, and lets go of Valkey at the end. */
+/**
+ * Readies storage for the deployed models when the API starts, then makes the record of kept
+ * renders match it; lets go of Valkey at the end.
+ */
 @Injectable()
 export class RenderBackends implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('RenderBackends');
@@ -59,13 +63,33 @@ export class RenderBackends implements OnApplicationBootstrap, OnApplicationShut
     @Inject(VALKEY) private readonly valkey: Valkey | null,
     @Inject(RENDER_STORE) private readonly store: RenderStore | null,
     @Inject(VoicesService) private readonly voices: VoicesService,
+    @Inject(KeptRenders) private readonly kept: KeptRenders,
   ) {}
 
   /** Not awaited: the API serves while storage is readied, or while it is down. */
   onApplicationBootstrap(): void {
-    this.store?.prepare(this.voices.deployedVersions()).catch((error: unknown) => {
+    void this.ready();
+  }
+
+  /** Readies storage, then the record; the record is left as it was if either cannot be reached. */
+  async ready(): Promise<void> {
+    const store = this.store;
+    if (!store) return;
+    const deployed = this.voices.deployedVersions();
+    try {
+      await store.prepare(deployed);
+    } catch (error) {
       this.logger.warn(`Render storage could not be readied: ${String(error)}`);
-    });
+      return;
+    }
+    if (!this.kept.enabled) return;
+    try {
+      await this.kept.sync(deployed, (tag) => store.list(tag));
+    } catch (error) {
+      this.logger.warn(
+        `The record of kept renders could not be brought up to date: ${String(error)}`,
+      );
+    }
   }
 
   async onApplicationShutdown(): Promise<void> {

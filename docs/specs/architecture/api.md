@@ -13,6 +13,8 @@ pipes; the OpenAPI document is generated from the same schemas.
 | `GET /api/v1/melodies/{id}/midi`               | Library MIDI file                                                  |
 | `GET /api/v1/melodies/{id}/recordings/{voice}` | Real recording of a test tune (FLAC, as recorded)                  |
 | `POST /api/v1/renders`                         | Start a render from a library id or an uploaded MIDI file          |
+| `POST /api/v1/renders/lookup`                  | The kept render of a library id or uploaded file, if there is one  |
+| `GET /api/v1/renders/kept`                     | The library melodies rendered in a voice and variant               |
 | `GET /api/v1/renders/{id}`                     | Render status                                                      |
 | `GET /api/v1/renders/{id}/audio`               | Rendered audio (FLAC)                                              |
 | `POST /api/v1/listening/pairs`                 | The next blind pair of the [listening test](listening-test.md)     |
@@ -35,6 +37,19 @@ request while Valkey is unreachable `503`. Status is one of
 `queued`, `starting` (queued with no worker ready: a cold start), `running`, `completed`, `failed`.
 A job still queued after 10 minutes is cancelled.
 
+Two lookups never start a render, so cost nothing and take nothing from the limits
+([0023](../../decisions/0023-kept-render-record.md)):
+
+- `POST /api/v1/renders/lookup` takes the body of `POST /api/v1/renders` and answers `200` with
+  what it would give for a kept render (the curves and the completed job), or `null` when the
+  render is not kept or the voice's variant has no deployed model. It asks the record of kept
+  renders, then RustFS whether a render the record has is there; without an answer from the
+  record, it asks RustFS alone. It refuses what `POST /api/v1/renders` refuses, and answers `503`
+  while Valkey is unreachable.
+- `GET /api/v1/renders/kept?voice=…&variant=…` answers with the library melodies whose render in
+  that voice and variant (the default if left out) the record has; none for a variant with no
+  deployed model, and `503` while Postgres is unreachable.
+
 ## Limits and protection
 
 | Concern | Rule                                                                                                        |
@@ -52,6 +67,7 @@ The API keeps no state of its own, so it runs as several replicas.
 | What                                   | Where    | For how long                                         |
 | -------------------------------------- | -------- | ---------------------------------------------------- |
 | Finished renders                       | RustFS   | For good, until their model is no longer deployed    |
+| The record of finished renders         | Postgres | As long as the renders are kept                      |
 | Render jobs                            | Valkey   | 30 minutes; a job whose audio is in RustFS, 24 hours |
 | Per-client rate limit                  | Valkey   | A minute                                             |
 | A finished render while RustFS is down | Valkey   | 30 minutes                                           |
@@ -69,6 +85,14 @@ The API keeps no state of its own, so it runs as several replicas.
     taken from the limits. Its audio is served by the API, behind the same basic auth.
   - When the API starts it deletes every `renders/<tag>/` whose tag is not deployed. A 90-day
     lifecycle rule removes anything left behind. The volume's size (10 GiB) caps the rest.
+- **Kept renders are recorded.** Postgres records each kept render by its model tag and hash, and
+  when it was written, so the app can say which renders are kept without asking RustFS for each
+  ([database](database.md)). A row is added once a render is kept, by the API or the listening
+  pool job. When the API starts, after deleting the renders of tags no longer deployed, it forgets
+  their rows and makes the rows of each deployed tag match RustFS's listing, keeping rows written
+  while it reads. RustFS removes renders without telling the record (the lifecycle rule counts
+  from when each was written, and a full volume keeps nothing), so a row older than 89 days is not
+  counted, and a render the record has is looked for in RustFS before it is served as kept.
 - **Limits hold across replicas.** Valkey checks a client's rate, the day's count and whether the
   render is already under way, and records the new job, in one script, which it runs alone. Any
   replica can answer for any job; one at a time asks Runpod about it.
@@ -77,7 +101,9 @@ The API keeps no state of its own, so it runs as several replicas.
     instead.
   - With Valkey unreachable, every render request answers `503`: nothing renders without its
     spend limits. Voices, melodies and the curves of voices without a model still work.
-  - With Postgres unreachable, only voting stops.
+  - With Postgres unreachable, voting stops and `GET /api/v1/renders/kept` answers `503`. Renders
+    are still kept but not recorded (counted in `render_index_failures_total`), and the lookup asks
+    RustFS alone.
 - Neither Valkey nor RustFS is backed up: losing RustFS costs re-renders, and losing Valkey the
   day's count and the jobs under way. Valkey appends every write to disk, so a restart keeps both.
   Postgres is backed up nightly ([restore](../../runbooks/database-restore.md)).

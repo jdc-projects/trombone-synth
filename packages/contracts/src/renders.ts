@@ -58,3 +58,15 @@ export const renderSchema = z.object({
   job: renderJobSchema.nullable(),
 });
 export type Render = z.infer<typeof renderSchema>;
+
+/** Which library melodies are rendered in a voice and variant (the default if left out). */
+export const keptRendersQuerySchema = z.strictObject(chosen);
+export type KeptRendersQuery = z.infer<typeof keptRendersQuerySchema>;
+
+/** The library melodies whose render in the voice and variant is kept, so costs nothing to hear. */
+export const keptRendersSchema = z.object({ melodies: z.array(melodyIdSchema).max(100) });
+export type KeptRenders = z.infer<typeof keptRendersSchema>;
+
+/** A kept render of the melody, with its curves, as `POST /renders` gives it; null if none is kept. */
+export const renderLookupSchema = z.object({ render: renderSchema.nullable() });
+export type RenderLookup = z.infer<typeof renderLookupSchema>;

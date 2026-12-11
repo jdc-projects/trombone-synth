@@ -30,3 +30,4 @@ Format: **State** (`open`, `decided` or `superseded`), **Context**, **Decision**
 | [0020](0020-vote-storage.md)                 | Vote totals in Postgres, through Prisma                      | decided                                     |
 | [0021](0021-no-daily-render-cap.md)          | No daily render cap                                          | decided                                     |
 | [0022](0022-listening-pool-job.md)           | The listening pool is built by a Kubernetes job              | decided                                     |
+| [0023](0023-kept-render-record.md)           | A record of kept renders in Postgres                         | decided                                     |

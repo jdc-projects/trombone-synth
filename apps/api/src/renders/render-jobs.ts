@@ -5,6 +5,7 @@ import type { InferenceRequest, RenderJob, RenderStatus, VoiceId } from '@trombo
 import type { Valkey } from 'iovalkey';
 
 import type { Endpoint, EndpointJob } from './endpoint.client.ts';
+import { renderHash } from './render-hash.ts';
 import type { RenderStore } from './render-store.ts';
 
 /** Limits on what renders may cost: docs/specs/architecture/api.md#limits-and-protection. */
@@ -46,6 +47,14 @@ export interface RenderEvents {
   coldStart(voice: VoiceId): void;
   finished(voice: VoiceId, outcome: 'completed' | 'failed', job: EndpointJob | undefined): void;
   refused(reason: Refusal): void;
+  /** A render was kept in storage, but the record of kept renders could not be told. */
+  unrecorded?(): void;
+}
+
+/** The record of which renders storage keeps (`KeptRenders`): told of each, and asked first. */
+interface RenderRecord {
+  record(tag: string, hash: string): Promise<void>;
+  kept(tag: string, hashes: readonly string[]): Promise<Set<string>>;
 }
 
 interface Job {
@@ -110,6 +119,8 @@ export interface RenderJobsOptions {
   valkey: Valkey;
   /** Where finished renders are kept for good; without it they are held a while in Valkey. */
   store?: RenderStore;
+  /** The record of kept renders, told of each one stored; without it storage alone is asked. */
+  record?: RenderRecord;
   /**
    * What renders: the worker image, by digest. Inference code can change without a new model, so
    * it is part of a render's name too.
@@ -130,6 +141,7 @@ export class RenderJobs {
   private readonly events: RenderEvents;
   private readonly valkey: Valkey;
   private readonly store: RenderStore | undefined;
+  private readonly record: RenderRecord | undefined;
   private readonly renderer: string;
   private readonly now: () => number;
   private readonly prefix: string;
@@ -142,6 +154,7 @@ export class RenderJobs {
     this.events = options.events;
     this.valkey = options.valkey;
     this.store = options.store;
+    this.record = options.record;
     this.renderer = options.renderer ?? '';
     this.now = options.now ?? Date.now;
     this.prefix = options.prefix ?? '';
@@ -152,17 +165,7 @@ export class RenderJobs {
    * against; null for the app's own renders, such as the listening test's clips, which have none.
    */
   async start(input: InferenceRequest, version: string, client: string | null): Promise<RenderJob> {
-    const hash = createHash('sha256')
-      .update(
-        JSON.stringify([
-          this.renderer,
-          input.voice,
-          input.variant ?? 'default',
-          input.f0Hz,
-          input.loudnessDb,
-        ]),
-      )
-      .digest('hex');
+    const hash = this.hashOf(input);
     const job: Job = {
       id: randomUUID(),
       voice: input.voice,
@@ -173,17 +176,7 @@ export class RenderJobs {
       polledAt: 0,
     };
 
-    if (await this.store?.has(version, hash)) {
-      // One record per kept render, however often it is asked for: these requests take nothing
-      // from the limits, so they must not be able to fill Valkey either.
-      const id = `kept-${createHash('sha256').update(`${version}/${hash}`).digest('hex').slice(0, 32)}`;
-      const kept: Job = { ...job, id, status: 'completed', audio: 'stored' };
-      await this.shared(() =>
-        this.valkey.set(this.key('job', id), JSON.stringify(kept), 'PX', LIMITS.doneMs, 'NX'),
-      );
-      this.events.cached(input.voice);
-      return this.view(kept);
-    }
+    if (await this.store?.has(version, hash)) return this.keptJob(job);
 
     const answer = await this.shared(
       () =>
@@ -229,6 +222,37 @@ export class RenderJobs {
     return this.view(job);
   }
 
+  /** The render's name in storage, under its release. */
+  hashOf(input: InferenceRequest): string {
+    return renderHash(this.renderer, input);
+  }
+
+  /**
+   * The render of `input` with model `version` if storage keeps it, served as `start` serves it;
+   * otherwise undefined. Never starts a job. The record is asked first and storage confirms what
+   * it says is kept; without an answer from the record, storage alone is asked.
+   */
+  async kept(input: InferenceRequest, version: string): Promise<RenderJob | undefined> {
+    const hash = this.hashOf(input);
+    const recorded = await this.record?.kept(version, [hash]).then(
+      (kept) => kept.has(hash),
+      (error: unknown) => {
+        this.logger.warn(`The record of kept renders could not be asked: ${String(error)}`);
+        return undefined;
+      },
+    );
+    if (recorded === false || !(await this.store?.has(version, hash))) return undefined;
+    return this.keptJob({
+      id: '',
+      voice: input.voice,
+      version,
+      hash,
+      createdAt: this.now(),
+      status: 'completed',
+      polledAt: 0,
+    });
+  }
+
   /**
    * The job's progress, asking Runpod when it is still under way; undefined if unknown. Only the
    * request that asks waits for the answer, and not for long: others answer at once with what is
@@ -264,6 +288,21 @@ export class RenderJobs {
     if (job?.status !== 'completed') return undefined;
     if (job.audio === 'stored') return this.store?.get(job.version, job.hash);
     return (await this.shared(() => this.valkey.getBuffer(this.key('audio', id)))) ?? undefined;
+  }
+
+  /**
+   * One record per kept render, however often it is asked for: these requests take nothing from
+   * the limits, so they must not be able to fill Valkey either.
+   */
+  private async keptJob(job: Job): Promise<RenderJob> {
+    const { version, hash } = job;
+    const id = `kept-${createHash('sha256').update(`${version}/${hash}`).digest('hex').slice(0, 32)}`;
+    const kept: Job = { ...job, id, status: 'completed', audio: 'stored' };
+    await this.shared(() =>
+      this.valkey.set(this.key('job', id), JSON.stringify(kept), 'PX', LIMITS.doneMs, 'NX'),
+    );
+    this.events.cached(job.voice);
+    return this.view(kept);
   }
 
   private key(kind: string, id: string): string {
@@ -386,6 +425,11 @@ export class RenderJobs {
     // Storage being down costs the render's keeping, never the render.
     if (await this.store?.put(job.version, job.hash, audio)) {
       job.audio = 'stored';
+      // The record missing a render costs only its offer as kept, never the render.
+      await this.record?.record(job.version, job.hash).catch((error: unknown) => {
+        this.logger.warn(`Render ${job.id} was kept but not recorded: ${String(error)}`);
+        this.events.unrecorded?.();
+      });
     } else {
       job.audio = 'held';
       await this.valkey.set(this.key('audio', job.id), audio, 'PX', LIMITS.keepMs);

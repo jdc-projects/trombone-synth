@@ -95,8 +95,8 @@ function fileStem(choice: Choice, source: SourceId, voice: VoiceId, variant: Var
 }
 
 /**
- * Every source's sound for one melody: the browser's made at once, the models' only when asked
- * for, as each is paid for. Also what the panel shows for the chosen source.
+ * Every source's sound for one melody: the browser's made at once, the models' when already kept
+ * or once asked for, as each new one is paid for. Also what the panel shows for the chosen source.
  */
 export function useSources(
   choice: Choice,
@@ -112,21 +112,29 @@ export function useSources(
     'sampled-trombone': useBrowserSound(choice, 'sampled-trombone'),
     recording: useRecording(choice, voice, source === 'recording' && recorded.includes(voice)),
   };
-  const models = {
-    professional: useModelRender(
-      choice,
-      'professional',
-      variant,
-      asked.has(modelKey('professional', variant)),
-    ),
-    mine: useModelRender(choice, voice, variant, asked.has(modelKey(voice, variant))),
-  };
   const trained: Record<SourceId, boolean | undefined> = {
     'pitch-reference': undefined,
     'sampled-trombone': undefined,
     professional: isTrained(voices, 'professional', variant),
     mine: isTrained(voices, voice, variant),
     recording: undefined,
+  };
+  // A trained model's render already kept is found at once, as it costs nothing to hear.
+  const models = {
+    professional: useModelRender(
+      choice,
+      'professional',
+      variant,
+      asked.has(modelKey('professional', variant)),
+      trained.professional === true,
+    ),
+    mine: useModelRender(
+      choice,
+      voice,
+      variant,
+      asked.has(modelKey(voice, variant)),
+      trained.mine === true,
+    ),
   };
 
   const readiness: Record<SourceId, Readiness> = {

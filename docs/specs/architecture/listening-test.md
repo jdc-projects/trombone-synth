@@ -49,7 +49,8 @@ the same times, and a passage is the same timestamps in each.
 | Format   | Mono 16-bit FLAC at 48 kHz, the rate every source renders at                                                                                                                                                         |
 
 The model renders go through the API's own render path, asked for as the app asks for them, so
-they are kept with the app's renders and a render already made is not paid for again. They do not
+they are kept and recorded with the app's renders, the app plays them without a **Render** button,
+and a render already made is not paid for again. They do not
 count against any client's rate limit.
 
 ### Where it lives

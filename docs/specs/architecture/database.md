@@ -1,10 +1,16 @@
 # Database
 
-Postgres keeps the blind listening test's votes, and nothing else. Only totals are stored: how
+Postgres keeps the blind listening test's votes and a record of the renders kept in RustFS, and
+nothing else. Of votes only totals are stored: how
 often each clip was picked over each other clip of the same passage. A clip is named by what made
 it: its source, the model release (empty for the sampled trombone), the voice and
 the tune. Clips from different releases never share a count. There is no record of a single vote,
 a session, an address or a time, so there is no personal data.
+
+The record of kept renders has a row for each render RustFS keeps: its model tag, its hash and
+when it was written, nothing about who asked for it ([API](api.md#state),
+[0023](../../decisions/0023-kept-render-record.md)). RustFS is the truth; the record can always be
+made again from it, as the API does when it starts.
 
 A vote is counted by one statement,
 `INSERT … ON CONFLICT … DO UPDATE SET votes = vote_totals.votes + 1`, so votes arriving together
@@ -29,8 +35,9 @@ The cluster follows the homelab's pattern for every app's database:
   migration job read its `uri` as `DATABASE_URL`, so the password never passes through OpenTofu or
   the repository.
 - A pod monitor exposes CloudNativePG's metrics ([observability](../operations/observability.md)).
-- A network policy admits only the API, the migration job, the cluster's own instances, the
-  CloudNativePG operator and Prometheus, to the live cluster and to the copy a restore makes.
+- A network policy admits only the API, the listening pool job (which records the renders it
+  keeps), the migration job, the cluster's own instances, the CloudNativePG operator and
+  Prometheus, to the live cluster and to the copy a restore makes.
 
 ## Schema and migrations
 

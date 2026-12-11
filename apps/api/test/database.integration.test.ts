@@ -48,7 +48,7 @@ describe('the database', () => {
     },
   );
 
-  it('keeps nothing but totals', async () => {
+  it('keeps nothing but totals and the record of kept renders', async () => {
     const prisma = database();
 
     const tables = await prisma.$queryRaw<{ table_name: string }[]>`
@@ -60,6 +60,7 @@ describe('the database', () => {
 
     expect(tables.map(({ table_name }) => table_name)).toEqual([
       '_prisma_migrations',
+      'kept_renders',
       'vote_totals',
     ]);
     expect(columns.map(({ column_name }) => column_name)).toEqual([

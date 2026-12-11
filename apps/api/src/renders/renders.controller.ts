@@ -1,4 +1,16 @@
-import { Body, Controller, Get, Header, Inject, Param, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
@@ -11,11 +23,17 @@ import {
 } from '@nestjs/swagger';
 import {
   errorSchema,
+  keptRendersQuerySchema,
+  keptRendersSchema,
   renderJobSchema,
+  renderLookupSchema,
   renderRequestSchema,
   renderSchema,
+  type KeptRenders,
+  type KeptRendersQuery,
   type Render,
   type RenderJob,
+  type RenderLookup,
   type RenderRequest,
 } from '@trombone-synth/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -58,6 +76,43 @@ export class RendersController {
     const render = await this.renders.render(request, client(http));
     void reply.status(render.job ? 202 : 200);
     return render;
+  }
+
+  // Never starts a render, so costs nothing and takes nothing from the limits.
+  @Post('lookup')
+  @HttpCode(200)
+  @Header('cache-control', 'no-store')
+  @ApiOkResponse({
+    description: 'The kept render of the melody, with its curves; null if none is kept',
+    standardSchema: renderLookupSchema,
+  })
+  @ApiBadRequestResponse({ description: 'Malformed request', standardSchema: errorSchema })
+  @ApiNotFoundResponse({ description: 'No melody with this id', standardSchema: errorSchema })
+  @ApiUnprocessableEntityResponse({
+    description: 'Not a readable melody, or longer than 60 s',
+    standardSchema: errorSchema,
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'Rendering is unavailable',
+    standardSchema: errorSchema,
+  })
+  lookup(@Body({ schema: renderRequestSchema }) request: RenderRequest): Promise<RenderLookup> {
+    return this.renders.lookup(request);
+  }
+
+  @Get('kept')
+  @Header('cache-control', 'no-cache')
+  @ApiOkResponse({
+    description: 'The library melodies whose render in the voice and variant is kept',
+    standardSchema: keptRendersSchema,
+  })
+  @ApiBadRequestResponse({ description: 'Malformed request', standardSchema: errorSchema })
+  @ApiServiceUnavailableResponse({
+    description: 'The record of kept renders is unavailable',
+    standardSchema: errorSchema,
+  })
+  kept(@Query({ schema: keptRendersQuerySchema }) query: KeptRendersQuery): Promise<KeptRenders> {
+    return this.renders.keptMelodies(query);
   }
 
   @Get(':id')

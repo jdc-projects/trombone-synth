@@ -42,6 +42,7 @@ export const recordingReadiness = (sound: BrowserSound, chosen: boolean): Readin
 const MODEL_READINESS: Record<Exclude<ModelRenderState['stage'], 'idle'>, Readiness> = {
   ready: 'ready',
   untrained: 'untrained',
+  checking: 'working',
   preparing: 'working',
   fetching: 'working',
   waiting: 'rendering',

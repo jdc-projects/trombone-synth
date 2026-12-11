@@ -23,6 +23,8 @@ export interface RenderStore {
   get(tag: string, hash: string): Promise<Buffer | undefined>;
   /** Keeps a render; false if storage cannot take it. */
   put(tag: string, hash: string, audio: Buffer): Promise<boolean>;
+  /** Every render kept under the release, and when each was written; throws if storage cannot list. */
+  list(tag: string): Promise<{ hash: string; storedAt: Date }[]>;
   /** Makes the bucket ready and deletes the renders of every release not in `deployed`. */
   prepare(deployed: string[]): Promise<void>;
 }
@@ -133,6 +135,28 @@ export function renderStore(config: StorageConfig): RenderStore {
         unreachable('keep a render', error);
         return false;
       }
+    },
+
+    async list(tag) {
+      const prefix = `${PREFIX}${tag}/`;
+      const renders: { hash: string; storedAt: Date }[] = [];
+      let token: string | undefined;
+      do {
+        const page = await s3.send(
+          new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }),
+          options(),
+        );
+        for (const { Key, LastModified } of page.Contents ?? []) {
+          if (Key?.endsWith('.flac') && LastModified) {
+            renders.push({
+              hash: Key.slice(prefix.length, -'.flac'.length),
+              storedAt: LastModified,
+            });
+          }
+        }
+        token = page.NextContinuationToken;
+      } while (token);
+      return renders;
     },
 
     async prepare(deployed) {

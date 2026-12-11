@@ -22,6 +22,7 @@ export class MetricsService {
   private readonly refusals: Counter<'reason'>;
   private readonly coldStarts: Counter<'voice'>;
   private readonly notesMoved: Counter<'voice'>;
+  private readonly unrecorded: Counter;
   private readonly queued: Histogram<'voice'>;
   private readonly inference: Histogram<'voice'>;
 
@@ -56,6 +57,11 @@ export class MetricsService {
       name: 'notes_moved_total',
       help: 'Notes moved by octaves into a voice’s range.',
       labelNames: ['voice'],
+      registers,
+    });
+    this.unrecorded = new Counter({
+      name: 'render_index_failures_total',
+      help: 'Renders kept in storage that the record of kept renders in Postgres could not be told of.',
       registers,
     });
     this.queued = new Histogram({
@@ -143,6 +149,9 @@ export class MetricsService {
       },
       refused: (reason: Refusal) => {
         this.refusals.inc({ reason });
+      },
+      unrecorded: () => {
+        this.unrecorded.inc();
       },
       finished: (voice, outcome, job: EndpointJob | undefined) => {
         this.renders.inc({ voice, outcome });

@@ -4,18 +4,27 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   DEFAULT_VARIANT,
   FRAME_RATE_HZ,
   MAX_MELODY_SECONDS,
+  type InferenceRequest,
+  type KeptRenders as KeptMelodies,
+  type KeptRendersQuery,
   type Render,
   type RenderJob,
+  type RenderLookup,
   type RenderRequest,
+  type VariantId,
+  type VoiceId,
 } from '@trombone-synth/contracts';
 import { MidiError, parseMelody, perform } from '@trombone-synth/performance';
 
+import { KeptRenders } from '../database/kept-renders.ts';
+import { DatabaseUnavailableError } from '../database/vote-totals.ts';
 import { MelodiesService } from '../melodies/melodies.service.ts';
 import { MetricsService } from '../metrics/metrics.service.ts';
 import { VoicesService } from '../voices/voices.service.ts';
@@ -35,13 +44,27 @@ async function refusing<T>(pending: Promise<T> | T): Promise<T> {
   }
 }
 
+/** What the model is sent; the default variant is left out, so a request reads as it did before. */
+function inferenceInput(
+  voice: VoiceId,
+  variant: VariantId,
+  { f0Hz, loudnessDb }: Render['curves'],
+): InferenceRequest {
+  const chosen = variant === DEFAULT_VARIANT ? {} : { variant };
+  return { version: 1, voice, ...chosen, f0Hz, loudnessDb };
+}
+
 @Injectable()
 export class RendersService {
+  /** Each library melody's render name, by release, melody, voice and variant: fixed for an image. */
+  private readonly hashes = new Map<string, string>();
+
   constructor(
     @Inject(MelodiesService) private readonly melodies: MelodiesService,
     @Inject(VoicesService) private readonly voices: VoicesService,
     @Inject(RENDER_JOBS) private readonly jobs: RenderJobs | null,
     @Inject(MetricsService) private readonly metrics: MetricsService,
+    @Inject(KeptRenders) private readonly kept: KeptRenders,
   ) {}
 
   /**
@@ -54,13 +77,51 @@ export class RendersService {
     this.metrics.observeNotesMoved(voice, prepared.notesMoved);
     const version = this.voices.modelVersion(voice, variant);
     if (!version || !this.jobs) return { ...prepared, job: null };
-    const { f0Hz, loudnessDb } = prepared.curves;
-    // The default is left out, so a request reads as it did before there were variants.
-    const chosen = variant === DEFAULT_VARIANT ? {} : { variant };
-    const job = await refusing(
-      this.jobs.start({ version: 1, voice, ...chosen, f0Hz, loudnessDb }, version, client),
-    );
+    const input = inferenceInput(voice, variant, prepared.curves);
+    const job = await refusing(this.jobs.start(input, version, client));
     return { ...prepared, job };
+  }
+
+  /** The model's render of the melody if it is kept, as `render` gives it; never starts one. */
+  async lookup(request: RenderRequest): Promise<RenderLookup> {
+    const { voice, variant = DEFAULT_VARIANT } = request;
+    const prepared = this.curves(request);
+    const version = this.voices.modelVersion(voice, variant);
+    if (!version || !this.jobs) return { render: null };
+    const input = inferenceInput(voice, variant, prepared.curves);
+    const job = await refusing(this.jobs.kept(input, version));
+    return { render: job ? { ...prepared, job } : null };
+  }
+
+  /** The library melodies whose render in the voice and variant is recorded as kept. */
+  async keptMelodies({
+    voice,
+    variant = DEFAULT_VARIANT,
+  }: KeptRendersQuery): Promise<KeptMelodies> {
+    const version = this.voices.modelVersion(voice, variant);
+    const jobs = this.jobs;
+    if (!version || !jobs) return { melodies: [] };
+    const byHash = new Map(
+      this.melodies.list().melodies.map(({ id }) => {
+        const key = JSON.stringify([version, id, voice, variant]);
+        let hash = this.hashes.get(key);
+        if (hash === undefined) {
+          const { curves } = this.curves({ voice, variant, melody: id });
+          hash = jobs.hashOf(inferenceInput(voice, variant, curves));
+          this.hashes.set(key, hash);
+        }
+        return [hash, id] as const;
+      }),
+    );
+    try {
+      const kept = await this.kept.kept(version, [...byHash.keys()]);
+      return { melodies: [...byHash].flatMap(([hash, id]) => (kept.has(hash) ? [id] : [])) };
+    } catch (error) {
+      if (error instanceof DatabaseUnavailableError) {
+        throw new ServiceUnavailableException('The record of kept renders is unavailable.');
+      }
+      throw error;
+    }
   }
 
   async status(id: string): Promise<RenderJob> {

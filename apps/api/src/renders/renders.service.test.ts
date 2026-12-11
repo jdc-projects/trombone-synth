@@ -7,6 +7,7 @@ import type { RenderRequest } from '@trombone-synth/contracts';
 import { midiFile, note, TICKS_PER_BEAT as BEAT } from '@trombone-synth/performance/writing';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { KeptRenders } from '../database/kept-renders.ts';
 import { MelodiesService } from '../melodies/melodies.service.ts';
 import { MetricsService } from '../metrics/metrics.service.ts';
 import { VoicesService } from '../voices/voices.service.ts';
@@ -38,11 +39,20 @@ function deployed(): string {
   return folder;
 }
 
+/** No database: the record of kept renders is off. */
+const noRecord = new KeptRenders(null);
+
 describe('RendersService', () => {
   // No recordings: renders never use them.
   const melodies = new MelodiesService('/nowhere');
   const metrics = new MetricsService();
-  const service = new RendersService(melodies, new VoicesService('/nowhere'), null, metrics);
+  const service = new RendersService(
+    melodies,
+    new VoicesService('/nowhere'),
+    null,
+    metrics,
+    noRecord,
+  );
   beforeAll(() => melodies.onModuleInit());
 
   it('makes curves for a library melody, at the frame rate, of equal length', async () => {
@@ -103,7 +113,7 @@ describe('RendersService', () => {
     voices.manifest = () => {
       throw new RangeError('broken');
     };
-    const broken = new RendersService(melodies, voices, null, metrics);
+    const broken = new RendersService(melodies, voices, null, metrics, noRecord);
 
     await expect(broken.render(upload(...note(0, BEAT, 60)), 'client')).rejects.toThrow(RangeError);
   });
@@ -119,7 +129,13 @@ describe('RendersService', () => {
       status: () => Promise.resolve({ ...job, status: 'completed' as const }),
       audio: () => Promise.resolve(Buffer.from('fLaC')),
     } as unknown as RenderJobs;
-    const rendering = new RendersService(melodies, new VoicesService(deployed()), jobs, metrics);
+    const rendering = new RendersService(
+      melodies,
+      new VoicesService(deployed()),
+      jobs,
+      metrics,
+      noRecord,
+    );
     const render = await rendering.render(upload(...note(0, BEAT, 60)), 'client');
 
     expect(render.job).toEqual(job);
@@ -142,7 +158,13 @@ describe('RendersService', () => {
   it('gives only the curves for a variant that is not deployed', async () => {
     const start = () => Promise.reject(new Error('must not start'));
     const jobs = { start } as unknown as RenderJobs;
-    const rendering = new RendersService(melodies, new VoicesService(deployed()), jobs, metrics);
+    const rendering = new RendersService(
+      melodies,
+      new VoicesService(deployed()),
+      jobs,
+      metrics,
+      noRecord,
+    );
     const render = await rendering.render(
       { ...upload(...note(0, BEAT, 60)), variant: 'larger-longer' },
       'client',
@@ -157,7 +179,13 @@ describe('RendersService', () => {
   ] as const)('answers a %s refusal with %i, saying why', async (reason, code) => {
     const refuse = () => Promise.reject(new RenderRefusal(reason, `refused: ${reason}`));
     const jobs = { start: refuse, status: refuse, audio: refuse } as unknown as RenderJobs;
-    const rendering = new RendersService(melodies, new VoicesService(deployed()), jobs, metrics);
+    const rendering = new RendersService(
+      melodies,
+      new VoicesService(deployed()),
+      jobs,
+      metrics,
+      noRecord,
+    );
 
     for (const call of [
       () => rendering.render(upload(...note(0, BEAT, 60)), 'client'),
@@ -175,7 +203,13 @@ describe('RendersService', () => {
     const jobs = {
       start: () => Promise.reject(new Error('endpoint down')),
     } as unknown as RenderJobs;
-    const rendering = new RendersService(melodies, new VoicesService(deployed()), jobs, metrics);
+    const rendering = new RendersService(
+      melodies,
+      new VoicesService(deployed()),
+      jobs,
+      metrics,
+      noRecord,
+    );
 
     await expect(rendering.render(upload(...note(0, BEAT, 60)), 'client')).rejects.toThrow(
       'endpoint down',
@@ -185,5 +219,126 @@ describe('RendersService', () => {
   it('answers 404 for an unknown render or its audio', async () => {
     await expect(service.status('nope')).rejects.toThrow(NotFoundException);
     await expect(service.audio('nope')).rejects.toThrow(NotFoundException);
+  });
+
+  describe('looking up a kept render', () => {
+    const job = { id: 'kept-1', status: 'completed' as const, elapsedSeconds: 0 };
+
+    it('gives the kept render with its curves, never starting one', async () => {
+      const asked: unknown[] = [];
+      const jobs = {
+        start: () => Promise.reject(new Error('must not start')),
+        kept: (input: unknown, version: string) => {
+          asked.push([input, version]);
+          return Promise.resolve(job);
+        },
+      } as unknown as RenderJobs;
+      const rendering = new RendersService(
+        melodies,
+        new VoicesService(deployed()),
+        jobs,
+        metrics,
+        noRecord,
+      );
+      const { render } = await rendering.lookup({ voice: 'professional', melody: 'legato-phrase' });
+
+      expect(render?.job).toEqual(job);
+      expect(render?.curves.f0Hz.length).toBeGreaterThan(0);
+      expect(asked[0]).toMatchObject([
+        { version: 1, voice: 'professional' },
+        'model-professional-1',
+      ]);
+    });
+
+    it('gives null when nothing is kept, or the voice has no deployed model', async () => {
+      const jobs = { kept: () => Promise.resolve(undefined) } as unknown as RenderJobs;
+      const rendering = new RendersService(
+        melodies,
+        new VoicesService(deployed()),
+        jobs,
+        metrics,
+        noRecord,
+      );
+
+      expect(await rendering.lookup(upload(...note(0, BEAT, 60)))).toEqual({ render: null });
+      expect(
+        await rendering.lookup({ ...upload(...note(0, BEAT, 60)), variant: 'larger-longer' }),
+      ).toEqual({ render: null });
+      expect(await service.lookup(upload(...note(0, BEAT, 60)))).toEqual({ render: null });
+    });
+
+    it('refuses what a render would refuse', async () => {
+      await expect(
+        service.lookup({ voice: 'professional', melody: 'nothing-here' }),
+      ).rejects.toThrow(NotFoundException);
+      await expect(service.lookup(upload())).rejects.toThrow(UnprocessableEntityException);
+    });
+  });
+
+  describe('the library melodies kept', () => {
+    /** Render jobs that name a render by its pitch curve. */
+    const jobs = {
+      hashOf: ({ f0Hz }: { f0Hz: number[] }) => `hash-${f0Hz.join()}`,
+    } as unknown as RenderJobs;
+
+    /** A record keeping the render of `kept`, as rendered in the professional voice. */
+    async function recording(kept: string) {
+      const { curves } = await service.render({ voice: 'professional', melody: kept }, 'client');
+      const asked: unknown[] = [];
+      const record = {
+        kept: (tag: string, hashes: string[]) => {
+          asked.push([tag, hashes.length]);
+          const hash = `hash-${curves.f0Hz.join()}`;
+          return Promise.resolve(new Set(hashes.filter((each) => each === hash)));
+        },
+      } as unknown as KeptRenders;
+      return { record, asked };
+    }
+
+    it('lists those recorded as kept, asking the record once for every melody', async () => {
+      const { record, asked } = await recording('ode-to-joy');
+      const rendering = new RendersService(
+        melodies,
+        new VoicesService(deployed()),
+        jobs,
+        metrics,
+        record,
+      );
+
+      expect(await rendering.keptMelodies({ voice: 'professional' })).toEqual({
+        melodies: ['ode-to-joy'],
+      });
+      expect(asked).toEqual([['model-professional-1', melodies.list().melodies.length]]);
+    });
+
+    it('lists none for a voice or variant with no deployed model', async () => {
+      const { record } = await recording('ode-to-joy');
+      const rendering = new RendersService(
+        melodies,
+        new VoicesService(deployed()),
+        jobs,
+        metrics,
+        record,
+      );
+
+      expect(await rendering.keptMelodies({ voice: 'open' })).toEqual({ melodies: [] });
+      expect(
+        await rendering.keptMelodies({ voice: 'professional', variant: 'larger-longer' }),
+      ).toEqual({ melodies: [] });
+    });
+
+    it('answers 503 while the record is unavailable', async () => {
+      const rendering = new RendersService(
+        melodies,
+        new VoicesService(deployed()),
+        jobs,
+        metrics,
+        noRecord,
+      );
+
+      await expect(rendering.keptMelodies({ voice: 'professional' })).rejects.toMatchObject({
+        status: HttpStatus.SERVICE_UNAVAILABLE,
+      });
+    });
   });
 });

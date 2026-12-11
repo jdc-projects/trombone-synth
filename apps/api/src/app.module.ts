@@ -4,6 +4,7 @@ import { Logger, Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 
 import { Database, PRISMA, prismaFrom } from './database/database.ts';
+import { KeptRenders } from './database/kept-renders.ts';
 import { VoteTotals } from './database/vote-totals.ts';
 import { HealthController } from './health/health.controller.ts';
 import { CurrentPool } from './listening/current-pool.ts';
@@ -59,8 +60,14 @@ import type { PrismaClient } from './.generated/prisma/client.ts';
       provide: RECORDINGS_DIR,
       useValue: process.env['RECORDINGS_DIR'] ?? path.resolve('../../recordings/test'),
     },
-    // The listening test's vote totals; without a database everything but voting still works.
+    // The listening test's vote totals and the record of kept renders; without a database
+    // everything but voting and the record still works.
     { provide: PRISMA, useFactory: () => prismaFrom(process.env) },
+    {
+      provide: KeptRenders,
+      inject: [PRISMA],
+      useFactory: (prisma: PrismaClient | null) => new KeptRenders(prisma),
+    },
     {
       provide: Database,
       inject: [PRISMA, MetricsService],
@@ -100,10 +107,15 @@ import type { PrismaClient } from './.generated/prisma/client.ts';
     },
     {
       provide: RENDER_JOBS,
-      inject: [MetricsService, VALKEY, RENDER_STORE],
+      inject: [MetricsService, VALKEY, RENDER_STORE, KeptRenders],
       // No endpoint configured, no model renders: the voices still convert. The SDK's local
       // server needs no key. Renders need Valkey, which holds the limits on what they cost.
-      useFactory: (metrics: MetricsService, valkey: Valkey | null, store: RenderStore | null) => {
+      useFactory: (
+        metrics: MetricsService,
+        valkey: Valkey | null,
+        store: RenderStore | null,
+        kept: KeptRenders,
+      ) => {
         const url = process.env['RUNPOD_ENDPOINT_URL'];
         if (!url) return null;
         if (!valkey) throw new Error('RUNPOD_ENDPOINT_URL is set, so VALKEY_URL must be too.');
@@ -114,6 +126,7 @@ import type { PrismaClient } from './.generated/prisma/client.ts';
           events: metrics.renderEvents(),
           valkey,
           ...(store ? { store } : {}),
+          ...(kept.enabled ? { record: kept } : {}),
           renderer: process.env['WORKER_IMAGE'] ?? '',
         });
       },

@@ -10,6 +10,8 @@ import { Logger } from '@nestjs/common';
 import { flushObservability, traced } from '@trombone-synth/observability';
 import { SoundBankLoader } from 'spessasynth_core';
 
+import { prismaFrom } from '../database/database.ts';
+import { KeptRenders } from '../database/kept-renders.ts';
 import { MetricsService } from '../metrics/metrics.service.ts';
 import { valkeyFrom } from '../renders/backends.ts';
 import { endpoint } from '../renders/endpoint.client.ts';
@@ -26,6 +28,9 @@ const logger = new Logger('ListeningPool');
 const url = env['RUNPOD_ENDPOINT_URL'];
 const valkey = valkeyFrom(env);
 const storage = storageFrom(env);
+// The record of kept renders, so the app offers the pool's renders as kept; optional, as is the
+// record itself.
+const prisma = prismaFrom(env);
 if (!url || !valkey || !storage) {
   throw new Error('The pool needs RUNPOD_ENDPOINT_URL, VALKEY_URL and STORAGE_URL.');
 }
@@ -49,6 +54,7 @@ try {
           events: new MetricsService().renderEvents(),
           valkey,
           store: renderStore(storage),
+          ...(prisma ? { record: new KeptRenders(prisma) } : {}),
           renderer: inputs.renderer,
         }),
         store: poolStore(storage),
@@ -60,6 +66,7 @@ try {
   );
 } finally {
   await valkey.quit().catch(() => undefined);
+  await prisma?.$disconnect().catch(() => undefined);
   // The build's spans, sent even when it failed, so its error in Sentry has its trace.
   await flushObservability();
 }

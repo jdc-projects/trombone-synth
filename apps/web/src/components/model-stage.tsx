@@ -138,6 +138,7 @@ function Offer({ model, trained, onRender }: ViewProps<'idle'>) {
 
 const VIEWS: { [S in Stage]: View<S> } = {
   idle: Offer,
+  checking: () => <Working title="Checking for a saved render…" />,
   preparing: () => <Working title="Preparing the melody for the model…" />,
   waiting: ({ state }) => (
     <Panel icon={<Spinner />} title="Rendering on a GPU…">

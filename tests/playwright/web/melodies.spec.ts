@@ -184,9 +184,13 @@ test('plays and downloads the sampled trombone without asking the API for audio'
   expect(rate).toBe(48_000);
   // The melody plus a second for the last note to die away.
   expect(samples.length / rate).toBeCloseTo(5.28, 1);
-  // Only the library and which voices are trained: the audio is made in the browser.
+  // Only the library, which voices are trained and which renders are already kept, none of which
+  // starts a render: the audio is made in the browser.
   const api = requests.filter((path) => path.startsWith('/api/'));
-  expect(api.every((path) => /^\/api\/v1\/(melodies|voices)\b/.test(path))).toBe(true);
+  expect(
+    api.every((path) => /^\/api\/v1\/(melodies|voices|renders\/kept$|renders\/lookup$)/.test(path)),
+  ).toBe(true);
+  expect(api).not.toContain('/api/v1/renders');
   expect(requests).toContain('/soundfonts/trombone.sf3');
 });
 

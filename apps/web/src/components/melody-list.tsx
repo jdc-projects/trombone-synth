@@ -1,9 +1,10 @@
 'use client';
 
-import type { Melody, MelodyGroup } from '@trombone-synth/contracts';
+import type { Melody, MelodyGroup, VariantId, VoiceId } from '@trombone-synth/contracts';
+import { AudioLines } from 'lucide-react';
 import { Radio, RadioGroup } from 'react-aria-components';
 
-import { libraryChoice, useMelodies, useNotes } from '../lib/melodies';
+import { libraryChoice, useKeptMelodies, useMelodies, useNotes } from '../lib/melodies';
 import { MiniRoll } from './piano-roll';
 
 const GROUPS: Record<MelodyGroup, string> = {
@@ -37,12 +38,26 @@ function Skeleton() {
   );
 }
 
-/** The library, grouped, one melody chosen at a time. */
+/** The model whose kept renders the list marks: its voice and variant, and its name. */
+export interface MarkedModel {
+  voice: VoiceId;
+  variant: VariantId;
+  name: string;
+}
+
+/** The library, grouped, one melody chosen at a time, those already rendered by `marked` marked. */
 export function MelodyList({
   selected,
   onSelect,
-}: Readonly<{ selected: string | undefined; onSelect: (melody: Melody) => void }>) {
+  marked,
+}: Readonly<{
+  selected: string | undefined;
+  onSelect: (melody: Melody) => void;
+  marked: MarkedModel;
+}>) {
   const { data: melodies, isError } = useMelodies();
+  const { data: kept } = useKeptMelodies(marked.voice, marked.variant);
+  const rendered = new Set(kept);
 
   if (isError) {
     return (
@@ -81,13 +96,22 @@ export function MelodyList({
               <Radio
                 key={melody.id}
                 value={melody.id}
-                aria-label={`${melody.title} (${formatDuration(melody.durationSeconds)})`}
+                aria-label={`${melody.title} (${formatDuration(melody.durationSeconds)})${rendered.has(melody.id) ? `, already rendered by the ${marked.name}` : ''}`}
                 className="group flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-2.5 shadow-sm transition-colors outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-accent data-[hovered]:border-ink-muted data-[selected]:border-accent data-[selected]:bg-accent-soft"
               >
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{melody.title}</span>
-                  <span className="block text-sm text-ink-muted">
+                  <span className="flex items-center gap-1.5 text-sm text-ink-muted">
                     {formatDuration(melody.durationSeconds)}
+                    {rendered.has(melody.id) && (
+                      <span
+                        title={`Already rendered by the ${marked.name}`}
+                        className="inline-flex items-center gap-1 text-accent"
+                      >
+                        <AudioLines aria-hidden="true" className="size-3.5" />
+                        Rendered
+                      </span>
+                    )}
                   </span>
                 </span>
                 <Thumbnail melody={melody} />

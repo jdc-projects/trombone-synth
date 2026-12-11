@@ -1,0 +1,15 @@
+meta {
+  name: Kept renders
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/v1/renders/kept?voice=professional
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body.melodies: isArray
+}

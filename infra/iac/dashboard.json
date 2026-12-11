@@ -309,7 +309,7 @@
       },
       "id": 13,
       "type": "timeseries",
-      "title": "Refused renders and notes moved",
+      "title": "Refused renders, unrecorded renders and notes moved",
       "gridPos": {
         "x": 12,
         "y": 32,
@@ -326,6 +326,11 @@
           "refId": "B",
           "expr": "sum(increase(notes_moved_total{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}[1h]))",
           "legendFormat": "notes moved"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(increase(render_index_failures_total{namespace=\"trombone-synth\", job=\"trombone-synth-api-internal\"}[1h]))",
+          "legendFormat": "kept, not recorded"
         }
       ],
       "fieldConfig": {

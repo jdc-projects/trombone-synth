@@ -30,7 +30,9 @@ where the blind test and its results are, and the cost. Its tables
 come from the evaluation ([model evaluation](../testing/model-evaluation.md)).
 
 1. **Melody** (left on wide screens): the library as cards in groups, each with its title, length and
-   a small piano roll; or a MIDI file of the user's own, dropped or chosen. The file is checked in
+   a small piano roll, and marked **Rendered** when the chosen model source's voice and variant
+   (my open voice's default variant while another source is chosen) has its render kept, so it
+   plays at once; or a MIDI file of the user's own, dropped or chosen. The file is checked in
    the browser against the [upload limits](api.md#limits-and-protection) and played by the browser
    sources from there; it reaches the API only when a model source needs its curves.
 2. **Listen** (right on wide screens, kept in view while the list scrolls): the melody's title and
@@ -79,11 +81,14 @@ played as recorded, so its tempo is the player's, not the MIDI file's. It downlo
 
 ## Model renders
 
-Every model render runs on a paid GPU, so choosing a model source asks for nothing: it offers a
-**Render** button, saying a render takes seconds, or a minute or two if the GPU has been asleep. A
-voice with no trained model offers to show what it would hear (its curves) instead. Once asked
-for, a melody's render in a voice and variant is kept, so switching back to it asks for nothing
-again.
+Every model render runs on a paid GPU, so choosing a model source asks for nothing that costs
+money. For a voice whose variant is deployed it looks the render up ("Checking for a saved
+render…"): one already kept loads and plays at once, as the browser's sources do. Otherwise it
+offers a **Render** button, saying a render takes seconds, or a minute or two if the GPU has been
+asleep; a lookup that fails offers it too. A voice with no trained model offers to show what it
+would hear (its curves) instead. Once asked for, a melody's render in a voice and variant is kept,
+so switching back to it asks for nothing again, and a finished render marks its melody in the
+list.
 
 While a model render is pending the UI shows its stage (queued, starting the GPU, rendering),
 elapsed time and why a cold start takes longer. Failures say what happened and offer a retry. The

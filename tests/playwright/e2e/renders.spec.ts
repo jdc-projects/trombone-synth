@@ -70,3 +70,23 @@ test('serves the same render again from storage, once every job is forgotten', a
   const audio = await request.get(`/api/v1/renders/${again?.id ?? ''}/audio`);
   expect((await audio.body()).subarray(0, 4).toString()).toBe('fLaC');
 });
+
+test('plays a render already made without being asked, and marks its melody', async ({ page }) => {
+  const status = page.getByRole('main').getByRole('status');
+  await page.goto('/?melody=twinkle-twinkle&source=professional');
+  await page.getByRole('button', { name: 'Render' }).click();
+  await expect(status).toContainText('Rendered by fixture.', { timeout: 60_000 });
+
+  await page.reload();
+  await expect(status).toContainText('Rendered by fixture.', { timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Render' })).toHaveCount(0);
+  await expect(
+    page.getByRole('radio', { name: /^Twinkle.*already rendered by the professional model$/ }),
+  ).toBeVisible();
+  await expectAccessible(page);
+
+  // A melody nobody has rendered still waits to be asked.
+  await pick(page, /B♭ major scale/);
+  await expect(page.getByRole('button', { name: 'Render' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: /^B♭ major scale \(\d+ s\)$/ })).toBeVisible();
+});

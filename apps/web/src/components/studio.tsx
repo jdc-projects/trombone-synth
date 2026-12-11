@@ -1,15 +1,16 @@
 'use client';
 
+import { DEFAULT_VARIANT, type VariantId, type VoiceId } from '@trombone-synth/contracts';
 import { Music } from 'lucide-react';
 import { useState } from 'react';
 
-import { sourceLabel } from '../lib/naming';
-import { playable, recordedVoices } from '../lib/sounds';
+import { modelName, sourceLabel } from '../lib/naming';
+import { isModel, playable, recordedVoices, voiceOf, type SourceId } from '../lib/sounds';
 import { TransportContext } from '../lib/use-transport';
 import { useAddress, useChoice, useInView, usePageTransport } from '../lib/use-studio';
 import { DockedPlayer } from './docked-player';
 import { Listen } from './listen';
-import { MelodyList } from './melody-list';
+import { MelodyList, type MarkedModel } from './melody-list';
 import { Card } from './ui';
 import { Upload } from './upload';
 
@@ -28,6 +29,21 @@ function NothingChosen() {
       <p className="max-w-sm text-ink-muted">Choose a melody to hear it.</p>
     </Card>
   );
+}
+
+/**
+ * The model whose renders the melody list marks: the chosen one, or my open voice's default
+ * variant while another source is chosen.
+ */
+function markedModel(source: SourceId, voice: VoiceId, variant: VariantId): MarkedModel {
+  if (!isModel(source)) {
+    return {
+      voice: 'open',
+      variant: DEFAULT_VARIANT,
+      name: modelName('mine', 'open', DEFAULT_VARIANT),
+    };
+  }
+  return { voice: voiceOf(source, voice), variant, name: modelName(source, voice, variant) };
 }
 
 /** Pick a melody on one side; hear and compare it on the other. */
@@ -49,7 +65,11 @@ export function Studio() {
           <h2 id="melody-heading" className="text-lg font-semibold tracking-tight">
             Choose a melody
           </h2>
-          <MelodyList selected={library?.id} onSelect={chooseLibrary} />
+          <MelodyList
+            selected={library?.id}
+            onSelect={chooseLibrary}
+            marked={markedModel(source, voice, address.variant)}
+          />
           <Upload chosen={upload} onSelect={chooseUpload} />
         </section>
         <section aria-labelledby="listen-heading" className="lg:sticky lg:top-6">

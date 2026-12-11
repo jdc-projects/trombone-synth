@@ -1,5 +1,5 @@
-// The listening test's votes, kept only as totals. Every change comes with a new migration
-// (docs/specs/architecture/database.md#schema-and-migrations).
+// The listening test's votes, kept only as totals, and a record of the renders kept in storage.
+// Every change comes with a new migration (docs/specs/architecture/database.md#schema-and-migrations).
 
 generator client {
   provider            = "prisma-client"
@@ -26,4 +26,15 @@ model VoteTotal {
 
   @@id([voice, tune, winnerSource, winnerRelease, loserSource, loserRelease])
   @@map("vote_totals")
+}
+
+/// A render kept in storage, at `renders/<model tag>/<hash>.flac`: a record of what storage holds,
+/// so the app can say which renders are there without asking for each. Storage is the truth.
+model KeptRender {
+  modelTag String   @map("model_tag")
+  hash     String
+  storedAt DateTime @map("stored_at") @db.Timestamptz(3)
+
+  @@id([modelTag, hash])
+  @@map("kept_renders")
 }

@@ -209,8 +209,9 @@ resource "kubernetes_job_v1" "migrate" {
   }
 }
 
-# Only the API, the migration job, the cluster's own instances (replication), the operator and
-# Prometheus (the pod monitor's exporter) reach the database, or the copy a restore makes.
+# Only the API, the listening pool job (which records the renders it keeps), the migration job, the
+# cluster's own instances (replication), the operator and Prometheus (the pod monitor's exporter)
+# reach the database, or the copy a restore makes.
 locals {
   database_clusters = [local.database_name, "${local.database_name}-restore"]
 }
@@ -236,6 +237,11 @@ resource "kubernetes_network_policy_v1" "database" {
       from {
         pod_selector {
           match_labels = { app = local.app_names["api"] }
+        }
+      }
+      from {
+        pod_selector {
+          match_labels = { app = local.listening_pool }
         }
       }
       from {

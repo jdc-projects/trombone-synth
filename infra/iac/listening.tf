@@ -5,10 +5,11 @@
 # cluster's KubeJobFailed alert reports a job that fails after its retries.
 locals {
   listening_pool = "${local.name}-listening-pool"
-  # The API's settings, less the database, which the pool does not use. Not the release: it changes
-  # with every commit, and a job's pod template cannot change under the same name.
+  # The API's settings, the database included, so the renders it keeps are recorded as kept. Not
+  # the release: it changes with every commit, and a job's pod template cannot change under the
+  # same name.
   listening_pool_env        = merge(local.apps.api.env, { for name, value in local.reporting_env : name => value if name != "APP_VERSION" })
-  listening_pool_secret_env = { for name, ref in local.apps.api.secret_env : name => ref if name != "DATABASE_URL" }
+  listening_pool_secret_env = local.apps.api.secret_env
 }
 
 resource "kubernetes_job_v1" "listening_pool" {

@@ -7,6 +7,8 @@ groups:
         for: 5m
         labels:
           severity: critical
+          # absent() drops the selector's labels; silences match on the namespace.
+          namespace: ${namespace}
         annotations:
           summary: Prometheus cannot scrape the Trombone Synth API.
       - alert: TromboneSynthApiErrors
@@ -50,6 +52,8 @@ groups:
         for: 5m
         labels:
           severity: warning
+          # absent() drops the selector's labels; silences match on the namespace.
+          namespace: ${namespace}
         annotations:
           summary: The Trombone Synth database has no primary; voting is unavailable.
       - alert: TromboneSynthApiCannotReachDatabase

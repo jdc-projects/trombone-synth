@@ -12,7 +12,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4",
-    "@playwright/test": "^1",
+    "@playwright/test": "^1.65.2",
     "@trombone-synth/contracts": "*",
     "@trombone-synth/eslint-config": "*",
     "@trombone-synth/library": "*",

@@ -15,19 +15,19 @@
     "extract:trombone": "node scripts/extract-trombone.ts"
   },
   "dependencies": {
-    "@sentry/browser": "^11",
-    "@tanstack/react-query": "^5",
+    "@sentry/browser": "^11.26.0",
+    "@tanstack/react-query": "^5.108.7",
     "@trombone-synth/contracts": "*",
     "@trombone-synth/observability": "*",
     "@trombone-synth/performance": "*",
-    "lucide-react": "^1",
-    "next": "^16",
+    "lucide-react": "^1.90.0",
+    "next": "^16.5.1",
     "react": "^19",
-    "react-aria-components": "^1",
+    "react-aria-components": "^1.23.0",
     "react-dom": "^19",
     "react-is": "^19",
     "recharts": "^3",
-    "spessasynth_core": "^4"
+    "spessasynth_core": "^4.4.16"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -35,12 +35,12 @@
     "@trombone-synth/eslint-config": "*",
     "@trombone-synth/library": "*",
     "@trombone-synth/tsconfig": "*",
-    "@types/node": "^26",
+    "@types/node": "^26.6.12",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "^1",
     "eslint": "^9",
-    "jsdom": "^31",
+    "jsdom": "^31.2.0",
     "tailwindcss": "^4",
     "typescript": "^6",
     "vitest": "^5"

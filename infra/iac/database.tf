@@ -265,6 +265,26 @@ resource "kubernetes_network_policy_v1" "database" {
       }
     }
 
+    # Each instance's liveness probe asks its peers' status endpoints whether it is isolated, and
+    # falls back to the API server only when they do not answer. Without this, an API server slow
+    # under load fails the primary's liveness and forces a failover.
+    ingress {
+      from {
+        pod_selector {
+          match_expressions {
+            key      = "cnpg.io/cluster"
+            operator = "In"
+            values   = local.database_clusters
+          }
+        }
+      }
+
+      ports {
+        port     = 8000
+        protocol = "TCP"
+      }
+    }
+
     ingress {
       from {
         namespace_selector {

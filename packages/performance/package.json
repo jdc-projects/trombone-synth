@@ -34,7 +34,7 @@
     "@stryker-mutator/vitest-runner": "^10",
     "@trombone-synth/eslint-config": "*",
     "@trombone-synth/tsconfig": "*",
-    "@types/node": "^26",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5",
     "eslint": "^9",
     "fast-check": "^4",
@@ -44,6 +44,6 @@
   "dependencies": {
     "@trombone-synth/contracts": "*",
     "midi-file": "^1",
-    "spessasynth_core": "^4"
+    "spessasynth_core": "^4.4.16"
   }
 }

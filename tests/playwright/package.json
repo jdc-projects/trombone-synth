@@ -12,13 +12,13 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4",
-    "@playwright/test": "^1",
+    "@playwright/test": "^1.66.0",
     "@trombone-synth/contracts": "*",
     "@trombone-synth/eslint-config": "*",
     "@trombone-synth/library": "*",
     "@trombone-synth/performance": "*",
     "@trombone-synth/tsconfig": "*",
-    "@types/node": "^26",
+    "@types/node": "^26.6.12",
     "eslint": "^9",
     "eslint-plugin-playwright": "^2",
     "typescript": "^6"

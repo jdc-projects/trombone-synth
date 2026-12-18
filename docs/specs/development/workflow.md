@@ -77,7 +77,8 @@ vulnerable code, the finding may be accepted in `.trivyignore.yaml`:
 
 - First check that it cannot be upgraded away, and search the apps, images, probes and scripts
   for any use of the affected code. If anything uses it, fix or remove that instead.
-- Each entry names the one finding, says in `statement` why it is safe and what it waits for, and
-  sets `expired_at` at most 30 days ahead (a test checks). Once it expires Trivy fails again:
-  upgrade, or check again and renew.
+- Each entry names the one finding and, in `purls`, the packages it covers; says in `statement` why
+  it is safe and what it waits for; and sets `expired_at` at most 30 days ahead (`npm run accepted`
+  checks). The weekly check fails once one expires, as Trivy then does: upgrade, or check again and
+  renew.
 - Never accept a finding to get past a deadline, nor one in code we call.

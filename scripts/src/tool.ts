@@ -12,6 +12,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { IGNORE_FILE } from './accepted-vulnerabilities.ts';
 import { buildArgs, cacheImage } from './image-build.ts';
 import { startImage } from './image-start.ts';
 import { pinnedImage, throughMirror } from './pinned-images.ts';
@@ -119,8 +120,6 @@ async function runOpengrep(): Promise<void> {
 }
 
 const severity = ['--exit-code=1', '--severity=HIGH,CRITICAL', '--ignore-unfixed'];
-/** Findings accepted until they expire (docs/specs/development/workflow.md#accepted-vulnerabilities). */
-const IGNORE_FILE = '.trivyignore.yaml';
 const trivyPolicy = [...severity, `--ignorefile=${IGNORE_FILE}`, '--cache-dir=.cache/trivy'];
 
 /**

@@ -1,4 +1,4 @@
-name: Check manual pins
+name: Check manual pins and accepted vulnerabilities
 
 # Versions Dependabot cannot update are confirmed by hand; this fails once one has gone unconfirmed
 # too long (scripts/src/pins.ts).
@@ -30,3 +30,9 @@ jobs:
           package-manager-cache: false
       # Needs no dependencies.
       - run: node scripts/src/pins.ts
+      # Expiry alone rescans no image (scripts/src/accepted-vulnerabilities.ts).
+      - name: Accepted vulnerabilities unexpired
+        if: ${{ !cancelled() }}
+        run: |
+          npm ci --ignore-scripts --omit=dev --workspace @trombone-synth/scripts
+          node scripts/src/accepted-vulnerabilities.ts

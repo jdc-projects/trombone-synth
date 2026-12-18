@@ -16,10 +16,10 @@
     "ajv": "^8",
     "eslint": "^9",
     "typescript": "^6",
-    "vitest": "^5",
-    "yaml": "^2"
+    "vitest": "^5"
   },
   "dependencies": {
-    "@trombone-synth/contracts": "*"
+    "@trombone-synth/contracts": "*",
+    "yaml": "^2"
   }
 }

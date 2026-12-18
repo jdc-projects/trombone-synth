@@ -24,8 +24,8 @@ export const PINS: Pin[] = [
   {
     what: 'Node.js major',
     files: ['.nvmrc', 'package.json', 'apps/api/Dockerfile', 'apps/web/Dockerfile'],
-    note: 'engines, and @types/node in each package.json; packageManager names the npm the latest release bundles',
-    checked: '2026-12-08',
+    note: 'engines, and @types/node in each package.json; packageManager names the npm the latest release bundles. engines also sets the oldest safe release, and the Dockerfiles name an exact release that Dependabot moves',
+    checked: '2026-12-18',
   },
   {
     what: 'Python minor',

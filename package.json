@@ -6,7 +6,7 @@
   "type": "module",
   "packageManager": "npm@11.21.3",
   "engines": {
-    "node": "^26"
+    "node": "^26.15.1"
   },
   "workspaces": [
     "apps/*",
@@ -33,6 +33,7 @@
     "train:professional": "node --conditions=trombone-source scripts/src/train.ts professional",
     "train:mine": "node --conditions=trombone-source scripts/src/train.ts mine",
     "pins": "node --conditions=trombone-source scripts/src/pins.ts",
+    "accepted": "node --conditions=trombone-source scripts/src/accepted-vulnerabilities.ts",
     "runpod:balance": "node --conditions=trombone-source scripts/src/balance.ts",
     "runpod:reap": "node --conditions=trombone-source scripts/src/reap.ts",
     "runpod:rollout": "node --conditions=trombone-source scripts/src/rollout.ts",

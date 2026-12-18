@@ -68,3 +68,17 @@ and are squash-merged after review like any other; nothing merges itself.
   it everywhere listed if a newer release exists, then set its date (`npm run pins` checks).
 - **To hold back a major**, add an `ignore` entry for it in `.github/dependabot.yml` with the reason
   beside it, linking a decision record where there is one.
+
+## Accepted vulnerabilities
+
+Trivy fails on a HIGH or CRITICAL finding that has a fix. When the fix exists upstream but cannot
+be installed yet (the distribution has not shipped the package), and nothing of ours reaches the
+vulnerable code, the finding may be accepted in `.trivyignore.yaml`:
+
+- First check that it cannot be upgraded away, and search the apps, images, probes and scripts
+  for any use of the affected code. If anything uses it, fix or remove that instead.
+- Each entry names the one finding and, in `purls`, the packages it covers; says in `statement` why
+  it is safe and what it waits for; and sets `expired_at` at most 30 days ahead (`npm run accepted`
+  checks). The weekly check fails once one expires, as Trivy then does: upgrade, or check again and
+  renew.
+- Never accept a finding to get past a deadline, nor one in code we call.

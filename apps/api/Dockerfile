@@ -1,5 +1,5 @@
 # Build from the repository root: docker build -f apps/api/Dockerfile .
-FROM mirror.gcr.io/library/node:26-alpine AS base
+FROM mirror.gcr.io/library/node:26.15.1-alpine AS base
 WORKDIR /repo
 
 FROM base AS prune

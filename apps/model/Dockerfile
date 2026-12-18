@@ -10,12 +10,13 @@ FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b10886893
 FROM mirror.gcr.io/library/python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1
 WORKDIR /repo/apps/model
-# Security fixes Debian has published but the base image does not carry yet.
+# Security fixes Debian has published but the base image does not carry yet. Unpinned: Debian's
+# security archive keeps only each package's latest fix, so a pinned version would stop installing
+# once a newer one is published, and --only-upgrade leaves a package the base image already has.
+# hadolint ignore=DL3008
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends --only-upgrade libzstd1=1.5.7+dfsg-1+deb13u1 \
-        libssl3t64=3.5.10-1~deb13u1 openssl=3.5.10-1~deb13u1 \
-        openssl-provider-legacy=3.5.10-1~deb13u1 login.defs=1:4.17.5-0+deb13u1 \
-        passwd=1:4.17.5-0+deb13u1 \
+    && apt-get install --yes --no-install-recommends --only-upgrade libzstd1 libssl3t64 openssl \
+        openssl-provider-legacy login.defs passwd \
     && rm -rf /var/lib/apt/lists/*
 # The worker never installs packages, so drop pip and the old libraries it carries.
 RUN rm -rf /usr/local/lib/python3.15/site-packages/pip* /usr/local/bin/pip*

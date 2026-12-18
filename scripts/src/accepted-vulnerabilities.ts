@@ -3,11 +3,12 @@
  * (docs/specs/development/workflow.md#accepted-vulnerabilities). The images are scanned only when
  * their inputs change, so an expiry alone rescans nothing: the weekly check
  * (.github/workflows/pins.yml) runs this and fails once one has expired.
+ *
+ * tool.ts reads only the file's name from here, and runs where no dependencies are installed, so
+ * the YAML parser is loaded only when the file is read.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-
-import { parse } from 'yaml';
 
 import { repoRoot } from './repo.ts';
 
@@ -26,7 +27,8 @@ export interface Accepted {
 const DAY = 24 * 60 * 60 * 1000;
 
 /** The accepted findings in the repository's ignore file. */
-export function accepted(): Accepted[] {
+export async function accepted(): Promise<Accepted[]> {
+  const { parse } = await import('yaml');
   const file = parse(readFileSync(path.join(repoRoot, IGNORE_FILE), 'utf8')) as {
     vulnerabilities?: Accepted[] | null;
   } | null;
@@ -67,7 +69,7 @@ export function problems(entries: Accepted[], today: Date): string[] {
 }
 
 if (import.meta.main) {
-  const found = problems(accepted(), new Date());
+  const found = problems(await accepted(), new Date());
   for (const problem of found) console.log(problem);
   if (found.length > 0) process.exit(1);
 }

@@ -34,7 +34,7 @@ describe('accepted vulnerabilities', () => {
     ]);
   });
 
-  it('holds the repository’s file to the rules', () => {
-    expect(problems(accepted(), new Date())).toEqual([]);
+  it('holds the repository’s file to the rules', async () => {
+    expect(problems(await accepted(), new Date())).toEqual([]);
   });
 });

@@ -119,7 +119,9 @@ async function runOpengrep(): Promise<void> {
 }
 
 const severity = ['--exit-code=1', '--severity=HIGH,CRITICAL', '--ignore-unfixed'];
-const trivyPolicy = [...severity, '--cache-dir=.cache/trivy'];
+/** Findings accepted until they expire (docs/specs/development/workflow.md#accepted-vulnerabilities). */
+const IGNORE_FILE = '.trivyignore.yaml';
+const trivyPolicy = [...severity, `--ignorefile=${IGNORE_FILE}`, '--cache-dir=.cache/trivy'];
 
 /**
  * Check and scan a locally built image; also the gate before anything is pushed. Trivy scans the
@@ -151,13 +153,16 @@ async function scanImage(tag: string): Promise<void> {
     `${binary}:/trivy:ro`,
     '--volume',
     `${path.join(repoRoot, '.cache/trivy')}:/trivy-cache`,
+    '--volume',
+    `${path.join(repoRoot, IGNORE_FILE)}:/trivy-config/ignore.yaml:ro`,
     '--entrypoint',
     '/trivy/trivy',
     tag,
     'rootfs',
     '--scanners=vuln',
-    '--skip-dirs=/proc,/sys,/dev,/trivy,/trivy-cache',
+    '--skip-dirs=/proc,/sys,/dev,/trivy,/trivy-cache,/trivy-config',
     ...severity,
+    '--ignorefile=/trivy-config/ignore.yaml',
     '--cache-dir=/trivy-cache',
     '/',
   ]);

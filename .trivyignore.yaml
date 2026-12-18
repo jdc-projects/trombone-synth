@@ -1,0 +1,7 @@
+# Findings Trivy may pass, each only until it expires: see docs/specs/development/workflow.md#accepted-vulnerabilities.
+vulnerabilities:
+  - id: CVE-2026-124747
+    statement: >-
+      busybox wget's FTP resume. Fixed in 1.38.0-r12, which no Alpine repository carries yet; no
+      image, probe or script of ours runs wget.
+    expired_at: 2027-01-08

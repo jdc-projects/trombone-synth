@@ -14,7 +14,8 @@ WORKDIR /repo/apps/model
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends --only-upgrade libzstd1=1.5.7+dfsg-1+deb13u1 \
         libssl3t64=3.5.10-1~deb13u1 openssl=3.5.10-1~deb13u1 \
-        openssl-provider-legacy=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 login.defs=1:4.17.5-0+deb13u1 \
+        passwd=1:4.17.5-0+deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 # The worker never installs packages, so drop pip and the old libraries it carries.
 RUN rm -rf /usr/local/lib/python3.15/site-packages/pip* /usr/local/bin/pip*

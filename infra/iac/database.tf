@@ -74,7 +74,9 @@ resource "kubernetes_manifest" "database" {
 
       resources = {
         requests = { cpu = "50m", memory = "256Mi" }
-        limits   = { cpu = "500m", memory = "512Mi" }
+        # Far above the average use: the limit is enforced every 100 ms, and the instance manager and
+        # Postgres's processes burst together for a few milliseconds. 500m throttled 5-7% of periods.
+        limits = { cpu = "2", memory = "512Mi" }
       }
 
       primaryUpdateStrategy = "unsupervised"

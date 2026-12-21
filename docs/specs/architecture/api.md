@@ -95,10 +95,13 @@ The API keeps no state of its own, so it runs as several replicas.
   counted, and a render the record has is looked for in RustFS before it is served as kept.
 - **Limits hold across replicas.** Valkey checks a client's rate, the day's count and whether the
   render is already under way, and records the new job, in one script, which it runs alone. Any
-  replica can answer for any job; one at a time asks Runpod about it.
+  replica can answer for any job; one at a time asks Runpod about it. Its lock on a job is a lease
+  it renews while it asks: a replica that stops, whether shut down or crashed, holds up a render for
+  10 s at most, and another replica then takes it over at its next status request.
 - **Failure:**
   - With RustFS unreachable, renders still run. Their audio is held in Valkey for 30 minutes
-    instead.
+    instead. Asking RustFS whether it keeps a render waits 2 s at most; keeping a render, or
+    reading one it keeps, waits up to 10 s, so a slow store delays a render rather than losing it.
   - With Valkey unreachable, every render request answers `503`: nothing renders without its
     spend limits. Voices, melodies and the curves of voices without a model still work. Valkey
     never evicts, so the limits cannot be lost. When full it refuses writes, and render requests

@@ -1,4 +1,5 @@
 import {
+  type BeforeApplicationShutdown,
   HttpException,
   HttpStatus,
   Inject,
@@ -54,8 +55,15 @@ function inferenceInput(
   return { version: 1, voice, ...chosen, f0Hz, loudnessDb };
 }
 
+/**
+ * How long a replica shutting down gives the renders it follows to answer and be saved: past
+ * keeping one in storage (10 s at most). One waiting longer is taken over by another replica once
+ * its lease lapses, as it is if the pod is killed first.
+ */
+const CLOSE_MS = 12_000;
+
 @Injectable()
-export class RendersService {
+export class RendersService implements BeforeApplicationShutdown {
   /** Each library melody's render name, by release, melody, voice and variant: fixed for an image. */
   private readonly hashes = new Map<string, string>();
 
@@ -66,6 +74,11 @@ export class RendersService {
     @Inject(MetricsService) private readonly metrics: MetricsService,
     @Inject(KeptRenders) private readonly kept: KeptRenders,
   ) {}
+
+  /** Before Valkey closes: a render just answered is saved rather than asked for again. */
+  async beforeApplicationShutdown(): Promise<void> {
+    await this.jobs?.close(CLOSE_MS);
+  }
 
   /**
    * The curves a render sends to the model, from a library melody or an upload, and the model's

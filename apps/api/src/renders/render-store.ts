@@ -32,8 +32,14 @@ export interface RenderStore {
 const PREFIX = 'renders/';
 /** Anything a deploy left behind (a release rolled back to, then away from) goes after this. */
 const EXPIRY_DAYS = 90;
-/** Storage is a speed-up: a request waits on it this long at most, then goes without. */
+/** Storage is a speed-up: whether it keeps a render is asked for this long at most. */
 const TIMEOUT_MS = 2000;
+/**
+ * Keeping a render or reading one it keeps, and each call readying storage at startup: longer, as
+ * a busy store can take more than 2 s, a render not kept is paid for again when asked for again,
+ * and one said to be kept has nowhere else to be read from.
+ */
+const SLOW_TIMEOUT_MS = 10_000;
 
 const key = (tag: string, hash: string) => `${PREFIX}${tag}/${hash}.flac`;
 
@@ -43,12 +49,13 @@ export function renderStore(config: StorageConfig): RenderStore {
   const { bucket: Bucket } = config;
   const logger = new Logger('RenderStore');
   const options = () => ({ abortSignal: AbortSignal.timeout(TIMEOUT_MS) });
+  const slowOptions = () => ({ abortSignal: AbortSignal.timeout(SLOW_TIMEOUT_MS) });
   const unreachable = (what: string, error: unknown) => {
     logger.warn(`Render storage could not ${what}: ${String(error)}`);
   };
 
-  async function createBucket(): Promise<void> {
-    await s3.send(new CreateBucketCommand({ Bucket }), options()).catch((error: unknown) => {
+  async function createBucket(deadline = slowOptions()): Promise<void> {
+    await s3.send(new CreateBucketCommand({ Bucket }), deadline).catch((error: unknown) => {
       const name = (error as { name?: string }).name;
       if (name !== 'BucketAlreadyOwnedByYou' && name !== 'BucketAlreadyExists') throw error;
     });
@@ -66,7 +73,7 @@ export function renderStore(config: StorageConfig): RenderStore {
           ],
         },
       }),
-      options(),
+      deadline,
     );
   }
 
@@ -75,13 +82,13 @@ export function renderStore(config: StorageConfig): RenderStore {
     do {
       const page = await s3.send(
         new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }),
-        options(),
+        slowOptions(),
       );
       const objects = (page.Contents ?? []).flatMap(({ Key }) => (Key ? [{ Key }] : []));
       if (objects.length > 0) {
         await s3.send(
           new DeleteObjectsCommand({ Bucket, Delete: { Objects: objects } }),
-          options(),
+          slowOptions(),
         );
       }
       token = page.NextContinuationToken;
@@ -103,7 +110,7 @@ export function renderStore(config: StorageConfig): RenderStore {
       try {
         const object = await s3.send(
           new GetObjectCommand({ Bucket, Key: key(tag, hash) }),
-          options(),
+          slowOptions(),
         );
         return object.Body ? Buffer.from(await object.Body.transformToByteArray()) : undefined;
       } catch (error) {
@@ -113,6 +120,8 @@ export function renderStore(config: StorageConfig): RenderStore {
     },
 
     async put(tag, hash, audio) {
+      // One deadline for the whole of it, the bucket made on the way included.
+      const deadline = slowOptions();
       const put = () =>
         s3.send(
           new PutObjectCommand({
@@ -121,13 +130,13 @@ export function renderStore(config: StorageConfig): RenderStore {
             Body: audio,
             ContentType: 'audio/flac',
           }),
-          options(),
+          deadline,
         );
       try {
         await put().catch(async (error: unknown) => {
           // Storage that was down when the API started has no bucket yet.
           if ((error as { name?: string }).name !== 'NoSuchBucket') throw error;
-          await createBucket();
+          await createBucket(deadline);
           await put();
         });
         return true;
@@ -144,7 +153,7 @@ export function renderStore(config: StorageConfig): RenderStore {
       do {
         const page = await s3.send(
           new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }),
-          options(),
+          slowOptions(),
         );
         for (const { Key, LastModified } of page.Contents ?? []) {
           if (Key?.endsWith('.flac') && LastModified) {
@@ -163,7 +172,7 @@ export function renderStore(config: StorageConfig): RenderStore {
       await createBucket();
       const releases = await s3.send(
         new ListObjectsV2Command({ Bucket, Prefix: PREFIX, Delimiter: '/' }),
-        options(),
+        slowOptions(),
       );
       const stale = (releases.CommonPrefixes ?? [])
         .flatMap(({ Prefix }) => (Prefix ? [Prefix] : []))

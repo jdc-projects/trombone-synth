@@ -26,8 +26,50 @@ export const LIMITS = {
   answerMs: 2000,
 };
 
-/** Past this, a replica that died while asking Runpod about a job no longer holds it. */
-const POLL_LOCK_MS = 200_000;
+/**
+ * A poll lock's lease, renewed while its poll runs: a replica that stops renewing it (shut down,
+ * crashed, cut off from Valkey) holds up the render this long at most.
+ */
+const LEASE_MS = 10_000;
+/** Renews a lock only while it holds the poll's token. */
+const RENEW = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[1], ARGV[2]) end
+return 0
+`;
+/**
+ * Saves a poll's answer unless another poll's is the one to keep. A render another poll completed
+ * stays as it is. A render completed is kept over anything else, as it was made and paid for. Any
+ * other answer, a failure this replica may have concluded itself included, is kept only if no other
+ * poll has had the job since this one read it: none holds its lock now, and
+ * none saved it meanwhile (each stamps `polledAt`). One that took the lock after this poll's lease
+ * lapsed (cut off from Valkey for longer) has overtaken it, and this answer may be out of date.
+ */
+const SAVE_HELD = `
+local stored = redis.call('GET', KEYS[2])
+local current = stored and cjson.decode(stored)
+if current and current.status == 'completed' then return 0 end
+if ARGV[5] ~= '1' then
+  local held = redis.call('GET', KEYS[1])
+  if held and held ~= ARGV[1] then return 0 end
+  if current and current.polledAt ~= tonumber(ARGV[4]) then return 0 end
+end
+redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3])
+return 1
+`;
+/** Deletes a lock only while it holds the poll's token, so no poll lets go of another's. */
+const RELEASE = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
+return 0
+`;
+
+/** How long Valkey keeps a job: a day once storage keeps its audio, as long as Valkey holds it if not. */
+const kept = (job: Job) => (job.audio === 'stored' ? LIMITS.doneMs : LIMITS.keepMs);
+
+/** A render's end, counted once it is saved, so an answer dropped is not counted. */
+interface Finish {
+  outcome: 'completed' | 'failed';
+  answer: EndpointJob | undefined;
+}
 
 export type Refusal = 'rate' | 'unavailable';
 
@@ -130,6 +172,8 @@ export interface RenderJobsOptions {
   now?: () => number;
   /** Before every key, so tests can share one Valkey. */
   prefix?: string;
+  /** A poll lock's lease; tests shorten it. */
+  leaseMs?: number;
 }
 
 /**
@@ -148,6 +192,9 @@ export class RenderJobs {
   private readonly prefix: string;
   /** Status requests waiting on Runpod from this replica, by job. */
   private readonly polling = new Map<string, Promise<void>>();
+  private readonly leaseMs: number;
+  /** Shutting down: starting to follow no render. */
+  private closed = false;
   private readonly logger = new Logger('RenderJobs');
 
   constructor(options: RenderJobsOptions) {
@@ -158,6 +205,7 @@ export class RenderJobs {
     this.record = options.record;
     this.renderer = options.renderer ?? '';
     this.now = options.now ?? Date.now;
+    this.leaseMs = options.leaseMs ?? LEASE_MS;
     this.prefix = options.prefix ?? '';
   }
 
@@ -296,6 +344,21 @@ export class RenderJobs {
     return this.view((await this.load(id)) ?? job);
   }
 
+  /**
+   * For a replica shutting down: starts following no more renders, and gives those it is following
+   * up to `ms` to answer and be saved. One still waiting after that is not lost: its lease lapses
+   * once Valkey closes, and another replica takes it over.
+   */
+  async close(ms: number): Promise<void> {
+    this.closed = true;
+    let timer: NodeJS.Timeout | undefined;
+    const enough = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, ms);
+    });
+    await Promise.race([Promise.all(this.polling.values()), enough]);
+    clearTimeout(timer);
+  }
+
   /** The FLAC of a completed job; undefined if there is none. */
   async audio(id: string): Promise<Buffer | undefined> {
     const job = await this.load(id);
@@ -352,64 +415,108 @@ export class RenderJobs {
   }
 
   private async save(job: Job): Promise<void> {
-    const kept = job.audio === 'stored' ? LIMITS.doneMs : LIMITS.keepMs;
     await this.shared(() =>
-      this.valkey.set(this.key('job', job.id), JSON.stringify(job), 'PX', kept),
+      this.valkey.set(this.key('job', job.id), JSON.stringify(job), 'PX', kept(job)),
     );
+  }
+
+  /**
+   * Saves the job unless another poll has had it since it was read, with `polledAt` then; drops
+   * the answer if so. Whether it saved.
+   */
+  private async saveHeld(job: Job, token: string, polledAt: number): Promise<boolean> {
+    const save = () =>
+      this.valkey.eval(
+        SAVE_HELD,
+        2,
+        this.key('poll', job.id),
+        this.key('job', job.id),
+        token,
+        JSON.stringify(job),
+        kept(job),
+        polledAt,
+        job.status === 'completed' ? '1' : '0',
+      );
+    if (this.closed) {
+      // Valkey closing under a replica that stops is no outage: another replica takes the job over.
+      return save().then(
+        (saved) => saved === 1,
+        (error: unknown) => {
+          this.logger.warn(
+            `Render ${job.id} was not saved as this replica stopped: ${String(error)}`,
+          );
+          return false;
+        },
+      );
+    }
+    if ((await this.shared(save)) === 1) return true;
+    this.logger.warn(`Render ${job.id} was overtaken while followed: answer dropped`);
+    return false;
   }
 
   /** Asks Runpod about the job, unless another request is, or did within the last second. */
   private async poll(id: string): Promise<void> {
+    if (this.closed) return;
     const lock = this.key('poll', id);
-    if ((await this.valkey.set(lock, '1', 'PX', POLL_LOCK_MS, 'NX')) !== 'OK') return;
+    const token = randomUUID();
+    if ((await this.valkey.set(lock, token, 'PX', this.leaseMs, 'NX')) !== 'OK') return;
+    // Held for as long as Runpod takes to answer, and no longer once this replica is gone.
+    const renewal = setInterval(() => {
+      this.valkey.eval(RENEW, 1, lock, token, this.leaseMs).catch(() => undefined);
+    }, this.leaseMs / 3);
+    renewal.unref();
     try {
       // Read again under the lock: another replica may have just asked.
       const job = await this.load(id);
       const now = this.now();
       if (!job || finished(job) || now - job.polledAt < LIMITS.pollMs || !job.endpointId) return;
+      const read = job.polledAt;
       job.polledAt = now;
-      await this.follow(job, job.endpointId, now);
-      await this.save(job);
+      const finish = await this.follow(job, job.endpointId, now);
+      if ((await this.saveHeld(job, token, read)) && finish) {
+        this.events.finished(job.voice, finish.outcome, finish.answer);
+      }
     } finally {
-      await this.valkey.del(lock);
+      clearInterval(renewal);
+      await this.release(id, token);
     }
   }
 
-  private async follow(job: Job, endpointId: string, now: number): Promise<void> {
+  /** Deletes the job's poll lock if it is still the one taken with `token`. */
+  private async release(id: string, token: string): Promise<void> {
+    await this.valkey.eval(RELEASE, 1, this.key('poll', id), token);
+  }
+
+  /** Asks Runpod about the job and updates it: how it ended, if it did. */
+  private async follow(job: Job, endpointId: string, now: number): Promise<Finish | undefined> {
     let answer: EndpointJob | undefined;
     try {
       answer = await this.endpoint.status(endpointId);
     } catch (error) {
       // A passing failure is asked again; one that outlasts any render ends the job.
       if (now - job.createdAt > LIMITS.lostMs) {
-        this.fail(job, 'The render could not be followed.', undefined, String(error));
+        return this.fail(job, 'The render could not be followed.', undefined, String(error));
       }
-      return;
+      return undefined;
     }
-    if (!answer) {
-      this.fail(job, 'The render was lost.', undefined);
-      return;
-    }
+    if (!answer) return this.fail(job, 'The render was lost.', undefined);
     switch (answer.status) {
       case 'COMPLETED':
-        await this.complete(job, answer);
-        return;
+        return this.complete(job, answer);
       case 'IN_PROGRESS':
         job.status = 'running';
-        return;
+        return undefined;
       case 'IN_QUEUE':
-        await this.queued(job, endpointId);
-        return;
+        return this.queued(job, endpointId);
       default:
-        this.fail(job, 'The render failed.', answer, answer.error);
+        return this.fail(job, 'The render failed.', answer, answer.error);
     }
   }
 
-  private async queued(job: Job, endpointId: string): Promise<void> {
+  private async queued(job: Job, endpointId: string): Promise<Finish | undefined> {
     if (this.now() - job.createdAt > LIMITS.queuedMs) {
       await this.endpoint.cancel(endpointId).catch(() => undefined);
-      this.fail(job, 'No worker became available in time.', undefined);
-      return;
+      return this.fail(job, 'No worker became available in time.', undefined);
     }
     // Queued with no worker ready means one is starting cold, which the page explains.
     const cold = await this.noWorkerReady();
@@ -418,6 +525,7 @@ export class RenderJobs {
       job.cold = true;
       this.events.coldStart(job.voice);
     }
+    return undefined;
   }
 
   private async noWorkerReady(): Promise<boolean> {
@@ -427,12 +535,11 @@ export class RenderJobs {
     return idle + ready + running === 0;
   }
 
-  private async complete(job: Job, answer: EndpointJob): Promise<void> {
+  private async complete(job: Job, answer: EndpointJob): Promise<Finish> {
     const encoded = answer.output?.audioFlacBase64;
     if (!encoded) {
       // The handler's own errors explain a request it refused; anything else is the SDK's.
-      this.fail(job, shown(answer.output?.error), answer, answer.output?.error);
-      return;
+      return this.fail(job, shown(answer.output?.error), answer, answer.output?.error);
     }
     const audio = Buffer.from(encoded, 'base64');
     if (answer.output?.modelVersion) job.version = answer.output.modelVersion;
@@ -449,14 +556,14 @@ export class RenderJobs {
       await this.valkey.set(this.key('audio', job.id), audio, 'PX', LIMITS.keepMs);
     }
     job.status = 'completed';
-    this.events.finished(job.voice, 'completed', answer);
+    return { outcome: 'completed', answer };
   }
 
-  private fail(job: Job, error: string, answer: EndpointJob | undefined, detail?: string): void {
+  private fail(job: Job, error: string, answer: EndpointJob | undefined, detail?: string): Finish {
     job.status = 'failed';
     job.error = error;
     if (detail) this.logger.warn(`Render ${job.id} failed: ${detail}`);
-    this.events.finished(job.voice, 'failed', answer);
+    return { outcome: 'failed', answer };
   }
 
   private view(job: Job): RenderJob {

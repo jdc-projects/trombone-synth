@@ -66,9 +66,8 @@ Alerts are `PrometheusRule` resources:
 | Database down              | No primary for 5 minutes                |
 | API cannot reach database  | `database_up` 0 for 10 minutes          |
 
-The homelab's nightly backup hibernates the database and, while it does, silences every alert in
-the namespace, the app's included: one that starts then, such as workers not scaling down, fires
-once the backup is over, about an hour or two later.
+The homelab's nightly backup fences the database's replicas while it snapshots the volumes, and the
+primary keeps serving, so the backup neither silences the app's alerts nor fires them.
 
 Every feature adds its own metrics and alerts as part of the same change.
 

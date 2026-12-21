@@ -5,8 +5,8 @@
 The [database](../specs/architecture/database.md) holds the listening test's vote totals, which
 cannot be rebuilt. It is backed up two ways:
 
-- **Nightly**, by the homelab's Velero backup, which hibernates the cluster and copies its volumes
-  off the machine. Losing the whole homelab is recovered by the homelab's disaster-recovery
+- **Nightly**, by the homelab's Velero backup, which fences the replicas while it snapshots the
+  volumes, and copies them off the machine. Losing the whole homelab is recovered by the homelab's disaster-recovery
   workflow, which restores every volume, then the deploy, after which the cluster starts on its
   restored volumes.
 - **On demand**, by a CloudNativePG volume snapshot. This runbook takes one, recovers it into a

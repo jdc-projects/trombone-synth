@@ -25,7 +25,7 @@ filtered afterwards.
 | Local stack and CI    | The official image of the same version, in `infra/compose.yaml`                    |
 | API integration tests | Their own copy from the compose file, on a free port, with every migration applied |
 
-The cluster follows the homelab's pattern for every app's database:
+The cluster comes from the homelab's shared `postgres` module, as every app's database does:
 
 - Its volume uses a backed-up storage class. The homelab's nightly Velero backup hibernates the
   cluster (the `cnpg.io/hibernation` annotation), snapshots the volume and starts it again; the

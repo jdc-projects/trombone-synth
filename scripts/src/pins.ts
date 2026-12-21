@@ -51,7 +51,7 @@ export const PINS: Pin[] = [
   },
   {
     what: 'Homelab OpenTofu modules',
-    files: ['infra/iac/ingress.tf', 'infra/iac/observability.tf'],
+    files: ['infra/iac/database.tf', 'infra/iac/ingress.tf', 'infra/iac/observability.tf'],
     note: 'the commit in each module source',
     checked: '2026-12-21',
   },

@@ -37,13 +37,15 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[
 return 0
 `;
 /**
- * Saves a job unless another poll holds its lock: one that took it after this poll's lease lapsed
- * (cut off from Valkey for longer) has overtaken it, and this answer may be out of date. A lapsed
- * lock no one took leaves this answer the latest.
+ * Saves a job only if no other poll has had it since this one read it: none holds its lock now, and
+ * none saved it meanwhile (each stamps `polledAt`). One that took the lock after this poll's lease
+ * lapsed (cut off from Valkey for longer) has overtaken it, and this answer may be out of date.
  */
 const SAVE_HELD = `
 local held = redis.call('GET', KEYS[1])
 if held and held ~= ARGV[1] then return 0 end
+local stored = redis.call('GET', KEYS[2])
+if stored and cjson.decode(stored).polledAt ~= tonumber(ARGV[4]) then return 0 end
 redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3])
 return 1
 `;
@@ -411,8 +413,11 @@ export class RenderJobs {
     );
   }
 
-  /** Saves the job unless another poll holds its lock, dropping the answer then: whether it saved. */
-  private async saveHeld(job: Job, token: string): Promise<boolean> {
+  /**
+   * Saves the job unless another poll has had it since it was read, with `polledAt` then; drops
+   * the answer if so. Whether it saved.
+   */
+  private async saveHeld(job: Job, token: string, polledAt: number): Promise<boolean> {
     const save = () =>
       this.valkey.eval(
         SAVE_HELD,
@@ -422,6 +427,7 @@ export class RenderJobs {
         token,
         JSON.stringify(job),
         kept(job),
+        polledAt,
       );
     if (this.closed) {
       // Valkey closing under a replica that stops is no outage: another replica takes the job over.
@@ -456,9 +462,10 @@ export class RenderJobs {
       const job = await this.load(id);
       const now = this.now();
       if (!job || finished(job) || now - job.polledAt < LIMITS.pollMs || !job.endpointId) return;
+      const read = job.polledAt;
       job.polledAt = now;
       const finish = await this.follow(job, job.endpointId, now);
-      if ((await this.saveHeld(job, token)) && finish) {
+      if ((await this.saveHeld(job, token, read)) && finish) {
         this.events.finished(job.voice, finish.outcome, finish.answer);
       }
     } finally {

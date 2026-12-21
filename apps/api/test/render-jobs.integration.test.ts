@@ -309,6 +309,36 @@ describe('model renders', () => {
     expect(setup.finished).toEqual([]);
   });
 
+  it('drops the answer of a replica overtaken and released while it was cut off', async () => {
+    const state = await valkey();
+    let answer = (): void => undefined;
+    const slow = () =>
+      new Promise<EndpointJob>((resolve) => {
+        answer = () => {
+          resolve({ status: 'IN_PROGRESS' });
+        };
+      });
+    const setup = await api([], { state, status: slow, leaseMs: 300 });
+    app = setup.app;
+    const { job } = renderSchema.parse((await start(app)).json());
+    const id = job?.id ?? '';
+    await app.inject({ url: `/api/v1/renders/${id}` });
+
+    // Meanwhile another replica took the lapsed lock, finished the render and let go.
+    const key = `${state.prefix}job:${id}`;
+    const stored = JSON.parse((await state.valkey.get(key)) ?? '{}') as Record<string, unknown>;
+    await state.valkey.set(
+      key,
+      JSON.stringify({ ...stored, status: 'completed', polledAt: Date.now() }),
+    );
+    await state.valkey.del(`${state.prefix}poll:${id}`);
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(JSON.parse((await state.valkey.get(key)) ?? '{}')).toMatchObject({
+      status: 'completed',
+    });
+  });
+
   it('saves the answer of a replica whose lease lapsed with no one taking over', async () => {
     const state = await valkey();
     let answer = (): void => undefined;

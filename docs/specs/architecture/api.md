@@ -101,7 +101,9 @@ The API keeps no state of its own, so it runs as several replicas.
     instead.
   - With Valkey unreachable, every render request answers `503`: nothing renders without its
     spend limits. Voices, melodies and the curves of voices without a model still work. Valkey
-    never evicts: when full it refuses writes, with the same `503`, so the limits cannot be lost.
+    never evicts, so the limits cannot be lost. When full it refuses writes: a new render answers
+    `503`, cancelling its Runpod job if that has already started, and a render under way waits
+    until keys expire and make room.
   - With Postgres unreachable, voting stops and `GET /api/v1/renders/kept` answers `503`. Renders
     are still kept but not recorded (counted in `render_index_failures_total`), and the lookup asks
     RustFS alone.

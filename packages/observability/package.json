@@ -25,7 +25,7 @@
     "@stryker-mutator/vitest-runner": "^10",
     "@trombone-synth/eslint-config": "*",
     "@trombone-synth/tsconfig": "*",
-    "@types/node": "^26",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5",
     "eslint": "^9",
     "typescript": "^6",
@@ -39,6 +39,6 @@
     "@opentelemetry/sdk-node": "^0.302",
     "@opentelemetry/sdk-trace": "^3",
     "@opentelemetry/semantic-conventions": "^1",
-    "@sentry/node": "^11"
+    "@sentry/node": "^11.27.0"
   }
 }

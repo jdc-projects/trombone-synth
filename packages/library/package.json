@@ -27,7 +27,7 @@
     "@trombone-synth/eslint-config": "*",
     "@trombone-synth/performance": "*",
     "@trombone-synth/tsconfig": "*",
-    "@types/node": "^26",
+    "@types/node": "^26.6.12",
     "eslint": "^9",
     "midi-file": "^1",
     "typescript": "^6",

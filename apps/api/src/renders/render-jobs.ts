@@ -296,6 +296,28 @@ export class RenderJobs {
     return this.view((await this.load(id)) ?? job);
   }
 
+  /**
+   * Waits up to `ms` for this replica's polls under way to end, those starting meanwhile included,
+   * so that shutting down never cuts one off before it saves its job and lets go of its lock.
+   */
+  async settle(ms: number): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<'late'>((resolve) => {
+      timer = setTimeout(() => {
+        resolve('late');
+      }, ms);
+    });
+    while (this.polling.size > 0) {
+      if ((await Promise.race([Promise.all(this.polling.values()), late])) === 'late') {
+        this.logger.warn(
+          `Shutting down while still following ${String(this.polling.size)} renders`,
+        );
+        break;
+      }
+    }
+    clearTimeout(timer);
+  }
+
   /** The FLAC of a completed job; undefined if there is none. */
   async audio(id: string): Promise<Buffer | undefined> {
     const job = await this.load(id);

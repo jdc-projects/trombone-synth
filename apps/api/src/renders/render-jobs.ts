@@ -36,11 +36,23 @@ const RENEW = `
 if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[1], ARGV[2]) end
 return 0
 `;
+/**
+ * Saves a job only while its poll lock holds the poll's token: a poll that lost its lease (cut off
+ * from Valkey for longer) has been overtaken, and its answer may be out of date.
+ */
+const SAVE_HELD = `
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3])
+return 1
+`;
 /** Deletes a lock only while it holds the poll's token, so no poll lets go of another's. */
 const RELEASE = `
 if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
 return 0
 `;
+
+/** How long Valkey keeps a job: a day once storage keeps its audio, as long as Valkey holds it if not. */
+const kept = (job: Job) => (job.audio === 'stored' ? LIMITS.doneMs : LIMITS.keepMs);
 
 export type Refusal = 'rate' | 'unavailable';
 
@@ -379,10 +391,26 @@ export class RenderJobs {
   }
 
   private async save(job: Job): Promise<void> {
-    const kept = job.audio === 'stored' ? LIMITS.doneMs : LIMITS.keepMs;
     await this.shared(() =>
-      this.valkey.set(this.key('job', job.id), JSON.stringify(job), 'PX', kept),
+      this.valkey.set(this.key('job', job.id), JSON.stringify(job), 'PX', kept(job)),
     );
+  }
+
+  /** Saves the job if the poll holding `token` still holds its lock; otherwise drops the answer. */
+  private async saveHeld(job: Job, token: string): Promise<void> {
+    const saved = await this.shared(() =>
+      this.valkey.eval(
+        SAVE_HELD,
+        2,
+        this.key('poll', job.id),
+        this.key('job', job.id),
+        token,
+        JSON.stringify(job),
+        kept(job),
+      ),
+    );
+    if (saved !== 1)
+      this.logger.warn(`Render ${job.id} was overtaken while followed: answer dropped`);
   }
 
   /** Asks Runpod about the job, unless another request is, or did within the last second. */
@@ -403,7 +431,7 @@ export class RenderJobs {
       if (!job || finished(job) || now - job.polledAt < LIMITS.pollMs || !job.endpointId) return;
       job.polledAt = now;
       await this.follow(job, job.endpointId, now);
-      await this.save(job);
+      await this.saveHeld(job, token);
     } finally {
       clearInterval(renewal);
       await this.release(id, token);

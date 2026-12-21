@@ -243,6 +243,30 @@ describe('model renders', () => {
     });
   });
 
+  it('drops the answer of a replica overtaken while it followed a render', async () => {
+    const state = await valkey();
+    let answer = (): void => undefined;
+    const slow = () =>
+      new Promise<EndpointJob>((resolve) => {
+        answer = () => {
+          resolve({ status: 'COMPLETED', output: { audioFlacBase64: flac } });
+        };
+      });
+    const setup = await api([], { state, status: slow, leaseMs: 300 });
+    app = setup.app;
+    const { job } = renderSchema.parse((await start(app)).json());
+    const id = job?.id ?? '';
+    await app.inject({ url: `/api/v1/renders/${id}` });
+
+    // Its lease lost, as if cut off from Valkey, and the job taken over by another replica.
+    await state.valkey.set(`${state.prefix}poll:${id}`, 'another replica');
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const saved = await state.valkey.get(`${state.prefix}job:${id}`);
+    expect(JSON.parse(saved ?? '{}')).toMatchObject({ status: 'queued' });
+    expect(await state.valkey.get(`${state.prefix}poll:${id}`)).toBe('another replica');
+  });
+
   it('reports a failed render', async () => {
     app = (await api([{ status: 'FAILED', error: 'worker crashed' }])).app;
     const { job } = renderSchema.parse((await start(app)).json());

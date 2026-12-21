@@ -5,11 +5,12 @@ import path from 'node:path';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { renderJobSchema, renderSchema } from '@trombone-synth/contracts';
 import type { Valkey } from 'iovalkey';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Endpoint, EndpointJob } from '../src/renders/endpoint.client.ts';
 import { LIMITS, RenderJobs } from '../src/renders/render-jobs.ts';
 import type { RenderStore } from '../src/renders/render-store.ts';
+import { VALKEY } from '../src/renders/backends.ts';
 import { RENDER_JOBS } from '../src/renders/renders.service.ts';
 import { MODELS_DIR } from '../src/voices/voices.service.ts';
 import { createTestApp } from './create-test-app.ts';
@@ -34,6 +35,10 @@ interface Backends {
   kept?: RenderStore;
   /** Runpod's answer to a status request, in place of `answers`. */
   status?: Endpoint['status'];
+  /** The app's own Valkey is the renders', so shutting down closes it, as when deployed. */
+  shared?: boolean;
+  /** A poll lock's lease. */
+  leaseMs?: number;
 }
 
 /** The API with a faked Runpod endpoint, answering each status request in turn. */
@@ -55,10 +60,17 @@ async function api(answers: EndpointJob[], backends: Backends = {}) {
   };
   const events = { started() {}, cached() {}, coldStart() {}, finished() {}, refused() {} };
   const state = backends.state ?? (await valkey());
-  const jobs = new RenderJobs({ endpoint, events, ...state, store: backends.kept ?? store() });
+  const jobs = new RenderJobs({
+    endpoint,
+    events,
+    ...state,
+    store: backends.kept ?? store(),
+    ...(backends.leaseMs ? { leaseMs: backends.leaseMs } : {}),
+  });
   const app = await createTestApp([
     [RENDER_JOBS, jobs],
     [MODELS_DIR, models()],
+    ...(backends.shared ? [[VALKEY, state.valkey] as [symbol, unknown]] : []),
   ]);
   return { app, jobs, runs, cancelled };
 }
@@ -171,59 +183,64 @@ describe('model renders', () => {
     expect(setup.runs).toHaveLength(2);
   });
 
-  it('lets another replica follow a render at once when it shuts down', async () => {
+  it('lets another replica take over a render once the one following it stops', async () => {
     const state = await valkey();
-    // Runpod answers this replica only once it has shut down.
-    let answer = (): void => undefined;
-    const status = () =>
-      new Promise<EndpointJob>((resolve) => {
-        answer = () => {
-          resolve({ status: 'IN_PROGRESS' });
-        };
-      });
-    const first = await api([], { state, status });
+    // Runpod never answers the first replica, which shuts down, closing its Valkey.
+    const first = await api([], {
+      state,
+      status: () => new Promise(() => undefined),
+      shared: true,
+      leaseMs: 300,
+    });
     const { job } = renderSchema.parse((await start(first.app)).json());
     const url = `/api/v1/renders/${job?.id ?? ''}`;
     await first.app.inject({ url });
     await first.app.close();
 
+    // Its lease lapses unrenewed, and another replica follows the render.
+    await new Promise((resolve) => setTimeout(resolve, 400));
     const done = { status: 'COMPLETED' as const, output: { audioFlacBase64: flac } };
     const other = await api([done], {
       state: { valkey: (await valkey()).valkey, prefix: state.prefix },
     });
     app = other.app;
-    await new Promise((resolve) => setTimeout(resolve, LIMITS.pollMs));
     expect(renderJobSchema.parse((await app.inject({ url })).json()).status).toBe('completed');
-
-    // The first replica's answer, late, saves nothing over it.
-    answer();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const saved = await state.valkey.get(`${state.prefix}job:${job?.id ?? ''}`);
-    expect(JSON.parse(saved ?? '{}')).toMatchObject({ status: 'completed' });
   });
 
-  it('saves a render that finishes as it shuts down', async () => {
+  it('keeps following a render for as long as Runpod takes to answer', async () => {
     const state = await valkey();
     let answer = (): void => undefined;
-    const status = () =>
+    const slow = () =>
       new Promise<EndpointJob>((resolve) => {
         answer = () => {
           resolve({ status: 'COMPLETED', output: { audioFlacBase64: flac } });
         };
       });
-    const first = await api([], { state, status });
+    const first = await api([], { state, status: slow, leaseMs: 300 });
     app = first.app;
     const { job } = renderSchema.parse((await start(app)).json());
-    await app.inject({ url: `/api/v1/renders/${job?.id ?? ''}` });
-    const closing = app.close();
-    app = undefined;
+    const url = `/api/v1/renders/${job?.id ?? ''}`;
+    await app.inject({ url });
 
-    // Final, unlike an answer still under way, so it is kept rather than asked for again.
+    // Well past one lease, the first replica still holds the job: no other asks Runpod about it.
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    let asked = 0;
+    const other = await api([], {
+      state,
+      status: () => {
+        asked += 1;
+        return Promise.resolve({ status: 'IN_PROGRESS' });
+      },
+    });
+    await other.app.inject({ url });
+    expect(asked).toBe(0);
+    await other.app.close();
+
     answer();
-    await closing;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const saved = await state.valkey.get(`${state.prefix}job:${job?.id ?? ''}`);
-    expect(JSON.parse(saved ?? '{}')).toMatchObject({ status: 'completed' });
+    await vi.waitFor(async () => {
+      const saved = await state.valkey.get(`${state.prefix}job:${job?.id ?? ''}`);
+      expect(JSON.parse(saved ?? '{}')).toMatchObject({ status: 'completed' });
+    });
   });
 
   it('reports a failed render', async () => {

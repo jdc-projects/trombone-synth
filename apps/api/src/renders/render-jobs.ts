@@ -26,9 +26,17 @@ export const LIMITS = {
   answerMs: 2000,
 };
 
-/** Past this, a replica that died while asking Runpod about a job no longer holds it. */
-const POLL_LOCK_MS = 200_000;
-/** Deletes a lock only if it holds the given token, so no one lets go of a lock taken since. */
+/**
+ * A poll lock's lease, renewed while its poll runs: a replica that stops renewing it (shut down,
+ * crashed, cut off from Valkey) holds up the render this long at most.
+ */
+const LEASE_MS = 10_000;
+/** Renews a lock only while it holds the poll's token. */
+const RENEW = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[1], ARGV[2]) end
+return 0
+`;
+/** Deletes a lock only while it holds the poll's token, so no poll lets go of another's. */
 const RELEASE = `
 if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
 return 0
@@ -135,6 +143,8 @@ export interface RenderJobsOptions {
   now?: () => number;
   /** Before every key, so tests can share one Valkey. */
   prefix?: string;
+  /** A poll lock's lease; tests shorten it. */
+  leaseMs?: number;
 }
 
 /**
@@ -153,9 +163,8 @@ export class RenderJobs {
   private readonly prefix: string;
   /** Status requests waiting on Runpod from this replica, by job. */
   private readonly polling = new Map<string, Promise<void>>();
-  /** The poll locks this replica holds, by job: each its own token, so it lets go of only its own. */
-  private readonly locks = new Map<string, string>();
-  /** Shutting down: following no render, and saving nothing. */
+  private readonly leaseMs: number;
+  /** Shutting down: starting to follow no render. */
   private closed = false;
   private readonly logger = new Logger('RenderJobs');
 
@@ -167,6 +176,7 @@ export class RenderJobs {
     this.record = options.record;
     this.renderer = options.renderer ?? '';
     this.now = options.now ?? Date.now;
+    this.leaseMs = options.leaseMs ?? LEASE_MS;
     this.prefix = options.prefix ?? '';
   }
 
@@ -306,15 +316,11 @@ export class RenderJobs {
   }
 
   /**
-   * Stops following renders, for a replica shutting down: lets go of every job it is asking Runpod
-   * about, so the next status request, on any replica, follows it at once, and saves nothing more.
-   * Runpod keeps a finished render's result, so another replica picks it up.
+   * For a replica shutting down: starts following no more renders. Those it is following keep their
+   * leases while it can still reach Valkey, then another replica takes each over.
    */
-  async close(): Promise<void> {
+  close(): void {
     this.closed = true;
-    await Promise.all(
-      [...this.locks].map(([id, token]) => this.release(id, token).catch(() => undefined)),
-    );
   }
 
   /** The FLAC of a completed job; undefined if there is none. */
@@ -381,43 +387,27 @@ export class RenderJobs {
 
   /** Asks Runpod about the job, unless another request is, or did within the last second. */
   private async poll(id: string): Promise<void> {
-    const token = await this.lock(id);
-    if (!token) return;
+    if (this.closed) return;
+    const lock = this.key('poll', id);
+    const token = randomUUID();
+    if ((await this.valkey.set(lock, token, 'PX', this.leaseMs, 'NX')) !== 'OK') return;
+    // Held for as long as Runpod takes to answer, and no longer once this replica is gone.
+    const renewal = setInterval(() => {
+      this.valkey.eval(RENEW, 1, lock, token, this.leaseMs).catch(() => undefined);
+    }, this.leaseMs / 3);
+    renewal.unref();
     try {
-      // Taken as `close` ran, so not among the locks it let go of: let go of it here.
-      if (!this.closing()) await this.ask(id);
+      // Read again under the lock: another replica may have just asked.
+      const job = await this.load(id);
+      const now = this.now();
+      if (!job || finished(job) || now - job.polledAt < LIMITS.pollMs || !job.endpointId) return;
+      job.polledAt = now;
+      await this.follow(job, job.endpointId, now);
+      await this.save(job);
     } finally {
-      this.locks.delete(id);
-      // Only ever this poll's own lock, so even when shutting down.
+      clearInterval(renewal);
       await this.release(id, token);
     }
-  }
-
-  /** Takes the job's poll lock, unless shutting down or another request holds it: its token. */
-  private async lock(id: string): Promise<string | undefined> {
-    if (this.closing()) return undefined;
-    const token = randomUUID();
-    const taken = await this.valkey.set(this.key('poll', id), token, 'PX', POLL_LOCK_MS, 'NX');
-    if (taken !== 'OK') return undefined;
-    this.locks.set(id, token);
-    return token;
-  }
-
-  /** Under the poll lock: reads the job again, as another replica may have just asked. */
-  private async ask(id: string): Promise<void> {
-    const job = await this.load(id);
-    const now = this.now();
-    if (!job || finished(job) || now - job.polledAt < LIMITS.pollMs || !job.endpointId) return;
-    job.polledAt = now;
-    await this.follow(job, job.endpointId, now);
-    // Once shutting down, another replica follows the job, so an answer still under way may be
-    // out of date by now; a finished one is final, and what it did (kept, counted) is done.
-    if (!this.closing() || finished(job)) await this.save(job);
-  }
-
-  /** Read afresh after each wait: `close` may have been called meanwhile. */
-  private closing(): boolean {
-    return this.closed;
   }
 
   /** Deletes the job's poll lock if it is still the one taken with `token`. */

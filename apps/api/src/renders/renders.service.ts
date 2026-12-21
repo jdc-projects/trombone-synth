@@ -68,9 +68,9 @@ export class RendersService implements BeforeApplicationShutdown {
     @Inject(KeptRenders) private readonly kept: KeptRenders,
   ) {}
 
-  /** At once, while Valkey is still open: another replica follows this one's renders from here. */
-  async beforeApplicationShutdown(): Promise<void> {
-    await this.jobs?.close();
+  /** So no render starts being followed by a replica about to stop. */
+  beforeApplicationShutdown(): void {
+    this.jobs?.close();
   }
 
   /**

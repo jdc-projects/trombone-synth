@@ -37,7 +37,7 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[
 return 0
 `;
 /**
- * Saves a poll's answer unless another poll's is the one to keep. A render another poll finished
+ * Saves a poll's answer unless another poll's is the one to keep. A render another poll completed
  * stays as it is. A render completed is kept over anything else, as it was made and paid for. Any
  * other answer, a failure this replica may have concluded itself included, is kept only if no other
  * poll has had the job since this one read it: none holds its lock now, and
@@ -47,7 +47,7 @@ return 0
 const SAVE_HELD = `
 local stored = redis.call('GET', KEYS[2])
 local current = stored and cjson.decode(stored)
-if current and (current.status == 'completed' or current.status == 'failed') then return 0 end
+if current and current.status == 'completed' then return 0 end
 if ARGV[5] ~= '1' then
   local held = redis.call('GET', KEYS[1])
   if held and held ~= ARGV[1] then return 0 end

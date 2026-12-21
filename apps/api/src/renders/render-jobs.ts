@@ -38,8 +38,9 @@ return 0
 `;
 /**
  * Saves a poll's answer unless another poll's is the one to keep. A render another poll finished
- * stays as it is. A finished answer is kept over one still under way. One still under way is
- * kept only if no other poll has had the job since this one read it: none holds its lock now, and
+ * stays as it is. A render completed is kept over anything else, as it was made and paid for. Any
+ * other answer, a failure this replica may have concluded itself included, is kept only if no other
+ * poll has had the job since this one read it: none holds its lock now, and
  * none saved it meanwhile (each stamps `polledAt`). One that took the lock after this poll's lease
  * lapsed (cut off from Valkey for longer) has overtaken it, and this answer may be out of date.
  */
@@ -434,7 +435,7 @@ export class RenderJobs {
         JSON.stringify(job),
         kept(job),
         polledAt,
-        finished(job) ? '1' : '0',
+        job.status === 'completed' ? '1' : '0',
       );
     if (this.closed) {
       // Valkey closing under a replica that stops is no outage: another replica takes the job over.

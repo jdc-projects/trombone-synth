@@ -339,7 +339,31 @@ describe('model renders', () => {
     expect(setup.finished).toEqual([]);
   });
 
-  it('keeps a finished answer over a newer one still under way', async () => {
+  it('drops a failure of a replica overtaken while it followed a render', async () => {
+    const state = await valkey();
+    let answer = (): void => undefined;
+    const slow = () =>
+      new Promise<EndpointJob>((resolve) => {
+        answer = () => {
+          resolve({ status: 'FAILED', error: 'worker crashed' });
+        };
+      });
+    const setup = await api([], { state, status: slow, leaseMs: 300 });
+    app = setup.app;
+    const { job } = renderSchema.parse((await start(app)).json());
+    const id = job?.id ?? '';
+    await app.inject({ url: `/api/v1/renders/${id}` });
+
+    // Overtaken, unlike a completed render, a failure gives way to the replica following now.
+    await state.valkey.set(`${state.prefix}poll:${id}`, 'another replica');
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const saved = await state.valkey.get(`${state.prefix}job:${id}`);
+    expect(JSON.parse(saved ?? '{}')).toMatchObject({ status: 'queued' });
+    expect(setup.finished).toEqual([]);
+  });
+
+  it('keeps a completed render over a newer answer still under way', async () => {
     const state = await valkey();
     let answer = (): void => undefined;
     const slow = () =>

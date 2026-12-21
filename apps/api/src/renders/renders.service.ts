@@ -55,6 +55,12 @@ function inferenceInput(
   return { version: 1, voice, ...chosen, f0Hz, loudnessDb };
 }
 
+/**
+ * How long a replica shutting down gives the renders it follows to answer: short, as one waiting
+ * longer is taken over by another replica once its lease lapses.
+ */
+const CLOSE_MS = 5000;
+
 @Injectable()
 export class RendersService implements BeforeApplicationShutdown {
   /** Each library melody's render name, by release, melody, voice and variant: fixed for an image. */
@@ -68,9 +74,9 @@ export class RendersService implements BeforeApplicationShutdown {
     @Inject(KeptRenders) private readonly kept: KeptRenders,
   ) {}
 
-  /** So no render starts being followed by a replica about to stop. */
-  beforeApplicationShutdown(): void {
-    this.jobs?.close();
+  /** Before Valkey closes: a render just answered is saved rather than asked for again. */
+  async beforeApplicationShutdown(): Promise<void> {
+    await this.jobs?.close(CLOSE_MS);
   }
 
   /**

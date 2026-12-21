@@ -328,11 +328,18 @@ export class RenderJobs {
   }
 
   /**
-   * For a replica shutting down: starts following no more renders. Those it is following keep their
-   * leases while it can still reach Valkey, then another replica takes each over.
+   * For a replica shutting down: starts following no more renders, and gives those it is following
+   * up to `ms` to answer and be saved. One still waiting after that is not lost: its lease lapses
+   * once Valkey closes, and another replica takes it over.
    */
-  close(): void {
+  async close(ms: number): Promise<void> {
     this.closed = true;
+    let timer: NodeJS.Timeout | undefined;
+    const enough = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, ms);
+    });
+    await Promise.race([Promise.all(this.polling.values()), enough]);
+    clearTimeout(timer);
   }
 
   /** The FLAC of a completed job; undefined if there is none. */
@@ -398,7 +405,7 @@ export class RenderJobs {
 
   /** Saves the job if the poll holding `token` still holds its lock; otherwise drops the answer. */
   private async saveHeld(job: Job, token: string): Promise<void> {
-    const saved = await this.shared(() =>
+    const save = () =>
       this.valkey.eval(
         SAVE_HELD,
         2,
@@ -407,8 +414,17 @@ export class RenderJobs {
         token,
         JSON.stringify(job),
         kept(job),
-      ),
-    );
+      );
+    if (this.closed) {
+      // Valkey closing under a replica that stops is no outage: another replica takes the job over.
+      await save().catch((error: unknown) => {
+        this.logger.warn(
+          `Render ${job.id} was not saved as this replica stopped: ${String(error)}`,
+        );
+      });
+      return;
+    }
+    const saved = await this.shared(save);
     if (saved !== 1)
       this.logger.warn(`Render ${job.id} was overtaken while followed: answer dropped`);
   }

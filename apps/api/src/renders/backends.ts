@@ -10,7 +10,9 @@ import { Valkey } from 'iovalkey';
 import { KeptRenders } from '../database/kept-renders.ts';
 import { VoicesService } from '../voices/voices.service.ts';
 import { storageFrom } from '../storage/s3.ts';
+import type { RenderJobs } from './render-jobs.ts';
 import { renderStore, type RenderStore } from './render-store.ts';
+import { RENDER_JOBS } from './renders.service.ts';
 
 export const VALKEY = Symbol('VALKEY');
 export const RENDER_STORE = Symbol('RENDER_STORE');
@@ -55,6 +57,12 @@ export function storeFrom(env: Environment): RenderStore | null {
  * Readies storage for the deployed models when the API starts, then makes the record of kept
  * renders match it; lets go of Valkey at the end.
  */
+/**
+ * How long a replica shutting down waits for the renders it is following: past keeping one in
+ * storage (10 s at most), and inside the pod's 30 s grace period.
+ */
+const SETTLE_MS = 20_000;
+
 @Injectable()
 export class RenderBackends implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('RenderBackends');
@@ -64,6 +72,7 @@ export class RenderBackends implements OnApplicationBootstrap, OnApplicationShut
     @Inject(RENDER_STORE) private readonly store: RenderStore | null,
     @Inject(VoicesService) private readonly voices: VoicesService,
     @Inject(KeptRenders) private readonly kept: KeptRenders,
+    @Inject(RENDER_JOBS) private readonly jobs: RenderJobs | null,
   ) {}
 
   /** Not awaited: the API serves while storage is readied, or while it is down. */
@@ -92,7 +101,9 @@ export class RenderBackends implements OnApplicationBootstrap, OnApplicationShut
     }
   }
 
+  /** Once the server has stopped taking requests, so no render starts being followed after. */
   async onApplicationShutdown(): Promise<void> {
+    await this.jobs?.settle(SETTLE_MS);
     await this.valkey?.quit().catch(() => undefined);
   }
 }

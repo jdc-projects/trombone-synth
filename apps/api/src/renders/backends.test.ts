@@ -26,7 +26,7 @@ function backends(prepare: () => Promise<void>, enabled = true) {
       for (const tag of deployed) await listing(tag);
     },
   } as unknown as KeptRenders;
-  return { ready: () => new RenderBackends(null, store, voices, kept).ready(), calls };
+  return { ready: () => new RenderBackends(null, store, voices, kept, null).ready(), calls };
 }
 
 describe('RenderBackends', () => {

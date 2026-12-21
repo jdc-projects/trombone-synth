@@ -98,7 +98,8 @@ The API keeps no state of its own, so it runs as several replicas.
   replica can answer for any job; one at a time asks Runpod about it.
 - **Failure:**
   - With RustFS unreachable, renders still run. Their audio is held in Valkey for 30 minutes
-    instead.
+    instead. A request waits on RustFS for 2 s at most; keeping a finished render waits up to
+    10 s, so a slow store delays that render's end rather than losing it.
   - With Valkey unreachable, every render request answers `503`: nothing renders without its
     spend limits. Voices, melodies and the curves of voices without a model still work. Valkey
     never evicts, so the limits cannot be lost. When full it refuses writes, and render requests

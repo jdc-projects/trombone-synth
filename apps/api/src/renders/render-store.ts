@@ -34,6 +34,11 @@ const PREFIX = 'renders/';
 const EXPIRY_DAYS = 90;
 /** Storage is a speed-up: a request waits on it this long at most, then goes without. */
 const TIMEOUT_MS = 2000;
+/**
+ * Keeping a render, and readying storage at startup: longer, as a busy store can take more than
+ * a request's wait, and a render it does not keep is paid for again when asked for again.
+ */
+const BACKGROUND_TIMEOUT_MS = 10_000;
 
 const key = (tag: string, hash: string) => `${PREFIX}${tag}/${hash}.flac`;
 
@@ -43,12 +48,13 @@ export function renderStore(config: StorageConfig): RenderStore {
   const { bucket: Bucket } = config;
   const logger = new Logger('RenderStore');
   const options = () => ({ abortSignal: AbortSignal.timeout(TIMEOUT_MS) });
+  const background = () => ({ abortSignal: AbortSignal.timeout(BACKGROUND_TIMEOUT_MS) });
   const unreachable = (what: string, error: unknown) => {
     logger.warn(`Render storage could not ${what}: ${String(error)}`);
   };
 
   async function createBucket(): Promise<void> {
-    await s3.send(new CreateBucketCommand({ Bucket }), options()).catch((error: unknown) => {
+    await s3.send(new CreateBucketCommand({ Bucket }), background()).catch((error: unknown) => {
       const name = (error as { name?: string }).name;
       if (name !== 'BucketAlreadyOwnedByYou' && name !== 'BucketAlreadyExists') throw error;
     });
@@ -66,7 +72,7 @@ export function renderStore(config: StorageConfig): RenderStore {
           ],
         },
       }),
-      options(),
+      background(),
     );
   }
 
@@ -75,13 +81,13 @@ export function renderStore(config: StorageConfig): RenderStore {
     do {
       const page = await s3.send(
         new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }),
-        options(),
+        background(),
       );
       const objects = (page.Contents ?? []).flatMap(({ Key }) => (Key ? [{ Key }] : []));
       if (objects.length > 0) {
         await s3.send(
           new DeleteObjectsCommand({ Bucket, Delete: { Objects: objects } }),
-          options(),
+          background(),
         );
       }
       token = page.NextContinuationToken;
@@ -121,7 +127,7 @@ export function renderStore(config: StorageConfig): RenderStore {
             Body: audio,
             ContentType: 'audio/flac',
           }),
-          options(),
+          background(),
         );
       try {
         await put().catch(async (error: unknown) => {
@@ -144,7 +150,7 @@ export function renderStore(config: StorageConfig): RenderStore {
       do {
         const page = await s3.send(
           new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }),
-          options(),
+          background(),
         );
         for (const { Key, LastModified } of page.Contents ?? []) {
           if (Key?.endsWith('.flac') && LastModified) {
@@ -163,7 +169,7 @@ export function renderStore(config: StorageConfig): RenderStore {
       await createBucket();
       const releases = await s3.send(
         new ListObjectsV2Command({ Bucket, Prefix: PREFIX, Delimiter: '/' }),
-        options(),
+        background(),
       );
       const stale = (releases.CommonPrefixes ?? [])
         .flatMap(({ Prefix }) => (Prefix ? [Prefix] : []))

@@ -2,11 +2,16 @@
 # cluster on a backed-up volume, its own resource left out of Velero, and a pod monitor.
 # CloudNativePG generates the credentials; the API and the migration job read them from its secret,
 # so they never pass through OpenTofu or the repository.
+locals {
+  # A local, not the module's output, so the network policy and alerts never wait on the cluster.
+  database_name = "${local.name}-db"
+}
+
 module "database" {
   source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/postgres?ref=13b89cd0261a4c4a694757f3cf68da3220e6d64d"
 
   namespace = local.namespace
-  name      = "${local.name}-db"
+  name      = local.database_name
   database  = "trombone_synth"
   # Pinned in infra/images/pinned.dockerfile, where Dependabot keeps it current.
   image = regex("(?m)^FROM (\\S+) AS database$", file("${path.module}/../images/pinned.dockerfile"))[0]
@@ -137,12 +142,12 @@ resource "kubernetes_job_v1" "migrate" {
 # cluster's own instances (replication), the operator and Prometheus (the pod monitor's exporter)
 # reach the database, or the copy a restore makes.
 locals {
-  database_clusters = [module.database.name, "${module.database.name}-restore"]
+  database_clusters = [local.database_name, "${local.database_name}-restore"]
 }
 
 resource "kubernetes_network_policy_v1" "database" {
   metadata {
-    name      = module.database.name
+    name      = local.database_name
     namespace = local.namespace
   }
 

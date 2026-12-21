@@ -1,6 +1,6 @@
 # Basic auth is defined once, on the web route, and reused by the API route so one login covers both.
 module "web_ingress" {
-  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/ingress?ref=13b89cd0261a4c4a694757f3cf68da3220e6d64d"
+  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/ingress?ref=b84f0b2b0a70be71b9b3f50a0bf5dfb14aa3a2e9"
 
   name        = local.app_names["web"]
   namespace   = local.namespace
@@ -29,7 +29,7 @@ module "web_ingress" {
 }
 
 module "api_ingress" {
-  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/ingress?ref=13b89cd0261a4c4a694757f3cf68da3220e6d64d"
+  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/ingress?ref=b84f0b2b0a70be71b9b3f50a0bf5dfb14aa3a2e9"
 
   name        = local.app_names["api"]
   namespace   = local.namespace

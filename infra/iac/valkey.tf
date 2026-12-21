@@ -1,7 +1,7 @@
 # Valkey holds render jobs and the limits on them, shared by every API replica, from the homelab's
 # shared module. It serves the API alone, and runs the image the local stack's compose file pins.
 module "valkey" {
-  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/valkey?ref=13b89cd0261a4c4a694757f3cf68da3220e6d64d"
+  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/valkey?ref=b84f0b2b0a70be71b9b3f50a0bf5dfb14aa3a2e9"
 
   namespace = local.namespace
   image     = local.compose.services.valkey.image

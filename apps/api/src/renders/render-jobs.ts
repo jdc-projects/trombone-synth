@@ -298,7 +298,8 @@ export class RenderJobs {
 
   /**
    * Waits up to `ms` for this replica's polls under way to end, those starting meanwhile included,
-   * so that shutting down never cuts one off before it saves its job and lets go of its lock.
+   * so shutting down does not cut one off before it saves its job; any still going let go of their
+   * locks.
    */
   async settle(ms: number): Promise<void> {
     let timer: NodeJS.Timeout | undefined;
@@ -311,6 +312,13 @@ export class RenderJobs {
       if ((await Promise.race([Promise.all(this.polling.values()), late])) === 'late') {
         this.logger.warn(
           `Shutting down while still following ${String(this.polling.size)} renders`,
+        );
+        // Their polls cannot save or let go once Valkey closes: let go now, so the next status
+        // request, on any replica, follows them at once rather than after the lock expires.
+        await Promise.all(
+          [...this.polling.keys()].map((id) =>
+            this.valkey.del(this.key('poll', id)).catch(() => undefined),
+          ),
         );
         break;
       }

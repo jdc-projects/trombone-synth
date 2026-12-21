@@ -58,10 +58,11 @@ export function storeFrom(env: Environment): RenderStore | null {
  * renders match it; lets go of Valkey at the end.
  */
 /**
- * How long a replica shutting down waits for the renders it is following: past keeping one in
- * storage (10 s at most), and inside the pod's 30 s grace period.
+ * How long a replica shutting down waits for the renders it is following: as long as keeping one
+ * in storage, and with the requests drained first (as long again at most) and the traces sent
+ * after, inside the pod's 30 s grace period. A render still being followed after that is not lost.
  */
-const SETTLE_MS = 20_000;
+const SETTLE_MS = 10_000;
 
 @Injectable()
 export class RenderBackends implements OnApplicationBootstrap, OnApplicationShutdown {

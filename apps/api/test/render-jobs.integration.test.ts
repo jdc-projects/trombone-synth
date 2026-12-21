@@ -35,6 +35,8 @@ interface Backends {
   kept?: RenderStore;
   /** The app's own Valkey is the renders', so shutting down closes it, as when deployed. */
   shared?: boolean;
+  /** Runpod's answer to a status request, in place of `answers`. */
+  status?: Endpoint['status'];
 }
 
 /** The API with a faked Runpod endpoint, answering each status request in turn. */
@@ -46,7 +48,8 @@ async function api(answers: EndpointJob[], backends: Backends = {}) {
       runs.push(input);
       return Promise.resolve(`job-${String(runs.length)}`);
     },
-    status: () => Promise.resolve(answers.length > 1 ? answers.shift() : answers[0]),
+    status:
+      backends.status ?? (() => Promise.resolve(answers.length > 1 ? answers.shift() : answers[0])),
     health: () => Promise.resolve({ workers: { idle: 0, running: 0 } }),
     cancel: (id) => {
       cancelled.push(id);
@@ -61,7 +64,7 @@ async function api(answers: EndpointJob[], backends: Backends = {}) {
     [MODELS_DIR, models()],
     ...(backends.shared ? [[VALKEY, state.valkey] as [symbol, unknown]] : []),
   ]);
-  return { app, runs, cancelled };
+  return { app, jobs, runs, cancelled };
 }
 
 let app: NestFastifyApplication | undefined;
@@ -198,6 +201,36 @@ describe('model renders', () => {
     });
     app = other.app;
     expect(renderJobSchema.parse((await app.inject({ url })).json()).status).toBe('completed');
+  });
+
+  it('lets go of a render it cannot finish following before it shuts down', async () => {
+    const state = await valkey();
+    // Runpod does not answer this replica until the test is over.
+    let answer = (): void => undefined;
+    const status = () =>
+      new Promise<EndpointJob>((resolve) => {
+        answer = () => {
+          resolve({ status: 'IN_PROGRESS' });
+        };
+      });
+    const setup = await api([], { state, status });
+    app = setup.app;
+    const { job } = renderSchema.parse((await start(app)).json());
+    const url = `/api/v1/renders/${job?.id ?? ''}`;
+    await app.inject({ url });
+    await setup.jobs.settle(100);
+
+    // Another replica follows the render at once, not once the first one's lock expires.
+    const done = { status: 'COMPLETED' as const, output: { audioFlacBase64: flac } };
+    const other = await api([done], {
+      state: { valkey: (await valkey()).valkey, prefix: state.prefix },
+    });
+    await new Promise((resolve) => setTimeout(resolve, LIMITS.pollMs));
+    expect(renderJobSchema.parse((await other.app.inject({ url })).json()).status).toBe(
+      'completed',
+    );
+    await other.app.close();
+    answer();
   });
 
   it('reports a failed render', async () => {

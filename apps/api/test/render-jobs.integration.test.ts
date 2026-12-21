@@ -195,10 +195,10 @@ describe('model renders', () => {
     expect(setup.runs).toHaveLength(2);
   });
 
-  // Shutting down waits 5 s for the answer that never comes.
+  // Shutting down waits 12 s for the answer that never comes.
   it(
     'lets another replica take over a render once the one following it stops',
-    { timeout: 15_000 },
+    { timeout: 20_000 },
     async () => {
       const state = await valkey();
       // Runpod never answers the first replica, which shuts down, closing its Valkey.

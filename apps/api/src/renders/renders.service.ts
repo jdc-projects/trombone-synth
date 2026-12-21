@@ -56,10 +56,11 @@ function inferenceInput(
 }
 
 /**
- * How long a replica shutting down gives the renders it follows to answer: short, as one waiting
- * longer is taken over by another replica once its lease lapses.
+ * How long a replica shutting down gives the renders it follows to answer and be saved: past
+ * keeping one in storage (10 s at most). One waiting longer is taken over by another replica once
+ * its lease lapses, as it is if the pod is killed first.
  */
-const CLOSE_MS = 5000;
+const CLOSE_MS = 12_000;
 
 @Injectable()
 export class RendersService implements BeforeApplicationShutdown {

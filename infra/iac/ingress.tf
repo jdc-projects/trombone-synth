@@ -21,6 +21,8 @@ module "web_ingress" {
     group       = "Apps"
     description = "MIDI in, trombone audio out"
     icon        = "mdi-trumpet"
+    # The app's own pods: the finished pods of the migration and pool jobs would show it as partial.
+    pod_selector = "app in (${local.app_names["web"]},${local.app_names["api"]})"
   }
 
   kubeconfig_path = var.kubeconfig_path
@@ -78,15 +80,15 @@ removed {
 
 import {
   to = module.web_ingress.kubernetes_service_v1.internal[0]
-  id = "${local.namespace}/${local.app_names["web"]}-internal"
+  id = "${local.name}/${local.app_names["web"]}-internal"
 }
 
 import {
   to = module.api_ingress.kubernetes_service_v1.internal[0]
-  id = "${local.namespace}/${local.app_names["api"]}-internal"
+  id = "${local.name}/${local.app_names["api"]}-internal"
 }
 
 import {
   to = module.web_ingress.kubernetes_secret_v1.auth_basic[0]
-  id = "${local.namespace}/${local.app_names["web"]}-basic-auth"
+  id = "${local.name}/${local.app_names["web"]}-basic-auth"
 }

@@ -33,6 +33,7 @@ flowchart LR
 - The app is served at `trombone-synth.<base domain>`: `/` to web, `/api` to the API. The routes
   come from `infra/routing`, shared with the local proxy.
 - [Basic auth](../operations/access-and-security.md) is part of the very first deployment.
+- The web app has a card on the homelab's Homepage dashboard; the API has none.
 - Model manifests from the locked releases are given to the API as configuration; weights are
   baked into the worker image. Changing a model therefore means changing the lockfile.
 - A missing model release in the lockfile disables that model's voices rather than failing.

@@ -14,8 +14,9 @@ runs, in the `renders` and `votes` volumes. Once the API is up, the stack builds
 
 The compose file pins Valkey, RustFS and Postgres by digest for every environment: the API's
 integration tests start their own copies of all three, and OpenTofu deploys the same Valkey and
-RustFS images. The cluster's Postgres is CloudNativePG's build of the same version, as the
-official image cannot run under its operator.
+RustFS images. Valkey's is the Debian build, which the homelab's Valkey chart runs. The cluster's
+Postgres is CloudNativePG's build of the same version, as the official image cannot run under its
+operator.
 
 The inference worker runs locally through the Runpod SDK's local server with small fixture models,
 so nothing local or in CI spends money.

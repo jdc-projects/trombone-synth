@@ -15,7 +15,7 @@ locals {
     }
     api = {
       image = var.api_image
-      # Its state is in Valkey, RustFS (backends.tf) and Postgres (database.tf), so more than one
+      # Its state is in Valkey (valkey.tf), RustFS (backends.tf) and Postgres (database.tf), so more than one
       # can serve.
       replicas    = 2
       port        = 3001
@@ -25,7 +25,7 @@ locals {
       # checkov:skip=CKV_SECRET_6:names keys of Kubernetes secrets, not secrets
       secret_env = {
         RUNPOD_RUNTIME_API_KEY = { secret = kubernetes_secret_v1.runpod.metadata[0].name, key = "runtime-api-key" }
-        VALKEY_PASSWORD        = { secret = kubernetes_secret_v1.backends.metadata[0].name, key = "valkey-password" }
+        VALKEY_PASSWORD        = { secret = module.valkey.credentials_secret_name, key = module.valkey.credentials_secret_key }
         STORAGE_ACCESS_KEY     = { secret = kubernetes_secret_v1.backends.metadata[0].name, key = "storage-access-key" }
         STORAGE_SECRET_KEY     = { secret = kubernetes_secret_v1.backends.metadata[0].name, key = "storage-secret-key" }
         DATABASE_URL           = { secret = module.database.credentials_secret_name, key = "uri" }
@@ -34,7 +34,7 @@ locals {
         RUNPOD_ENDPOINT_URL = "https://api.runpod.ai/v2/${runpod_serverless_endpoint.worker.id}"
         # Part of a kept render's name, so a new worker never serves an old one's audio.
         WORKER_IMAGE = var.worker_image
-        VALKEY_URL   = "redis://${local.backend_names["valkey"]}:${local.backends["valkey"].port}"
+        VALKEY_URL   = "redis://${module.valkey.host}:6379"
         STORAGE_URL  = "http://${local.backend_names["storage"]}:${local.backends["storage"].port}"
       }
     }
@@ -44,23 +44,6 @@ locals {
   compose = yamldecode(file("${path.module}/../compose.yaml"))
 
   backends = {
-    valkey = {
-      image = local.compose.services.valkey.image
-      # Appending every write to disk keeps render jobs through a restart.
-      args        = ["valkey-server", "/etc/valkey/valkey.conf", "--appendonly", "yes", "--dir", "/data"]
-      port        = 6379
-      health_path = null
-      user        = 999
-      group       = 1000
-      memory      = "256Mi"
-      volume      = "1Gi"
-      # Small appends to its log.
-      storage_class = "openebs-zfs-localpv-random-no-backup"
-      scratch       = []
-      config        = { path = "/etc/valkey/valkey.conf", key = "valkey.conf" }
-      env           = {}
-      secret_env    = {}
-    }
     storage = {
       image       = local.compose.services.storage.image
       args        = []

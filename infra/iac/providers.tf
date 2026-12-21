@@ -2,6 +2,12 @@ provider "kubernetes" {
   config_path = var.kubeconfig_path
 }
 
+provider "helm" {
+  kubernetes = {
+    config_path = var.kubeconfig_path
+  }
+}
+
 # The ingress module needs this provider even though basic auth creates nothing in Keycloak,
 # so it is given no credentials and never logs in.
 provider "keycloak" {

@@ -37,15 +37,21 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[
 return 0
 `;
 /**
- * Saves a job only if no other poll has had it since this one read it: none holds its lock now, and
+ * Saves a poll's answer unless another poll's is the one to keep. A render another poll finished
+ * stays as it is. A finished answer is kept over one still under way. One still under way is
+ * kept only if no other poll has had the job since this one read it: none holds its lock now, and
  * none saved it meanwhile (each stamps `polledAt`). One that took the lock after this poll's lease
  * lapsed (cut off from Valkey for longer) has overtaken it, and this answer may be out of date.
  */
 const SAVE_HELD = `
-local held = redis.call('GET', KEYS[1])
-if held and held ~= ARGV[1] then return 0 end
 local stored = redis.call('GET', KEYS[2])
-if stored and cjson.decode(stored).polledAt ~= tonumber(ARGV[4]) then return 0 end
+local current = stored and cjson.decode(stored)
+if current and (current.status == 'completed' or current.status == 'failed') then return 0 end
+if ARGV[5] ~= '1' then
+  local held = redis.call('GET', KEYS[1])
+  if held and held ~= ARGV[1] then return 0 end
+  if current and current.polledAt ~= tonumber(ARGV[4]) then return 0 end
+end
 redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3])
 return 1
 `;
@@ -428,6 +434,7 @@ export class RenderJobs {
         JSON.stringify(job),
         kept(job),
         polledAt,
+        finished(job) ? '1' : '0',
       );
     if (this.closed) {
       // Valkey closing under a replica that stops is no outage: another replica takes the job over.

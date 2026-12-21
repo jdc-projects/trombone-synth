@@ -289,7 +289,7 @@ describe('model renders', () => {
     const slow = () =>
       new Promise<EndpointJob>((resolve) => {
         answer = () => {
-          resolve({ status: 'COMPLETED', output: { audioFlacBase64: flac } });
+          resolve({ status: 'IN_PROGRESS' });
         };
       });
     const setup = await api([], { state, status: slow, leaseMs: 300 });
@@ -305,8 +305,6 @@ describe('model renders', () => {
     const saved = await state.valkey.get(`${state.prefix}job:${id}`);
     expect(JSON.parse(saved ?? '{}')).toMatchObject({ status: 'queued' });
     expect(await state.valkey.get(`${state.prefix}poll:${id}`)).toBe('another replica');
-    // Counted by the replica whose answer is kept, not this one.
-    expect(setup.finished).toEqual([]);
   });
 
   it('drops the answer of a replica overtaken and released while it was cut off', async () => {
@@ -315,7 +313,7 @@ describe('model renders', () => {
     const slow = () =>
       new Promise<EndpointJob>((resolve) => {
         answer = () => {
-          resolve({ status: 'IN_PROGRESS' });
+          resolve({ status: 'COMPLETED', output: { audioFlacBase64: flac } });
         };
       });
     const setup = await api([], { state, status: slow, leaseMs: 300 });
@@ -337,6 +335,40 @@ describe('model renders', () => {
     expect(JSON.parse((await state.valkey.get(key)) ?? '{}')).toMatchObject({
       status: 'completed',
     });
+    // Finished and counted by the other replica, so not counted again here.
+    expect(setup.finished).toEqual([]);
+  });
+
+  it('keeps a finished answer over a newer one still under way', async () => {
+    const state = await valkey();
+    let answer = (): void => undefined;
+    const slow = () =>
+      new Promise<EndpointJob>((resolve) => {
+        answer = () => {
+          resolve({ status: 'COMPLETED', output: { audioFlacBase64: flac } });
+        };
+      });
+    const setup = await api([], { state, status: slow, leaseMs: 300 });
+    app = setup.app;
+    const { job } = renderSchema.parse((await start(app)).json());
+    const id = job?.id ?? '';
+    await app.inject({ url: `/api/v1/renders/${id}` });
+
+    // Meanwhile another replica took the lapsed lock, found the render running and let go.
+    const key = `${state.prefix}job:${id}`;
+    const stored = JSON.parse((await state.valkey.get(key)) ?? '{}') as Record<string, unknown>;
+    await state.valkey.set(
+      key,
+      JSON.stringify({ ...stored, status: 'running', polledAt: Date.now() }),
+    );
+    await state.valkey.del(`${state.prefix}poll:${id}`);
+    answer();
+    await vi.waitFor(async () => {
+      expect(JSON.parse((await state.valkey.get(key)) ?? '{}')).toMatchObject({
+        status: 'completed',
+      });
+    });
+    expect(setup.finished).toEqual(['completed']);
   });
 
   it('saves the answer of a replica whose lease lapsed with no one taking over', async () => {

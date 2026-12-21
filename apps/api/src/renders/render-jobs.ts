@@ -381,27 +381,38 @@ export class RenderJobs {
 
   /** Asks Runpod about the job, unless another request is, or did within the last second. */
   private async poll(id: string): Promise<void> {
-    if (this.closing()) return;
-    const token = randomUUID();
-    if ((await this.valkey.set(this.key('poll', id), token, 'PX', POLL_LOCK_MS, 'NX')) !== 'OK') {
-      return;
-    }
-    this.locks.set(id, token);
+    const token = await this.lock(id);
+    if (!token) return;
     try {
-      // Read again under the lock: another replica may have just asked.
-      const job = await this.load(id);
-      const now = this.now();
-      if (!job || finished(job) || now - job.polledAt < LIMITS.pollMs || !job.endpointId) return;
-      job.polledAt = now;
-      await this.follow(job, job.endpointId, now);
-      // Once shutting down, another replica follows the job: this answer is out of date.
-      if (!this.closing()) await this.save(job);
+      // Taken as `close` ran, so not among the locks it let go of: let go of it here.
+      if (!this.closing()) await this.ask(id);
     } finally {
       this.locks.delete(id);
-      // Even when shutting down: only this poll's own lock, and one taken as `close` ran is not
-      // among those it let go of.
+      // Only ever this poll's own lock, so even when shutting down.
       await this.release(id, token);
     }
+  }
+
+  /** Takes the job's poll lock, unless shutting down or another request holds it: its token. */
+  private async lock(id: string): Promise<string | undefined> {
+    if (this.closing()) return undefined;
+    const token = randomUUID();
+    const taken = await this.valkey.set(this.key('poll', id), token, 'PX', POLL_LOCK_MS, 'NX');
+    if (taken !== 'OK') return undefined;
+    this.locks.set(id, token);
+    return token;
+  }
+
+  /** Under the poll lock: reads the job again, as another replica may have just asked. */
+  private async ask(id: string): Promise<void> {
+    const job = await this.load(id);
+    const now = this.now();
+    if (!job || finished(job) || now - job.polledAt < LIMITS.pollMs || !job.endpointId) return;
+    job.polledAt = now;
+    await this.follow(job, job.endpointId, now);
+    // Once shutting down, another replica follows the job, so an answer still under way may be
+    // out of date by now; a finished one is final, and what it did (kept, counted) is done.
+    if (!this.closing() || finished(job)) await this.save(job);
   }
 
   /** Read afresh after each wait: `close` may have been called meanwhile. */

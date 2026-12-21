@@ -202,6 +202,30 @@ describe('model renders', () => {
     expect(JSON.parse(saved ?? '{}')).toMatchObject({ status: 'completed' });
   });
 
+  it('saves a render that finishes as it shuts down', async () => {
+    const state = await valkey();
+    let answer = (): void => undefined;
+    const status = () =>
+      new Promise<EndpointJob>((resolve) => {
+        answer = () => {
+          resolve({ status: 'COMPLETED', output: { audioFlacBase64: flac } });
+        };
+      });
+    const first = await api([], { state, status });
+    app = first.app;
+    const { job } = renderSchema.parse((await start(app)).json());
+    await app.inject({ url: `/api/v1/renders/${job?.id ?? ''}` });
+    const closing = app.close();
+    app = undefined;
+
+    // Final, unlike an answer still under way, so it is kept rather than asked for again.
+    answer();
+    await closing;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const saved = await state.valkey.get(`${state.prefix}job:${job?.id ?? ''}`);
+    expect(JSON.parse(saved ?? '{}')).toMatchObject({ status: 'completed' });
+  });
+
   it('reports a failed render', async () => {
     app = (await api([{ status: 'FAILED', error: 'worker crashed' }])).app;
     const { job } = renderSchema.parse((await start(app)).json());

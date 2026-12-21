@@ -12,34 +12,49 @@ config:
   plugins:
     ensure: {}
     expect: {}
+    metrics-by-endpoint:
+      useOnlyRequestNames: true
+  # Each request on its own: together, the status request's wait for the render (2 s at most) sets
+  # the p95, and how long the render takes on the local worker is not what this measures.
   ensure:
     thresholds:
-      - http.response_time.p95: 500
+      - plugins.metrics-by-endpoint.response_time.page.p95: 500
+      - plugins.metrics-by-endpoint.response_time.voices.p95: 500
+      - plugins.metrics-by-endpoint.response_time.melodies.p95: 500
+      - plugins.metrics-by-endpoint.response_time.midi.p95: 500
+      - plugins.metrics-by-endpoint.response_time.render.p95: 500
+      # Waits up to 2 s for the render to finish, then answers with its progress.
+      - plugins.metrics-by-endpoint.response_time.status.p95: 2500
     conditions:
       - expression: vusers.failed == 0
 scenarios:
   - name: Open the app, pick a melody and see its curves
     flow:
       - get:
+          name: page
           url: /
           expect:
             - statusCode: 200
       - get:
+          name: voices
           url: /api/v1/voices
           expect:
             - statusCode: 200
       - get:
+          name: melodies
           url: /api/v1/melodies
           expect:
             - statusCode: 200
             - contentType: json
       - get:
+          name: midi
           url: /api/v1/melodies/slide-showcase/midi
           expect:
             - statusCode: 200
       # The stack serves the untrained fixture model, so this renders on the local worker. Every
       # user asks for the same render, which is shared while it runs and cached once done.
       - post:
+          name: render
           url: /api/v1/renders
           json:
             voice: professional
@@ -51,6 +66,7 @@ scenarios:
             - statusCode: 202
             - contentType: json
       - get:
+          name: status
           url: /api/v1/renders/{{ job }}
           expect:
             - statusCode: 200

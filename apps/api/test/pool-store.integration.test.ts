@@ -40,23 +40,28 @@ describe('PoolStore', () => {
     expect(await store.pool('key-2')).toBeUndefined();
   });
 
-  it('keeps the current pool and the one before it, and prunes the rest', async () => {
-    const store = pools();
-    for (const key of ['oldest', 'older', 'current', 'partial']) {
-      await store.putClip(key, 'abc', Buffer.from('fLaC audio'));
-    }
-    // Written in turn, so each pool is built after the one before.
-    for (const key of ['oldest', 'older', 'current']) {
-      await store.putPool(pool(key));
-      await new Promise((resolve) => setTimeout(resolve, 1100));
-    }
+  // 3.3 s of waits, for storage's one-second timestamps, and a dozen requests to RustFS.
+  it(
+    'keeps the current pool and the one before it, and prunes the rest',
+    { timeout: 20_000 },
+    async () => {
+      const store = pools();
+      for (const key of ['oldest', 'older', 'current', 'partial']) {
+        await store.putClip(key, 'abc', Buffer.from('fLaC audio'));
+      }
+      // Written in turn, so each pool is built after the one before.
+      for (const key of ['oldest', 'older', 'current']) {
+        await store.putPool(pool(key));
+        await new Promise((resolve) => setTimeout(resolve, 1100));
+      }
 
-    expect(await store.prune('current', HOUR)).toEqual(['oldest']);
-    expect(await store.pool('older')).toBeDefined();
-    expect(await store.clip('oldest', 'abc')).toBeUndefined();
-    // Half built, and written to only just now: it may still be being built.
-    expect(await store.clip('partial', 'abc')).toBeDefined();
-  });
+      expect(await store.prune('current', HOUR)).toEqual(['oldest']);
+      expect(await store.pool('older')).toBeDefined();
+      expect(await store.clip('oldest', 'abc')).toBeUndefined();
+      // Half built, and written to only just now: it may still be being built.
+      expect(await store.clip('partial', 'abc')).toBeDefined();
+    },
+  );
 
   it('prunes a pool left half built once nothing has written to it for a while', async () => {
     const store = pools();

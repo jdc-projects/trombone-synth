@@ -171,9 +171,10 @@ test('plays and downloads the sampled trombone without asking the API for audio'
   await expect(page.getByText(/standard General MIDI trombone/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-  await expectAccessible(page);
+  // Paused before the scan, which on a slow runner can outlast the 5 s melody and its Pause button.
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await expectAccessible(page);
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download' }).click();

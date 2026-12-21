@@ -37,11 +37,13 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[
 return 0
 `;
 /**
- * Saves a job only while its poll lock holds the poll's token: a poll that lost its lease (cut off
- * from Valkey for longer) has been overtaken, and its answer may be out of date.
+ * Saves a job unless another poll holds its lock: one that took it after this poll's lease lapsed
+ * (cut off from Valkey for longer) has overtaken it, and this answer may be out of date. A lapsed
+ * lock no one took leaves this answer the latest.
  */
 const SAVE_HELD = `
-if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+local held = redis.call('GET', KEYS[1])
+if held and held ~= ARGV[1] then return 0 end
 redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3])
 return 1
 `;
@@ -53,6 +55,12 @@ return 0
 
 /** How long Valkey keeps a job: a day once storage keeps its audio, as long as Valkey holds it if not. */
 const kept = (job: Job) => (job.audio === 'stored' ? LIMITS.doneMs : LIMITS.keepMs);
+
+/** A render's end, counted once it is saved, so an answer dropped is not counted. */
+interface Finish {
+  outcome: 'completed' | 'failed';
+  answer: EndpointJob | undefined;
+}
 
 export type Refusal = 'rate' | 'unavailable';
 
@@ -403,8 +411,8 @@ export class RenderJobs {
     );
   }
 
-  /** Saves the job if the poll holding `token` still holds its lock; otherwise drops the answer. */
-  private async saveHeld(job: Job, token: string): Promise<void> {
+  /** Saves the job unless another poll holds its lock, dropping the answer then: whether it saved. */
+  private async saveHeld(job: Job, token: string): Promise<boolean> {
     const save = () =>
       this.valkey.eval(
         SAVE_HELD,
@@ -417,16 +425,19 @@ export class RenderJobs {
       );
     if (this.closed) {
       // Valkey closing under a replica that stops is no outage: another replica takes the job over.
-      await save().catch((error: unknown) => {
-        this.logger.warn(
-          `Render ${job.id} was not saved as this replica stopped: ${String(error)}`,
-        );
-      });
-      return;
+      return save().then(
+        (saved) => saved === 1,
+        (error: unknown) => {
+          this.logger.warn(
+            `Render ${job.id} was not saved as this replica stopped: ${String(error)}`,
+          );
+          return false;
+        },
+      );
     }
-    const saved = await this.shared(save);
-    if (saved !== 1)
-      this.logger.warn(`Render ${job.id} was overtaken while followed: answer dropped`);
+    if ((await this.shared(save)) === 1) return true;
+    this.logger.warn(`Render ${job.id} was overtaken while followed: answer dropped`);
+    return false;
   }
 
   /** Asks Runpod about the job, unless another request is, or did within the last second. */
@@ -446,8 +457,10 @@ export class RenderJobs {
       const now = this.now();
       if (!job || finished(job) || now - job.polledAt < LIMITS.pollMs || !job.endpointId) return;
       job.polledAt = now;
-      await this.follow(job, job.endpointId, now);
-      await this.saveHeld(job, token);
+      const finish = await this.follow(job, job.endpointId, now);
+      if ((await this.saveHeld(job, token)) && finish) {
+        this.events.finished(job.voice, finish.outcome, finish.answer);
+      }
     } finally {
       clearInterval(renewal);
       await this.release(id, token);
@@ -459,41 +472,36 @@ export class RenderJobs {
     await this.valkey.eval(RELEASE, 1, this.key('poll', id), token);
   }
 
-  private async follow(job: Job, endpointId: string, now: number): Promise<void> {
+  /** Asks Runpod about the job and updates it: how it ended, if it did. */
+  private async follow(job: Job, endpointId: string, now: number): Promise<Finish | undefined> {
     let answer: EndpointJob | undefined;
     try {
       answer = await this.endpoint.status(endpointId);
     } catch (error) {
       // A passing failure is asked again; one that outlasts any render ends the job.
       if (now - job.createdAt > LIMITS.lostMs) {
-        this.fail(job, 'The render could not be followed.', undefined, String(error));
+        return this.fail(job, 'The render could not be followed.', undefined, String(error));
       }
-      return;
+      return undefined;
     }
-    if (!answer) {
-      this.fail(job, 'The render was lost.', undefined);
-      return;
-    }
+    if (!answer) return this.fail(job, 'The render was lost.', undefined);
     switch (answer.status) {
       case 'COMPLETED':
-        await this.complete(job, answer);
-        return;
+        return this.complete(job, answer);
       case 'IN_PROGRESS':
         job.status = 'running';
-        return;
+        return undefined;
       case 'IN_QUEUE':
-        await this.queued(job, endpointId);
-        return;
+        return this.queued(job, endpointId);
       default:
-        this.fail(job, 'The render failed.', answer, answer.error);
+        return this.fail(job, 'The render failed.', answer, answer.error);
     }
   }
 
-  private async queued(job: Job, endpointId: string): Promise<void> {
+  private async queued(job: Job, endpointId: string): Promise<Finish | undefined> {
     if (this.now() - job.createdAt > LIMITS.queuedMs) {
       await this.endpoint.cancel(endpointId).catch(() => undefined);
-      this.fail(job, 'No worker became available in time.', undefined);
-      return;
+      return this.fail(job, 'No worker became available in time.', undefined);
     }
     // Queued with no worker ready means one is starting cold, which the page explains.
     const cold = await this.noWorkerReady();
@@ -502,6 +510,7 @@ export class RenderJobs {
       job.cold = true;
       this.events.coldStart(job.voice);
     }
+    return undefined;
   }
 
   private async noWorkerReady(): Promise<boolean> {
@@ -511,12 +520,11 @@ export class RenderJobs {
     return idle + ready + running === 0;
   }
 
-  private async complete(job: Job, answer: EndpointJob): Promise<void> {
+  private async complete(job: Job, answer: EndpointJob): Promise<Finish> {
     const encoded = answer.output?.audioFlacBase64;
     if (!encoded) {
       // The handler's own errors explain a request it refused; anything else is the SDK's.
-      this.fail(job, shown(answer.output?.error), answer, answer.output?.error);
-      return;
+      return this.fail(job, shown(answer.output?.error), answer, answer.output?.error);
     }
     const audio = Buffer.from(encoded, 'base64');
     if (answer.output?.modelVersion) job.version = answer.output.modelVersion;
@@ -533,14 +541,14 @@ export class RenderJobs {
       await this.valkey.set(this.key('audio', job.id), audio, 'PX', LIMITS.keepMs);
     }
     job.status = 'completed';
-    this.events.finished(job.voice, 'completed', answer);
+    return { outcome: 'completed', answer };
   }
 
-  private fail(job: Job, error: string, answer: EndpointJob | undefined, detail?: string): void {
+  private fail(job: Job, error: string, answer: EndpointJob | undefined, detail?: string): Finish {
     job.status = 'failed';
     job.error = error;
     if (detail) this.logger.warn(`Render ${job.id} failed: ${detail}`);
-    this.events.finished(job.voice, 'failed', answer);
+    return { outcome: 'failed', answer };
   }
 
   private view(job: Job): RenderJob {

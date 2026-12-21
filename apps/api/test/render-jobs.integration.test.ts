@@ -59,11 +59,14 @@ async function api(answers: EndpointJob[], backends: Backends = {}) {
     },
   };
   const refused: string[] = [];
+  const finished: string[] = [];
   const events = {
     started() {},
     cached() {},
     coldStart() {},
-    finished() {},
+    finished(_voice: string, outcome: string) {
+      finished.push(outcome);
+    },
     refused(reason: string) {
       refused.push(reason);
     },
@@ -81,7 +84,7 @@ async function api(answers: EndpointJob[], backends: Backends = {}) {
     [MODELS_DIR, models()],
     ...(backends.shared ? [[VALKEY, state.valkey] as [symbol, unknown]] : []),
   ]);
-  return { app, jobs, runs, cancelled, refused };
+  return { app, jobs, runs, cancelled, refused, finished };
 }
 
 let app: NestFastifyApplication | undefined;
@@ -302,6 +305,33 @@ describe('model renders', () => {
     const saved = await state.valkey.get(`${state.prefix}job:${id}`);
     expect(JSON.parse(saved ?? '{}')).toMatchObject({ status: 'queued' });
     expect(await state.valkey.get(`${state.prefix}poll:${id}`)).toBe('another replica');
+    // Counted by the replica whose answer is kept, not this one.
+    expect(setup.finished).toEqual([]);
+  });
+
+  it('saves the answer of a replica whose lease lapsed with no one taking over', async () => {
+    const state = await valkey();
+    let answer = (): void => undefined;
+    const slow = () =>
+      new Promise<EndpointJob>((resolve) => {
+        answer = () => {
+          resolve({ status: 'COMPLETED', output: { audioFlacBase64: flac } });
+        };
+      });
+    const setup = await api([], { state, status: slow, leaseMs: 300 });
+    app = setup.app;
+    const { job } = renderSchema.parse((await start(app)).json());
+    const id = job?.id ?? '';
+    await app.inject({ url: `/api/v1/renders/${id}` });
+
+    // Its lease lapsed, as if Valkey stalled, and no other replica asked meanwhile.
+    await state.valkey.del(`${state.prefix}poll:${id}`);
+    answer();
+    await vi.waitFor(async () => {
+      const saved = await state.valkey.get(`${state.prefix}job:${id}`);
+      expect(JSON.parse(saved ?? '{}')).toMatchObject({ status: 'completed' });
+    });
+    expect(setup.finished).toEqual(['completed']);
   });
 
   it('reports a failed render', async () => {

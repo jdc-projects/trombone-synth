@@ -47,7 +47,7 @@ groups:
           summary: The inference endpoint still has workers half an hour after the last render.
       - alert: TromboneSynthDatabaseDown
         # No instance of the database is a primary, so no vote can be counted. The homelab's nightly
-        # backup hibernates the database, and silences alerts in its namespace while it does.
+        # backup fences only the replicas, so it never fires this.
         expr: absent(cnpg_pg_replication_in_recovery{namespace="${namespace}", pod=~"${database}-[0-9]+"} == 0)
         for: 5m
         labels:

@@ -41,7 +41,8 @@ flowchart LR
   never offer a model the workers cannot yet render
   ([inference](inference.md#deploying-a-new-image)), and once the new API image's migrations are
   applied ([database](database.md#schema-and-migrations)).
-- A deploy during the homelab's nightly backup wakes the database it has hibernated: the migration
-  job and the API need it.
+- A deploy that changes the database cluster, such as a new Postgres image, waits for both
+  instances to be ready. During the homelab's nightly backup one is fenced, so the deploy fails
+  once the wait times out: run it again when the backup is over. Other deploys are unaffected.
 - Once the app is updated, a job builds the [listening test](listening-test.md#building-it)'s pool
   for the new models. The deploy does not wait for it.

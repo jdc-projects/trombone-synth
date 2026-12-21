@@ -27,9 +27,9 @@ filtered afterwards.
 
 The cluster comes from the homelab's shared `postgres` module, as every app's database does:
 
-- Its volume uses a backed-up storage class. The homelab's nightly Velero backup hibernates the
-  cluster (the `cnpg.io/hibernation` annotation), snapshots the volume and starts it again; the
-  cluster's own resource is left out of Velero. CloudNativePG can also take a volume snapshot on
+- Its volume uses a backed-up storage class. The homelab's nightly Velero backup fences the
+  replicas, snapshots the volumes while the primary keeps serving, and unfences them; the cluster's
+  own resource is left out of Velero. CloudNativePG can also take a volume snapshot on
   demand, which a [restore](../../runbooks/database-restore.md) starts from.
 - CloudNativePG generates the credentials into the `trombone-synth-db-app` secret. The API and the
   migration job read its `uri` as `DATABASE_URL`, so the password never passes through OpenTofu or

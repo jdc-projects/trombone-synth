@@ -2,7 +2,7 @@
 # serves the API alone, and runs the image the local stack's compose file pins. The API creates its
 # own buckets.
 module "storage" {
-  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/rustfs?ref=13b89cd0261a4c4a694757f3cf68da3220e6d64d"
+  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/rustfs?ref=b84f0b2b0a70be71b9b3f50a0bf5dfb14aa3a2e9"
 
   namespace = local.namespace
   image     = local.compose.services.storage.image
@@ -66,10 +66,7 @@ resource "kubernetes_network_policy_v1" "storage" {
 
   spec {
     pod_selector {
-      match_labels = {
-        "app.kubernetes.io/name"     = "rustfs"
-        "app.kubernetes.io/instance" = "rustfs"
-      }
+      match_labels = module.storage.pod_labels
     }
 
     policy_types = ["Ingress"]

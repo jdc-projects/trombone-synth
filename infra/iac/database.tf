@@ -1,114 +1,36 @@
-# Postgres for the listening test's vote totals, on the homelab's pattern for every app's
-# database (iac/*/postgres.tf there): a CloudNativePG cluster on a volume the nightly Velero backup
-# snapshots while the cluster is hibernated, its own resource left out of Velero, and a pod
-# monitor. CloudNativePG generates the credentials; the API and the migration job read them from
-# its secret, so they never pass through OpenTofu or the repository.
+# Postgres for the listening test's vote totals, from the homelab's shared module: a CloudNativePG
+# cluster on a backed-up volume, its own resource left out of Velero, and a pod monitor.
+# CloudNativePG generates the credentials; the API and the migration job read them from its secret,
+# so they never pass through OpenTofu or the repository.
+module "database" {
+  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/postgres?ref=13b89cd0261a4c4a694757f3cf68da3220e6d64d"
 
-locals {
-  database_name      = "${local.name}-db"
-  database_instances = 2
-  # What CloudNativePG generates: <cluster>-app, whose `uri` is the connection string.
-  database_secret = "${local.database_name}-app"
+  namespace = local.namespace
+  name      = "${local.name}-db"
+  database  = "trombone_synth"
+  # Pinned in infra/images/pinned.dockerfile, where Dependabot keeps it current.
+  image = regex("(?m)^FROM (\\S+) AS database$", file("${path.module}/../images/pinned.dockerfile"))[0]
+
+  do_generate_credentials = false
+
+  parameters = {
+    shared_buffers = "128MB"
+  }
+
+  # Totals only: a row per pair of sources per passage.
+  size = "1Gi"
+
+  resources = {
+    requests = { cpu = "50m", memory = "256Mi" }
+    # Far above the average use: the limit is enforced every 100 ms, and the instance manager and
+    # Postgres's processes burst together for a few milliseconds. 500m throttled 5-7% of periods.
+    limits = { cpu = "2", memory = "512Mi" }
+  }
 }
 
-resource "kubernetes_manifest" "database" {
-  manifest = {
-    apiVersion = "postgresql.cnpg.io/v1"
-    kind       = "Cluster"
-
-    metadata = {
-      name      = local.database_name
-      namespace = local.namespace
-
-      labels = {
-        "velero.io/exclude-from-backup" = "true"
-      }
-
-      # The nightly backup turns it on and off again. A deploy wakes the database, as the
-      # migration job and the API need it.
-      annotations = {
-        "cnpg.io/hibernation" = "off"
-      }
-    }
-
-    spec = {
-      # Pinned in infra/images/pinned.dockerfile, where Dependabot keeps it current.
-      imageName = regex("(?m)^FROM (\\S+) AS database$", file("${path.module}/../images/pinned.dockerfile"))[0]
-
-      instances = local.database_instances
-
-      monitoring = {
-        enablePodMonitor = true
-      }
-
-      postgresql = {
-        parameters = {
-          shared_buffers = "128MB"
-        }
-      }
-
-      bootstrap = {
-        initdb = {
-          database = "trombone_synth"
-          owner    = "trombone_synth"
-        }
-      }
-
-      storage = {
-        # Backed up: the votes cannot be rebuilt.
-        storageClass = "openebs-zfs-localpv-random"
-        # Totals only: a row per pair of sources per passage.
-        size = "1Gi"
-
-        pvcTemplate = {
-          accessModes = ["ReadWriteOnce"]
-        }
-      }
-
-      # For snapshots taken on demand, such as before a restore (docs/runbooks/database-restore.md).
-      backup = {
-        volumeSnapshot = {
-          className = "openebs-zfs-localpv"
-        }
-      }
-
-      resources = {
-        requests = { cpu = "50m", memory = "256Mi" }
-        # Far above the average use: the limit is enforced every 100 ms, and the instance manager and
-        # Postgres's processes burst together for a few milliseconds. 500m throttled 5-7% of periods.
-        limits = { cpu = "2", memory = "512Mi" }
-      }
-
-      primaryUpdateStrategy = "unsupervised"
-      primaryUpdateMethod   = "switchover"
-
-      logLevel = "info"
-    }
-  }
-
-  field_manager {
-    force_conflicts = true
-  }
-
-  # The nightly backup hibernates the cluster by its annotation, and the operator fills in the rest.
-  computed_fields = [
-    "metadata.labels",
-    "metadata.annotations",
-    "spec.postgresql.parameters",
-    "spec.monitoring",
-  ]
-
-  wait {
-    fields = {
-      "status.phase"                                       = "Cluster in healthy state"
-      "status.readyInstances"                              = local.database_instances
-      "status.healthyPVC[${local.database_instances - 1}]" = "*"
-    }
-  }
-
-  lifecycle {
-    prevent_destroy = true
-  }
+moved {
+  from = kubernetes_manifest.database
+  to   = module.database.kubernetes_manifest.cluster
 }
 
 # Applies the API image's migrations before the API that expects them is rolled out. A new image
@@ -119,7 +41,7 @@ resource "kubernetes_job_v1" "migrate" {
   # checkov:skip=CKV_K8S_43:digest enforced by variable validation
   # checkov:skip=CKV_K8S_14:digest enforced by variable validation
 
-  depends_on = [kubernetes_manifest.database]
+  depends_on = [module.database]
 
   metadata {
     name      = "${local.name}-migrate-${substr(sha256(var.api_image), 0, 8)}"
@@ -171,7 +93,7 @@ resource "kubernetes_job_v1" "migrate" {
 
             value_from {
               secret_key_ref {
-                name = local.database_secret
+                name = module.database.credentials_secret_name
                 key  = "uri"
               }
             }
@@ -215,12 +137,12 @@ resource "kubernetes_job_v1" "migrate" {
 # cluster's own instances (replication), the operator and Prometheus (the pod monitor's exporter)
 # reach the database, or the copy a restore makes.
 locals {
-  database_clusters = [local.database_name, "${local.database_name}-restore"]
+  database_clusters = [module.database.name, "${module.database.name}-restore"]
 }
 
 resource "kubernetes_network_policy_v1" "database" {
   metadata {
-    name      = local.database_name
+    name      = module.database.name
     namespace = local.namespace
   }
 

@@ -28,7 +28,7 @@ locals {
         VALKEY_PASSWORD        = { secret = kubernetes_secret_v1.backends.metadata[0].name, key = "valkey-password" }
         STORAGE_ACCESS_KEY     = { secret = kubernetes_secret_v1.backends.metadata[0].name, key = "storage-access-key" }
         STORAGE_SECRET_KEY     = { secret = kubernetes_secret_v1.backends.metadata[0].name, key = "storage-secret-key" }
-        DATABASE_URL           = { secret = local.database_secret, key = "uri" }
+        DATABASE_URL           = { secret = module.database.credentials_secret_name, key = "uri" }
       }
       env = {
         RUNPOD_ENDPOINT_URL = "https://api.runpod.ai/v2/${runpod_serverless_endpoint.worker.id}"

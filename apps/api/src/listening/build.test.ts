@@ -95,7 +95,9 @@ const build = (overrides: Partial<BuildOptions> = {}) =>
     ...overrides,
   });
 
-describe('buildPool', () => {
+// Each test synthesises and encodes real audio: under a second here, but several times that on a
+// CI runner shared with other jobs. The timeout is there to catch a hang, not to time the work.
+describe('buildPool', { timeout: 30_000 }, () => {
   it('cuts every passage from every source, under ids that say nothing of the source', async () => {
     const { store, pools, clips } = memoryStore();
     const { key, built } = await build({ store });

@@ -35,6 +35,8 @@ async function serveRenders(
 }
 
 test('asks the professional model for nothing until Render is pressed', async ({ page }) => {
+  // Three accessibility scans of the whole page, each several seconds on a busy runner.
+  test.slow();
   await serveLibrary(page);
   const bodies = await serveRenders(page);
   await page.goto('/');

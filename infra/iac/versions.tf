@@ -10,6 +10,11 @@ terraform {
   }
 
   required_providers {
+    # For the homelab's Valkey module, which installs Valkey's chart.
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 3.0"
+    }
     kubernetes = {
       source  = "hashicorp/kubernetes"
       version = "~> 3.0"

@@ -14,9 +14,9 @@ services:
       retries: 15
 
   # Render jobs and the limits on them, shared by every API replica. OpenTofu deploys this same
-  # image (infra/iac/backends.tf).
+  # image (infra/iac/valkey.tf).
   valkey:
-    image: mirror.gcr.io/valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+    image: mirror.gcr.io/valkey/valkey:9.2.2@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
     ports:
       - '127.0.0.1:${VALKEY_PORT:-6379}:6379'
     healthcheck:

@@ -37,6 +37,7 @@ interface Backends {
 /** The API with a faked Runpod endpoint, answering each status request in turn. */
 async function api(answers: EndpointJob[], backends: Backends = {}) {
   const runs: unknown[] = [];
+  const cancelled: string[] = [];
   const endpoint: Endpoint = {
     run: (input) => {
       runs.push(input);
@@ -44,7 +45,10 @@ async function api(answers: EndpointJob[], backends: Backends = {}) {
     },
     status: () => Promise.resolve(answers.length > 1 ? answers.shift() : answers[0]),
     health: () => Promise.resolve({ workers: { idle: 0, running: 0 } }),
-    cancel: () => Promise.resolve(),
+    cancel: (id) => {
+      cancelled.push(id);
+      return Promise.resolve();
+    },
   };
   const events = { started() {}, cached() {}, coldStart() {}, finished() {}, refused() {} };
   const jobs = new RenderJobs({
@@ -57,7 +61,7 @@ async function api(answers: EndpointJob[], backends: Backends = {}) {
     [RENDER_JOBS, jobs],
     [MODELS_DIR, models()],
   ]);
-  return { app, runs };
+  return { app, runs, cancelled };
 }
 
 let app: NestFastifyApplication | undefined;
@@ -143,6 +147,29 @@ describe('model renders', () => {
     expect(response.json<{ message: string }>().message).toContain('unavailable');
     expect((await app.inject({ url: '/api/v1/renders/any' })).statusCode).toBe(503);
     expect(setup.runs).toHaveLength(0);
+  });
+
+  it('cancels a job it cannot save, and lets it be asked for again', async () => {
+    const state = await valkey();
+    // As a full Valkey answers a write once the job has reached the endpoint.
+    let full = true;
+    const filling = new Proxy(state.valkey, {
+      get: (target, property, receiver) =>
+        property === 'set' && full
+          ? () =>
+              Promise.reject(new Error("OOM command not allowed when used memory > 'maxmemory'."))
+          : (Reflect.get(target, property, receiver) as unknown),
+    });
+    const setup = await api([{ status: 'IN_QUEUE' }], {
+      state: { valkey: filling, prefix: state.prefix },
+    });
+    app = setup.app;
+
+    expect((await start(app)).statusCode).toBe(503);
+    expect(setup.cancelled).toEqual(['job-1']);
+    full = false;
+    expect((await start(app)).statusCode).toBe(202);
+    expect(setup.runs).toHaveLength(2);
   });
 
   it('reports a failed render', async () => {

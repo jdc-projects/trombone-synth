@@ -1,11 +1,5 @@
-# Valkey holds render jobs and the limits on them, shared by every API replica; RustFS keeps
-# finished renders. Both serve the API alone, and both are pinned once, in the local stack's
+# RustFS keeps finished renders. It serves the API alone, and is pinned once, in the local stack's
 # compose file, so the cluster runs what development and the tests run.
-
-resource "random_password" "valkey" {
-  length  = 32
-  special = false
-}
 
 resource "random_password" "storage_access_key" {
   length  = 20
@@ -24,9 +18,6 @@ resource "kubernetes_secret_v1" "backends" {
   }
 
   data = {
-    # Valkey reads its password from its configuration, never from its command line.
-    "valkey.conf"        = "requirepass ${random_password.valkey.result}\n"
-    "valkey-password"    = random_password.valkey.result
     "storage-access-key" = random_password.storage_access_key.result
     "storage-secret-key" = random_password.storage_secret_key.result
   }

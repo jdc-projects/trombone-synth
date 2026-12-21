@@ -84,9 +84,10 @@ function shown(error: string | undefined): string {
 /**
  * Shares a render already asked for, or takes a client's allowance and records the new job, at
  * once: Valkey runs a script alone, so replicas cannot all pass the limit or all start the same
- * render. A limit of 0 is none, for the app's own renders.
+ * render. A limit of 0 is none, for the app's own renders. The shebang has Valkey refuse it whole
+ * when full, as it never evicts, rather than fail after its first writes.
  */
-const START = `
+const START = `#!lua
 local existing = redis.call('GET', KEYS[1])
 if existing then
   local job = redis.call('GET', ARGV[1] .. existing)
@@ -105,7 +106,7 @@ redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[6])
 return {'started', ARGV[5]}
 `;
 
-/** Gives back what START took, for a job the endpoint would not run. */
+/** Gives back what START took, for a job the endpoint would not run or that could not be saved. */
 const UNDO = `
 redis.call('ZREM', KEYS[1], ARGV[1])
 redis.call('DEL', KEYS[2])
@@ -202,10 +203,8 @@ export class RenderJobs {
     }
     if (outcome === 'refused') throw this.refusal(detail as Refusal);
 
-    try {
-      job.endpointId = await this.endpoint.run(input);
-    } catch (error) {
-      await this.shared(() =>
+    const undo = () =>
+      this.shared(() =>
         this.valkey.eval(
           UNDO,
           3,
@@ -215,9 +214,24 @@ export class RenderJobs {
           job.id,
         ),
       );
+    try {
+      job.endpointId = await this.endpoint.run(input);
+    } catch (error) {
+      await undo();
       throw error;
     }
-    await this.save(job);
+    try {
+      await this.save(job);
+    } catch (error) {
+      // Valkey may have filled since START: cancel the job, as no one could follow it.
+      await this.endpoint.cancel(job.endpointId).catch((cancelling: unknown) => {
+        this.logger.error(
+          `Render ${job.id} (${job.endpointId ?? ''}) was not saved or cancelled: ${String(cancelling)}`,
+        );
+      });
+      await undo().catch(() => undefined);
+      throw error;
+    }
     this.events.started(input.voice);
     return this.view(job);
   }

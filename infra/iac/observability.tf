@@ -39,7 +39,7 @@ resource "kubernetes_manifest" "alerts" {
 }
 
 module "dashboard" {
-  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/grafana-dashboard?ref=22a272c04ab6766d488c489ffc6c7369c6e27e8e"
+  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/grafana-dashboard?ref=13b89cd0261a4c4a694757f3cf68da3220e6d64d"
 
   namespace  = local.namespace
   dashboards = { (local.name) = file("${path.module}/dashboard.json") }

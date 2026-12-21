@@ -1,6 +1,6 @@
 # Basic auth is defined once, on the web route, and reused by the API route so one login covers both.
 module "web_ingress" {
-  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/ingress?ref=22a272c04ab6766d488c489ffc6c7369c6e27e8e"
+  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/ingress?ref=13b89cd0261a4c4a694757f3cf68da3220e6d64d"
 
   name        = local.app_names["web"]
   namespace   = local.namespace
@@ -16,11 +16,18 @@ module "web_ingress" {
   auth_basic_users = { (var.basic_auth_username) = var.basic_auth_password }
   auth_basic_realm = "Trombone Synth"
 
+  homepage = {
+    name        = "Trombone Synth"
+    group       = "Apps"
+    description = "MIDI in, trombone audio out"
+    icon        = "mdi-trumpet"
+  }
+
   kubeconfig_path = var.kubeconfig_path
 }
 
 module "api_ingress" {
-  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/ingress?ref=22a272c04ab6766d488c489ffc6c7369c6e27e8e"
+  source = "git::https://github.com/jdc-projects/homelab.git//iac/modules/ingress?ref=13b89cd0261a4c4a694757f3cf68da3220e6d64d"
 
   name        = local.app_names["api"]
   namespace   = local.namespace
@@ -37,5 +44,49 @@ module "api_ingress" {
     namespace = module.web_ingress.auth_basic_middleware_namespace
   }]
 
+  # Part of the web app's host, not a page of its own.
+  homepage = null
+
   kubeconfig_path = var.kubeconfig_path
+}
+
+# The module renamed these to their _v1 types, between which the provider cannot move state: forget
+# the old entries and import the same objects under the new types, so nothing is recreated.
+removed {
+  from = module.web_ingress.kubernetes_service.internal
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = module.api_ingress.kubernetes_service.internal
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = module.web_ingress.kubernetes_secret.auth_basic
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+import {
+  to = module.web_ingress.kubernetes_service_v1.internal[0]
+  id = "${local.namespace}/${local.app_names["web"]}-internal"
+}
+
+import {
+  to = module.api_ingress.kubernetes_service_v1.internal[0]
+  id = "${local.namespace}/${local.app_names["api"]}-internal"
+}
+
+import {
+  to = module.web_ingress.kubernetes_secret_v1.auth_basic[0]
+  id = "${local.namespace}/${local.app_names["web"]}-basic-auth"
 }

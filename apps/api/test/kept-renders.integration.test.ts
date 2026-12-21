@@ -6,11 +6,12 @@ import path from 'node:path';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import {
   keptRendersSchema,
+  renderJobSchema,
   renderLookupSchema,
   renderSchema,
   type RenderRequest,
 } from '@trombone-synth/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { PrismaClient } from '../src/.generated/prisma/client.ts';
 import { PRISMA } from '../src/database/database.ts';
@@ -103,12 +104,23 @@ afterEach(async () => {
 
 const ODE: RenderRequest = { voice: 'professional', melody: 'ode-to-joy' };
 
-/** Renders the request to the end, as the page does. */
+/**
+ * Renders the request to the end, asking for its status until it is finished, as the page does:
+ * keeping it can outlast one status request's wait on a busy machine.
+ */
 async function renderToEnd(target: NestFastifyApplication, request: RenderRequest = ODE) {
   const { job } = renderSchema.parse(
     (await target.inject({ method: 'POST', url: '/api/v1/renders', payload: request })).json(),
   );
-  await target.inject({ url: `/api/v1/renders/${job?.id ?? ''}` });
+  await vi.waitFor(
+    async () => {
+      const status = renderJobSchema.parse(
+        (await target.inject({ url: `/api/v1/renders/${job?.id ?? ''}` })).json(),
+      ).status;
+      expect(['completed', 'failed']).toContain(status);
+    },
+    { timeout: 10_000, interval: 100 },
+  );
 }
 
 const lookup = async (target: NestFastifyApplication, request: RenderRequest = ODE) => {
@@ -126,7 +138,9 @@ const keptMelodies = async (target: NestFastifyApplication) => {
   return { status: response.statusCode, body: response.json<unknown>() };
 };
 
-describe('the record of kept renders', () => {
+// Keeping a render takes several requests to RustFS and Postgres, which a busy runner can take
+// seconds over: renderToEnd waits up to 10 s for them.
+describe('the record of kept renders', { timeout: 20_000 }, () => {
   it('records a render once it is kept, then lists and looks it up without a new job', async () => {
     const setup = await api();
     app = setup.app;

@@ -28,6 +28,11 @@ export const LIMITS = {
 
 /** Past this, a replica that died while asking Runpod about a job no longer holds it. */
 const POLL_LOCK_MS = 200_000;
+/** Deletes a lock only if it holds the given token, so no one lets go of a lock taken since. */
+const RELEASE = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
+return 0
+`;
 
 export type Refusal = 'rate' | 'unavailable';
 
@@ -148,6 +153,10 @@ export class RenderJobs {
   private readonly prefix: string;
   /** Status requests waiting on Runpod from this replica, by job. */
   private readonly polling = new Map<string, Promise<void>>();
+  /** The poll locks this replica holds, by job: each its own token, so it lets go of only its own. */
+  private readonly locks = new Map<string, string>();
+  /** Shutting down: following no render, and saving nothing. */
+  private closed = false;
   private readonly logger = new Logger('RenderJobs');
 
   constructor(options: RenderJobsOptions) {
@@ -297,33 +306,15 @@ export class RenderJobs {
   }
 
   /**
-   * Waits up to `ms` for this replica's polls under way to end, those starting meanwhile included,
-   * so shutting down does not cut one off before it saves its job; any still going let go of their
-   * locks.
+   * Stops following renders, for a replica shutting down: lets go of every job it is asking Runpod
+   * about, so the next status request, on any replica, follows it at once, and saves nothing more.
+   * Runpod keeps a finished render's result, so another replica picks it up.
    */
-  async settle(ms: number): Promise<void> {
-    let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<'late'>((resolve) => {
-      timer = setTimeout(() => {
-        resolve('late');
-      }, ms);
-    });
-    while (this.polling.size > 0) {
-      if ((await Promise.race([Promise.all(this.polling.values()), late])) === 'late') {
-        this.logger.warn(
-          `Shutting down while still following ${String(this.polling.size)} renders`,
-        );
-        // Their polls cannot save or let go once Valkey closes: let go now, so the next status
-        // request, on any replica, follows them at once rather than after the lock expires.
-        await Promise.all(
-          [...this.polling.keys()].map((id) =>
-            this.valkey.del(this.key('poll', id)).catch(() => undefined),
-          ),
-        );
-        break;
-      }
-    }
-    clearTimeout(timer);
+  async close(): Promise<void> {
+    this.closed = true;
+    await Promise.all(
+      [...this.locks].map(([id, token]) => this.release(id, token).catch(() => undefined)),
+    );
   }
 
   /** The FLAC of a completed job; undefined if there is none. */
@@ -390,8 +381,12 @@ export class RenderJobs {
 
   /** Asks Runpod about the job, unless another request is, or did within the last second. */
   private async poll(id: string): Promise<void> {
-    const lock = this.key('poll', id);
-    if ((await this.valkey.set(lock, '1', 'PX', POLL_LOCK_MS, 'NX')) !== 'OK') return;
+    if (this.closing()) return;
+    const token = randomUUID();
+    if ((await this.valkey.set(this.key('poll', id), token, 'PX', POLL_LOCK_MS, 'NX')) !== 'OK') {
+      return;
+    }
+    this.locks.set(id, token);
     try {
       // Read again under the lock: another replica may have just asked.
       const job = await this.load(id);
@@ -399,10 +394,24 @@ export class RenderJobs {
       if (!job || finished(job) || now - job.polledAt < LIMITS.pollMs || !job.endpointId) return;
       job.polledAt = now;
       await this.follow(job, job.endpointId, now);
-      await this.save(job);
+      // Once shutting down, another replica follows the job: this answer is out of date.
+      if (!this.closing()) await this.save(job);
     } finally {
-      await this.valkey.del(lock);
+      this.locks.delete(id);
+      // Even when shutting down: only this poll's own lock, and one taken as `close` ran is not
+      // among those it let go of.
+      await this.release(id, token);
     }
+  }
+
+  /** Read afresh after each wait: `close` may have been called meanwhile. */
+  private closing(): boolean {
+    return this.closed;
+  }
+
+  /** Deletes the job's poll lock if it is still the one taken with `token`. */
+  private async release(id: string, token: string): Promise<void> {
+    await this.valkey.eval(RELEASE, 1, this.key('poll', id), token);
   }
 
   private async follow(job: Job, endpointId: string, now: number): Promise<void> {

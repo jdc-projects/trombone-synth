@@ -1,4 +1,5 @@
 import {
+  type BeforeApplicationShutdown,
   HttpException,
   HttpStatus,
   Inject,
@@ -55,7 +56,7 @@ function inferenceInput(
 }
 
 @Injectable()
-export class RendersService {
+export class RendersService implements BeforeApplicationShutdown {
   /** Each library melody's render name, by release, melody, voice and variant: fixed for an image. */
   private readonly hashes = new Map<string, string>();
 
@@ -66,6 +67,11 @@ export class RendersService {
     @Inject(MetricsService) private readonly metrics: MetricsService,
     @Inject(KeptRenders) private readonly kept: KeptRenders,
   ) {}
+
+  /** At once, while Valkey is still open: another replica follows this one's renders from here. */
+  async beforeApplicationShutdown(): Promise<void> {
+    await this.jobs?.close();
+  }
 
   /**
    * The curves a render sends to the model, from a library melody or an upload, and the model's

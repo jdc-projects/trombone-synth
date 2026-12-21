@@ -95,9 +95,9 @@ The API keeps no state of its own, so it runs as several replicas.
   counted, and a render the record has is looked for in RustFS before it is served as kept.
 - **Limits hold across replicas.** Valkey checks a client's rate, the day's count and whether the
   render is already under way, and records the new job, in one script, which it runs alone. Any
-  replica can answer for any job; one at a time asks Runpod about it. A replica shutting down
-  first lets the renders it is following finish being saved, for up to 10 s; any it is still
-  following after that, another replica takes over at the next status request.
+  replica can answer for any job; one at a time asks Runpod about it. A replica shutting down lets
+  go of the renders it is following at once, and another replica takes each over at its next
+  status request.
 - **Failure:**
   - With RustFS unreachable, renders still run. Their audio is held in Valkey for 30 minutes
     instead. Asking RustFS whether it keeps a render waits 2 s at most; keeping a render, or

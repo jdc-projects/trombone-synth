@@ -10,7 +10,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Endpoint, EndpointJob } from '../src/renders/endpoint.client.ts';
 import { LIMITS, RenderJobs } from '../src/renders/render-jobs.ts';
 import type { RenderStore } from '../src/renders/render-store.ts';
-import { VALKEY } from '../src/renders/backends.ts';
 import { RENDER_JOBS } from '../src/renders/renders.service.ts';
 import { MODELS_DIR } from '../src/voices/voices.service.ts';
 import { createTestApp } from './create-test-app.ts';
@@ -33,8 +32,6 @@ interface Backends {
   state?: { valkey: Valkey; prefix: string };
   /** Storage for finished renders; a fresh bucket unless given. */
   kept?: RenderStore;
-  /** The app's own Valkey is the renders', so shutting down closes it, as when deployed. */
-  shared?: boolean;
   /** Runpod's answer to a status request, in place of `answers`. */
   status?: Endpoint['status'];
 }
@@ -62,7 +59,6 @@ async function api(answers: EndpointJob[], backends: Backends = {}) {
   const app = await createTestApp([
     [RENDER_JOBS, jobs],
     [MODELS_DIR, models()],
-    ...(backends.shared ? [[VALKEY, state.valkey] as [symbol, unknown]] : []),
   ]);
   return { app, jobs, runs, cancelled };
 }
@@ -175,37 +171,9 @@ describe('model renders', () => {
     expect(setup.runs).toHaveLength(2);
   });
 
-  it('finishes following a render before it shuts down', { timeout: 15_000 }, async () => {
+  it('lets another replica follow a render at once when it shuts down', async () => {
     const state = await valkey();
-    const kept = store();
-    // Storage slower than a status request waits, so the render is still being kept at shutdown.
-    const slow: RenderStore = {
-      ...kept,
-      put: async (...args) => {
-        await new Promise((resolve) => setTimeout(resolve, LIMITS.answerMs + 1000));
-        return kept.put(...args);
-      },
-    };
-    const done = { status: 'COMPLETED' as const, output: { audioFlacBase64: flac } };
-    const setup = await api([done], { state, kept: slow, shared: true });
-    app = setup.app;
-    const { job } = renderSchema.parse((await start(app)).json());
-    const url = `/api/v1/renders/${job?.id ?? ''}`;
-    expect(renderJobSchema.parse((await app.inject({ url })).json()).status).not.toBe('completed');
-    await app.close();
-
-    // Another replica, on the same Valkey and storage, finds the render finished.
-    const other = await api([{ status: 'IN_PROGRESS' }], {
-      state: { valkey: (await valkey()).valkey, prefix: state.prefix },
-      kept,
-    });
-    app = other.app;
-    expect(renderJobSchema.parse((await app.inject({ url })).json()).status).toBe('completed');
-  });
-
-  it('lets go of a render it cannot finish following before it shuts down', async () => {
-    const state = await valkey();
-    // Runpod does not answer this replica until the test is over.
+    // Runpod answers this replica only once it has shut down.
     let answer = (): void => undefined;
     const status = () =>
       new Promise<EndpointJob>((resolve) => {
@@ -213,24 +181,25 @@ describe('model renders', () => {
           resolve({ status: 'IN_PROGRESS' });
         };
       });
-    const setup = await api([], { state, status });
-    app = setup.app;
-    const { job } = renderSchema.parse((await start(app)).json());
+    const first = await api([], { state, status });
+    const { job } = renderSchema.parse((await start(first.app)).json());
     const url = `/api/v1/renders/${job?.id ?? ''}`;
-    await app.inject({ url });
-    await setup.jobs.settle(100);
+    await first.app.inject({ url });
+    await first.app.close();
 
-    // Another replica follows the render at once, not once the first one's lock expires.
     const done = { status: 'COMPLETED' as const, output: { audioFlacBase64: flac } };
     const other = await api([done], {
       state: { valkey: (await valkey()).valkey, prefix: state.prefix },
     });
+    app = other.app;
     await new Promise((resolve) => setTimeout(resolve, LIMITS.pollMs));
-    expect(renderJobSchema.parse((await other.app.inject({ url })).json()).status).toBe(
-      'completed',
-    );
-    await other.app.close();
+    expect(renderJobSchema.parse((await app.inject({ url })).json()).status).toBe('completed');
+
+    // The first replica's answer, late, saves nothing over it.
     answer();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const saved = await state.valkey.get(`${state.prefix}job:${job?.id ?? ''}`);
+    expect(JSON.parse(saved ?? '{}')).toMatchObject({ status: 'completed' });
   });
 
   it('reports a failed render', async () => {

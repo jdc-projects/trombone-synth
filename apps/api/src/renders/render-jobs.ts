@@ -223,8 +223,12 @@ export class RenderJobs {
     try {
       await this.save(job);
     } catch (error) {
-      // A job no one can follow is never paid for: Valkey may have filled since START.
-      await this.endpoint.cancel(job.endpointId).catch(() => undefined);
+      // Valkey may have filled since START: cancel the job, as no one could follow it.
+      await this.endpoint.cancel(job.endpointId).catch((cancelling: unknown) => {
+        this.logger.error(
+          `Render ${job.id} (${job.endpointId ?? ''}) was not saved or cancelled: ${String(cancelling)}`,
+        );
+      });
       await undo().catch(() => undefined);
       throw error;
     }

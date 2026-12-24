@@ -32,9 +32,11 @@ RUN if [ "$FIXTURE" = 1 ]; then OMP_NUM_THREADS=1 .venv/bin/python -m trombone_m
 # they come after PyTorch, so a new day does not download and upload it again. Unpinned: Debian's
 # security archive keeps only each package's latest fix, so a pinned version would stop installing
 # once a newer one is published, and --only-upgrade leaves a package the base image already has.
+# Retried, as a failed build makes the deploy build again without the cache (scripts/src/release.ts).
 ARG OS_UPDATES
 # hadolint ignore=DL3008
-RUN apt-get update \
+RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "15";\n' > /etc/apt/apt.conf.d/80-retries \
+    && apt-get update \
     && apt-get install --yes --no-install-recommends --only-upgrade libzstd1 libssl3t64 openssl \
         openssl-provider-legacy login.defs passwd \
     && rm -rf /var/lib/apt/lists/*

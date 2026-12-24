@@ -1,10 +1,13 @@
 /**
  * Check a deployment through the edge: closed without credentials, working with them, reaching its
- * database, and, when the professional model is deployed, rendering the shortest library melody
- * end to end.
+ * database, and, when the professional model is deployed, rendering a new tune end to end.
  *
  *   SMOKE_URL=https://... BASIC_AUTH_USERNAME=... BASIC_AUTH_PASSWORD=... smoke.ts
  */
+import { randomInt } from 'node:crypto';
+
+import type { RenderJob } from '@trombone-synth/contracts';
+import { midiFile, note, TICKS_PER_BEAT } from '@trombone-synth/performance/writing';
 
 export interface Target {
   baseUrl: string;
@@ -102,25 +105,25 @@ interface Fetched {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
-/**
- * Renders the shortest library melody in the professional voice and fetches its audio, allowing
- * for a cold start, and checks the worker rendered with the model the API reports, so a deploy
- * that left the old model running fails. Skipped while that voice has no deployed model. One render
- * costs a fraction of a cent.
- */
 type Call = (path: string, init?: RequestInit) => Promise<Fetched>;
 
 async function read<T>(call: Call, path: string): Promise<T> {
   return (await (await call(path)).json()) as T;
 }
 
-/** The shortest library melody, to keep the smoke render cheap. */
-async function shortestMelody(call: Call): Promise<string | undefined> {
-  const { melodies } = await read<{ melodies: { id: string; durationSeconds: number }[] }>(
-    call,
-    '/api/v1/melodies',
-  );
-  return [...melodies].sort((a, b) => a.durationSeconds - b.durationSeconds)[0]?.id;
+/**
+ * Four random notes, about two seconds. Renders are kept for good, so a tune the app has met before
+ * would come from storage and say nothing about the worker.
+ */
+export function newTune(): Uint8Array {
+  let at = 0;
+  const notes = Array.from({ length: 4 }, () => {
+    const length = randomInt(TICKS_PER_BEAT / 2, TICKS_PER_BEAT * 1.5);
+    const events = note(at, length, randomInt(50, 66));
+    at += length;
+    return events;
+  });
+  return midiFile([notes.flat()]);
 }
 
 /** What is wrong with a finished render, if anything. */
@@ -135,6 +138,12 @@ async function checkFinished(call: Call, id: string, deployed: string, modelVers
   return audio.status === 200 && head === 'fLaC' ? [] : ['render: the audio is not FLAC'];
 }
 
+/**
+ * Renders a new tune in the professional voice and fetches its audio, allowing for a cold start,
+ * and checks the worker rendered it with the model the API reports, so a deploy that left the old
+ * model running fails. Skipped while that voice has no deployed model. One render costs a fraction
+ * of a cent.
+ */
 export async function smokeRender(
   { baseUrl, username, password }: Target,
   options: {
@@ -143,7 +152,8 @@ export async function smokeRender(
     fetcher?: (url: URL, init?: RequestInit) => Promise<Fetched>;
   } = {},
 ): Promise<string[]> {
-  const { pollMs = 5000, attempts = 72, fetcher = fetch } = options;
+  // Fourteen minutes: the API gives up on a job within thirteen, so its own answer comes first.
+  const { pollMs = 5000, attempts = 168, fetcher = fetch } = options;
   const authorization = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
   const call: Call = (path, init = {}) =>
     fetcher(new URL(path, baseUrl), {
@@ -157,14 +167,16 @@ export async function smokeRender(
   );
   const deployed = voices.find(({ id }) => id === 'professional')?.modelVersion;
   if (!deployed) return [];
-  const melody = await shortestMelody(call);
-  if (!melody) return ['render: the library is empty'];
   const started = await call('/api/v1/renders', {
     method: 'POST',
-    body: JSON.stringify({ voice: 'professional', melody }),
+    body: JSON.stringify({
+      voice: 'professional',
+      midiBase64: Buffer.from(newTune()).toString('base64'),
+    }),
   });
   if (started.status !== 202) return [`render: expected 202, got ${String(started.status)}`];
-  const { job } = (await started.json()) as { job: { id: string } };
+  const { job } = (await started.json()) as { job: Pick<RenderJob, 'id' | 'status'> };
+  if (job.status === 'completed') return ['render: came from storage, not the worker'];
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const progress = await read<{ status: string; error?: string; modelVersion?: string }>(
       call,
@@ -177,7 +189,7 @@ export async function smokeRender(
     }
     await new Promise((resolve) => setTimeout(resolve, pollMs));
   }
-  return ['render: not finished in six minutes'];
+  return ['render: never finished'];
 }
 
 if (import.meta.main) {

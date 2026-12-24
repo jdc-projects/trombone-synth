@@ -60,7 +60,8 @@ jobs:
     needs: images
     runs-on: self-hosted
     # Room for the state lock (10 minutes), the worker check (30), both app rollouts (10 each) and
-    # the waits for the API's rollout (10) and old renders (15) to time out, and the smoke test, so the runner never kills tofu holding the state lock.
+    # the waits for the API's rollout (10) and old renders (15) to time out, and the smoke test
+    # (15), so the runner never kills tofu holding the state lock.
     timeout-minutes: 110
     permissions:
       contents: read # check out the code

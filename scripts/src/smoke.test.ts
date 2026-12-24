@@ -1,9 +1,11 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import { renderRequestSchema } from '@trombone-synth/contracts';
+import { parseMelody } from '@trombone-synth/performance';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { smoke, smokeDatabase, smokeRender, smokeUntilPassing } from './smoke.ts';
+import { newTune, smoke, smokeDatabase, smokeRender, smokeUntilPassing } from './smoke.ts';
 
 const credentials = { username: 'reviewer', password: 'secret' };
 const expected = `Basic ${Buffer.from('reviewer:secret').toString('base64')}`;
@@ -131,10 +133,12 @@ describe('smokeRender', () => {
       statuses?: string[];
       audio?: string;
       rendered?: string;
+      started?: string;
     } = {},
   ) {
     const statuses = [...(options.statuses ?? ['running', 'completed'])];
     const asked: string[] = [];
+    const sent: unknown[] = [];
     const answer = (body: unknown, status = 200, bytes = new ArrayBuffer(0)) =>
       Promise.resolve({
         status,
@@ -151,14 +155,8 @@ describe('smokeRender', () => {
             },
           ],
         }),
-      '/api/v1/melodies': () =>
-        answer({
-          melodies: [
-            { id: 'long', durationSeconds: 30 },
-            { id: 'short', durationSeconds: 4 },
-          ],
-        }),
-      '/api/v1/renders': () => answer({ job: { id: 'j1' } }, 202),
+      '/api/v1/renders': () =>
+        answer({ job: { id: 'j1', status: options.started ?? 'queued' } }, 202),
       '/api/v1/renders/j1/audio': () =>
         answer({}, 200, new TextEncoder().encode(options.audio ?? 'fLaC...').buffer),
       '/api/v1/renders/j1': () =>
@@ -170,17 +168,35 @@ describe('smokeRender', () => {
     };
     const fetcher = (url: URL, init?: RequestInit) => {
       asked.push(`${init?.method ?? 'GET'} ${url.pathname}`);
+      if (typeof init?.body === 'string') sent.push(JSON.parse(init.body));
       return (routes[url.pathname] ?? (() => answer({}, 404)))();
     };
-    return { fetcher, asked };
+    return { fetcher, asked, sent };
   }
 
-  it('renders the shortest melody and fetches its FLAC', async () => {
-    const { fetcher, asked } = api();
+  it('renders a new tune each time and fetches its FLAC', async () => {
+    const { fetcher, asked, sent } = api();
 
     expect(await smokeRender(target, { fetcher, pollMs: 0 })).toEqual([]);
     expect(asked).toContain('POST /api/v1/renders');
     expect(asked.at(-1)).toBe('GET /api/v1/renders/j1/audio');
+
+    await smokeRender(target, { fetcher, pollMs: 0 });
+    expect(sent.map((body) => renderRequestSchema.safeParse(body).success)).toEqual([true, true]);
+    expect(sent[1]).not.toEqual(sent[0]);
+  });
+
+  it('sends a short tune the app can read', () => {
+    const { notes, duration } = parseMelody(newTune());
+
+    expect(notes).toHaveLength(4);
+    expect(duration).toBeLessThanOrEqual(3);
+  });
+
+  it('fails when the render came from storage, so no worker was asked', async () => {
+    expect(
+      await smokeRender(target, { fetcher: api({ started: 'completed' }).fetcher, pollMs: 0 }),
+    ).toEqual(['render: came from storage, not the worker']);
   });
 
   it('is skipped while the professional voice has no model', async () => {
@@ -203,7 +219,7 @@ describe('smokeRender', () => {
         pollMs: 0,
         attempts: 3,
       }),
-    ).toEqual(['render: not finished in six minutes']);
+    ).toEqual(['render: never finished']);
   });
 
   it('fails when the worker rendered with another model than the API reports', async () => {

@@ -11,7 +11,7 @@ const BUILD_INPUTS = ['.dockerignore', 'scripts/src/image-build.ts'];
 /**
  * The deploy's own tooling, which changes no image's contents. The app images are cheap to
  * rebuild, so they are rebuilt and scanned with it; the worker is not, as a new worker image
- * means a Runpod rollout and a new listening pool rendered on paid GPUs.
+ * means a new Runpod endpoint and a new listening pool rendered on paid GPUs.
  */
 const TOOLING_INPUTS = [
   'scripts/src/tool.ts',

@@ -55,7 +55,7 @@ Asynchronous `run` + `status` lets the app explain cold starts instead of holdin
 | Setting                  | Value                                                                                                            | Why                                                                |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | Active (minimum) workers | **0, always**                                                                                                    | Scale to zero                                                      |
-| Maximum workers          | 2                                                                                                                | Bounds spend                                                       |
+| Maximum workers          | 2 (4 over two endpoints during a deploy)                                                                         | Bounds spend                                                       |
 | Idle timeout             | 30 s                                                                                                             | Covers a user trying several voices without paying for long idling |
 | Execution timeout        | 120 s                                                                                                            | Stops a hung request                                               |
 | FlashBoot                | On                                                                                                               | Shorter cold starts                                                |
@@ -89,31 +89,33 @@ than before the variants were added.
 
 A worker on a host that has never pulled the image (the first after a deploy) waits several minutes
 more for the ~7 GB image. A hundred renders cost about $0.70, and a render already made is
-kept, so serving costs little. The two workers at most are the hard bound
+kept, so serving costs little. The maximum workers are the hard bound
 ([budget](../operations/budget.md)).
 
 ### Deploying a new image
 
-Runpod replaces an endpoint's workers gradually when its image changes, and until it is done, idle
-workers on the old image still take requests. It took 17 minutes on 2026-12-03. Meanwhile a model
-or variant that only the new image holds would answer "No … model is loaded".
+Each worker image has its own endpoint ([0025](../../decisions/0025-endpoint-per-image.md)). A new
+image is deployed in this order, by `tofu apply`:
 
-So the deploy updates the endpoint first, then waits until every worker runs the new image
-(`scripts/src/rollout.ts`, run by `tofu apply`), and only then updates the API and web app, which
-start offering the new models. An endpoint with no workers has nothing to replace, and the wait ends
-after its second listing. Waiting costs nothing: the old workers are idle. After 30 minutes the
-deploy fails, leaving the app on the old release, which the old workers can still serve.
+1. **Create** the new endpoint. The app still uses the old one.
+2. **Check** it: it must render a second of sound with each deployed model, and each answer must
+   name that model's release. The app's own key is used, which proves the key may use the endpoint.
+   The first worker pulls the ~7 GB image, so this takes minutes. After 30, or if a render fails,
+   the deploy fails and the endpoint's maximum workers are set to 0.
+3. **Move** the API to it, and the web app with it.
+4. **Drain** the old endpoint: wait until it has had no jobs for a minute, 15 minutes at most, as no
+   render lasts longer. A render under way is still followed there
+   ([API](api.md#state)).
+5. **Delete** the old endpoint.
 
-Runpod can stop part way, leaving old workers in place. After 5 minutes the wait terminates those
-left that are scaled down, so not rendering, one every 30 s while a worker on the new image can take
-requests. Runpod starts a replacement for each ([0024](../../decisions/0024-terminate-old-workers.md)).
+A deploy that fails before the API has moved leaves the app on the old endpoint, and the next deploy
+deletes that one only after moving the app: it is kept until every API replica is seen to be
+updated, even when the release deployed again is the one whose rollout failed. The same image tried again reuses its endpoint. The
+order suits adding, changing and removing models alike: the app only ever uses an endpoint whose
+image holds the models it offers.
 
-A failed listing is asked again; a wrong key or endpoint fails at once. The wait ends only when two
-listings in a row, 30 s apart, find every worker on the new image's digest.
-
-The order suits adding models. Removing one reverses the problem: the old app offers it until the
-new workers have all started, and they answer "No … model is loaded". No model has been removed so
-far, and removing one would need the reverse order, which is not built.
+A change to the endpoint's settings alone is applied to it in place. Runpod then replaces its
+workers in its own time, and the deploy does not wait.
 
 ## Locally and in CI
 

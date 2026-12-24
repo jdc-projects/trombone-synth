@@ -14,7 +14,7 @@ Account preparation before any paid work. See [budget](../specs/operations/budge
    | Key      | Scopes                                                                                     |
    | -------- | ------------------------------------------------------------------------------------------ |
    | Training | `pods:read`, `pods:write`, `billing:read`, `secrets:read`, `secrets:write`, `catalog:read` |
-   | Runtime  | The endpoint (invoke)                                                                      |
+   | Runtime  | Every endpoint (invoke), as each worker image has its own                                  |
    | Deploy   | `serverless:read`, `serverless:write`, `registries:*`, `secrets:*`, `templates:*`          |
 
 3. Store them as [GitHub secrets](github-setup.md) and in `.env`, copied from `.env.example`

@@ -97,16 +97,29 @@ describe('runpod', () => {
     ]);
   });
 
-  it("lists an endpoint's workers, and refuses an endpoint that does not exist", async () => {
-    const worker = { id: 'w', image: 'i', isStale: true, status: 'IDLE' };
+  it('lists every page of endpoints', async () => {
+    const [a, b] = ['a', 'b'].map((id) => ({ id, name: id, workers: { min: 0, max: 2 } }));
     const { fetcher } = fake({
-      'GET /v2/serverless/e%201/workers': [200, { summary: {}, workers: [worker] }],
-      'GET /v2/serverless/gone/workers': [404],
+      'GET /v2/serverless': [200, { endpoints: [a], pagination: { nextCursor: 'n' } }],
+      'GET /v2/serverless?cursor=n': [200, { endpoints: [b], pagination: {} }],
     });
+
+    expect(await runpod('key', fetcher).endpoints()).toEqual([a, b]);
+  });
+
+  it('does not take a listing it cannot read for an empty one', async () => {
+    const { fetcher } = fake({ 'GET /v2/pods': [404, {}], 'GET /v2/serverless': [200, {}] });
     const client = runpod('key', fetcher);
 
-    expect(await client.workers('e 1')).toEqual([worker]);
-    await expect(client.workers('gone')).rejects.toThrow('Runpod answered 404: no endpoint gone');
+    await expect(client.pods()).rejects.toThrow('Runpod answered 404: no pods in the listing');
+    await expect(client.endpoints()).rejects.toThrow('no endpoints in the listing');
+  });
+
+  it('stops an endpoint by allowing it no workers', async () => {
+    const { fetcher, calls } = fake({ 'PATCH /v2/serverless/e%201': [200, {}] });
+    await runpod('key', fetcher).stopEndpoint('e 1');
+
+    expect(calls[0]?.body).toEqual({ workers: { max: 0 } });
   });
 
   it('refers to a secret by the placeholder Runpod replaces', () => {

@@ -13,9 +13,9 @@ flowchart LR
   fetch --> images[Build, scan and push images<br/>web · api · worker]
   images --> tofu[tofu apply]
   tofu --> db[Homelab: Postgres,<br/>then the migration job]
-  tofu --> rp[Runpod: template and endpoint]
+  tofu --> rp[Runpod: endpoint]
   db -. migrations applied .-> k8s[Homelab: web, api, Valkey, RustFS,<br/>ingress, monitoring, Sentry]
-  rp -. every worker on the new image .-> k8s
+  rp -. new endpoint checked .-> k8s
   k8s --> pool[Homelab: the listening pool job]
   tofu --> smoke[Smoke test through the edge]
 ```
@@ -37,8 +37,8 @@ flowchart LR
 - Model manifests from the locked releases are given to the API as configuration; weights are
   baked into the worker image. Changing a model therefore means changing the lockfile.
 - A missing model release in the lockfile disables that model's voices rather than failing.
-- The web app and API are updated only once every Runpod worker runs the new worker image, so they
-  never offer a model the workers cannot yet render
+- A new worker image gets a new Runpod endpoint. The web app and API are updated only once it has
+  rendered with every deployed model, so they never offer one the workers cannot render
   ([inference](inference.md#deploying-a-new-image)), and once the new API image's migrations are
   applied ([database](database.md#schema-and-migrations)).
 - A deploy that changes the database cluster, such as a new Postgres image, waits for both

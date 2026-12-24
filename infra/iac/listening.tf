@@ -17,10 +17,10 @@ resource "kubernetes_job_v1" "listening_pool" {
   # checkov:skip=CKV_K8S_43:digest enforced by variable validation
   # checkov:skip=CKV_K8S_14:digest enforced by variable validation
 
-  # It renders on the endpoint, so only once the workers run the new image, and keeps its renders
+  # It renders on the endpoint, so only once the new endpoint is checked, and keeps its renders
   # where the new API looks for them.
   depends_on = [
-    terraform_data.worker_rollout,
+    terraform_data.worker_check,
     kubernetes_deployment_v1.app,
   ]
 

@@ -51,7 +51,7 @@ and are squash-merged after review like any other; nothing merges itself.
   never reaches `trunk`. Each ecosystem's minor and patch updates share one pull request; each
   major has its own. Ranges stay at their majors, so an update within one moves only the lockfile.
 - **The worker's dependencies** (uv, and `apps/model/Dockerfile`) come monthly: each update means a
-  new worker image, a Runpod rollout and a new listening pool. A PyTorch update, version or
+  new worker image, a new Runpod endpoint and a new listening pool. A PyTorch update, version or
   security, comes alone; update the training pod's image in `infra/images/pinned.dockerfile` with
   it.
 - **Versions that move together** fail a test until they match: uv in the worker's Dockerfile,

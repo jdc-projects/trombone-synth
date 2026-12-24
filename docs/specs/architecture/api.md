@@ -98,6 +98,8 @@ The API keeps no state of its own, so it runs as several replicas.
   replica can answer for any job; one at a time asks Runpod about it. Its lock on a job is a lease
   it renews while it asks: a replica that stops, whether shut down or crashed, holds up a render for
   10 s at most, and another replica then takes it over at its next status request.
+- **A job stays with its endpoint.** The job records which endpoint took it, and is followed and
+  cancelled there, so a render under way outlives a deploy that moves the API to another endpoint.
 - **Failure:**
   - With RustFS unreachable, renders still run. Their audio is held in Valkey for 30 minutes
     instead. Asking RustFS whether it keeps a render waits 2 s at most; keeping a render, or

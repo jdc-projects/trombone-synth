@@ -47,6 +47,8 @@ async function setup(options: Setup = {}) {
   const calls = { run: 0, status: 0, cancel: 0 };
   const events: string[] = [];
   const endpoint: Endpoint = {
+    url: 'https://runpod.test/e',
+    at: () => endpoint,
     run: () => {
       calls.run += 1;
       return Promise.resolve(`job-${String(calls.run)}`);
@@ -97,6 +99,8 @@ async function setup(options: Setup = {}) {
 async function waitingOnRunpod() {
   let answer: ((job: EndpointJob) => void) | undefined;
   const endpoint: Endpoint = {
+    url: 'https://runpod.test/e',
+    at: () => endpoint,
     run: () => Promise.resolve('job-1'),
     status: () =>
       new Promise((resolve) => {
@@ -381,13 +385,16 @@ describe('RenderJobs', () => {
   });
 
   it('gives back the allowance of a render the endpoint refused', async () => {
+    const endpoint: Endpoint = {
+      url: 'https://runpod.test/e',
+      at: () => endpoint,
+      run: () => Promise.reject(new Error('401')),
+      status: () => Promise.resolve(undefined),
+      health: () => Promise.resolve({ workers: {} }),
+      cancel: () => Promise.resolve(),
+    };
     const refusing = new RenderJobs({
-      endpoint: {
-        run: () => Promise.reject(new Error('401')),
-        status: () => Promise.resolve(undefined),
-        health: () => Promise.resolve({ workers: {} }),
-        cancel: () => Promise.resolve(),
-      },
+      endpoint,
       events: quiet,
       ...(await valkey()),
     });
@@ -453,5 +460,73 @@ describe('RenderJobs on two replicas', () => {
     expect(await second.status(one.id)).toMatchObject({ status: 'completed' });
     expect(await first.status(one.id)).toMatchObject({ status: 'completed' });
     expect((await first.audio(one.id))?.toString()).toBe('fLaC audio');
+  });
+});
+
+describe('RenderJobs across a deploy to another endpoint', () => {
+  /** Endpoints by URL, each answering `status` and noting what it is asked. */
+  function endpoints(status: EndpointJob['status']) {
+    const asked: string[] = [];
+    const at = (url: string): Endpoint => ({
+      url,
+      at,
+      run: () => {
+        asked.push(`${url} run`);
+        return Promise.resolve('job-1');
+      },
+      status: () => {
+        asked.push(`${url} status`);
+        return Promise.resolve({ status, output: { audioFlacBase64: flac } });
+      },
+      health: () => {
+        asked.push(`${url} health`);
+        return Promise.resolve({ workers: { idle: url === 'old' ? 0 : 1 } });
+      },
+      cancel: () => {
+        asked.push(`${url} cancel`);
+        return Promise.resolve();
+      },
+    });
+    return { at, asked };
+  }
+
+  it('follows a render on the endpoint that took it', async () => {
+    const { at, asked } = endpoints('COMPLETED');
+    const { replica } = await setup();
+    const job = await replica({ endpoint: at('old') }).start(input(), 'v1', 'a');
+    const moved = replica({ endpoint: at('new') });
+
+    expect((await moved.status(job.id))?.status).toBe('completed');
+    expect(asked).toEqual(['old run', 'old status']);
+    expect((await moved.audio(job.id))?.toString()).toBe('fLaC audio');
+  });
+
+  it('asks the health of that endpoint, and cancels there', async () => {
+    const { at, asked } = endpoints('IN_QUEUE');
+    const { replica, advance } = await setup();
+    const job = await replica({ endpoint: at('old') }).start(input(), 'v1', 'a');
+    const moved = replica({ endpoint: at('new') });
+
+    expect((await moved.status(job.id))?.status).toBe('starting');
+    advance(LIMITS.queuedMs + 1);
+    expect((await moved.status(job.id))?.status).toBe('failed');
+    expect(asked).toEqual(['old run', 'old status', 'old health', 'old status', 'old cancel']);
+  });
+
+  it('follows a job saved before its endpoint was recorded on its own', async () => {
+    const { at, asked } = endpoints('COMPLETED');
+    const { replica, state } = await setup();
+    const jobs = replica({ endpoint: at('own') });
+    const job = await jobs.start(input(), 'v1', 'a');
+    const key = `${state.prefix}job:${job.id}`;
+    const { endpointUrl, ...before } = JSON.parse((await state.valkey.get(key)) ?? '') as Record<
+      string,
+      unknown
+    >;
+    expect(endpointUrl).toBe('own');
+    await state.valkey.set(key, JSON.stringify(before));
+
+    expect((await jobs.status(job.id))?.status).toBe('completed');
+    expect(asked).toEqual(['own run', 'own status']);
   });
 });

@@ -17,6 +17,10 @@ export interface EndpointHealth {
 }
 
 export interface Endpoint {
+  /** Where it is: `https://api.runpod.ai/v2/<endpoint>`. */
+  readonly url: string;
+  /** The endpoint at `url`, called with the same key. */
+  at(url: string): Endpoint;
   run(input: InferenceRequest): Promise<string>;
   status(id: string): Promise<EndpointJob | undefined>;
   health(): Promise<EndpointHealth>;
@@ -57,6 +61,8 @@ export function endpoint(base: string, key: string | undefined, fetcher: typeof 
   }
 
   return {
+    url: base,
+    at: (url) => endpoint(url, key, fetcher),
     async run(input) {
       // The worker's span joins the request's trace; the render's key is taken without it.
       const trace = traceContext();

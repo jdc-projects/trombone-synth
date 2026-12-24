@@ -60,6 +60,8 @@ async function api({ prisma = database(), kept = store(), tag = freshTag() }: Se
   const runs: unknown[] = [];
   const unrecorded: unknown[] = [];
   const endpoint: Endpoint = {
+    url: 'https://runpod.test/e',
+    at: () => endpoint,
     run: (input) => {
       runs.push(input);
       return Promise.resolve(`job-${String(runs.length)}`);

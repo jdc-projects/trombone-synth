@@ -16,7 +16,7 @@ Test features and outcomes, not implementation. Push coverage where it adds valu
 - Unit and integration tests need no build. No suite runs against dev mode.
 - Playwright and Artillery start the built stack themselves and go through the proxy.
 - No automated suite calls paid Runpod services. A deployment smoke test is the one exception and
-  renders the shortest possible melody.
+  renders a new tune of a few seconds: one rendered before would come from storage, not the worker.
 - Mutation runs write no CI job summary: their failing tests are injected bugs being caught.
 - The MIDI conversion has the highest bar: example-based tests per rule and mutation testing.
 - Python model code is tested with tiny tensors on CPU.

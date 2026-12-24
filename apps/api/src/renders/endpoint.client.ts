@@ -19,7 +19,7 @@ export interface EndpointHealth {
 export interface Endpoint {
   /** Where it is: `https://api.runpod.ai/v2/<endpoint>`. */
   readonly url: string;
-  /** The endpoint at `url`, called with the same key. */
+  /** The endpoint at `url`, called with the same key; throws unless it is on the same host. */
   at(url: string): Endpoint;
   run(input: InferenceRequest): Promise<string>;
   status(id: string): Promise<EndpointJob | undefined>;
@@ -62,7 +62,13 @@ export function endpoint(base: string, key: string | undefined, fetcher: typeof 
 
   return {
     url: base,
-    at: (url) => endpoint(url, key, fetcher),
+    at(url) {
+      // The URL comes from a stored job, which must not be able to send the key elsewhere.
+      if (new URL(url).origin !== new URL(base).origin) {
+        throw new EndpointError('A job names an endpoint on another host');
+      }
+      return endpoint(url, key, fetcher);
+    },
     async run(input) {
       // The worker's span joins the request's trace; the render's key is taken without it.
       const trace = traceContext();

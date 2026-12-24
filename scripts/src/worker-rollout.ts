@@ -40,10 +40,10 @@ const READY = new Set(['IDLE', 'RUNNING']);
 
 /**
  * Whether a worker may be rendering. The uptime comes too, as Runpod may not know which workers
- * have a job when it gives their status.
+ * have a job when it gives their status. An unhealthy one has crashed, so is not rendering.
  */
 const isUp = ({ status, uptimeSeconds }: Worker) =>
-  status === 'RUNNING' || typeof uptimeSeconds === 'number';
+  status === 'RUNNING' || (status !== 'UNHEALTHY' && typeof uptimeSeconds === 'number');
 
 /** The workers on an older image, and whether one on the new image can take requests. */
 interface Listing {
@@ -74,20 +74,27 @@ async function list(
 /**
  * Terminate one old worker that is scaled down, while one on the new image can take requests. One
  * at a time, so Runpod can start each replacement and this stops if the new worker loses its GPU;
- * those that cannot take requests go first. Workers are listed again just before it goes. If it
- * cannot be terminated, it is left to the wait.
+ * those that cannot take requests go first. Workers are listed again just before it goes. `tries`
+ * counts each worker's terminations, so one that stays does not hold up the rest.
  */
 async function removeOne(
   client: Pick<Runpod, 'workers' | 'terminate'>,
   endpoint: string,
   rollout: Rollout,
+  tries: Map<string, number>,
 ): Promise<void> {
   const { log = console.log } = rollout;
   const current = await list(client, endpoint, rollout);
   if (!current?.ready) return;
-  const down = current.old.filter((worker) => !isUp(worker));
-  const worker = down.find(({ status }) => !READY.has(status)) ?? down[0];
+  const triesOf = ({ id }: Worker) => tries.get(id) ?? 0;
+  const [worker] = current.old
+    .filter((each) => !isUp(each))
+    .sort(
+      (a, b) =>
+        triesOf(a) - triesOf(b) || Number(READY.has(a.status)) - Number(READY.has(b.status)),
+    );
   if (!worker) return;
+  tries.set(worker.id, triesOf(worker) + 1);
   try {
     await client.terminate(worker.id);
     log(`Terminated ${describe([worker])}, which Runpod had not replaced`);
@@ -117,6 +124,7 @@ export async function waitForRollout(
   const started = now();
   let clean = 0;
   let last: Worker[] = [];
+  const tries = new Map<string, number>();
   for (;;) {
     const old = (await list(client, endpoint, rollout))?.old;
     if (old) last = old;
@@ -133,7 +141,7 @@ export async function waitForRollout(
     }
     if (old?.length) {
       log(`${old.length.toString()} workers still run an older image: ${describe(old)}`);
-      if (waited >= graceMs) await removeOne(client, endpoint, rollout);
+      if (waited >= graceMs) await removeOne(client, endpoint, rollout, tries);
     }
     await sleep(intervalMs);
   }

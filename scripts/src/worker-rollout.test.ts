@@ -181,6 +181,24 @@ describe('waitForRollout', () => {
     expect(terminated).toEqual(['old']);
   });
 
+  it('moves on from a worker that will not go, then tries it again', async () => {
+    const stuck = { ...worker('stuck'), status: 'THROTTLED' };
+    const { client, rollout, terminated } = endpoint([stuck, worker('old'), worker(NEW)]);
+
+    await expect(waitForRollout(client, 'e', { ...rollout, graceMs: 0 })).rejects.toThrow('stuck');
+    expect(terminated).toEqual(['stuck', 'old', 'stuck', 'old']);
+  });
+
+  it('terminates an unhealthy worker, whatever its uptime', async () => {
+    const crashed = { ...worker('old'), status: 'UNHEALTHY', uptimeSeconds: 1200 };
+    const both = [crashed, worker(NEW)];
+    const { client, rollout, terminated } = endpoint(both, both, [worker(NEW)]);
+
+    await waitForRollout(client, 'e', { ...rollout, graceMs: 0 });
+
+    expect(terminated).toEqual(['old']);
+  });
+
   it('terminates none before the grace period ends', async () => {
     const both = [worker('old'), worker(NEW)];
     const { client, rollout, terminated } = endpoint(both, both, [worker(NEW)]);

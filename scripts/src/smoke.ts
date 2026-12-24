@@ -152,7 +152,8 @@ export async function smokeRender(
     fetcher?: (url: URL, init?: RequestInit) => Promise<Fetched>;
   } = {},
 ): Promise<string[]> {
-  const { pollMs = 5000, attempts = 72, fetcher = fetch } = options;
+  // Fourteen minutes: the API gives up on a job within thirteen, so its own answer comes first.
+  const { pollMs = 5000, attempts = 168, fetcher = fetch } = options;
   const authorization = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
   const call: Call = (path, init = {}) =>
     fetcher(new URL(path, baseUrl), {
@@ -188,7 +189,7 @@ export async function smokeRender(
     }
     await new Promise((resolve) => setTimeout(resolve, pollMs));
   }
-  return ['render: not finished in six minutes'];
+  return ['render: never finished'];
 }
 
 if (import.meta.main) {

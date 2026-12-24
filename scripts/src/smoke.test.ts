@@ -219,7 +219,7 @@ describe('smokeRender', () => {
         pollMs: 0,
         attempts: 3,
       }),
-    ).toEqual(['render: not finished in six minutes']);
+    ).toEqual(['render: never finished']);
   });
 
   it('fails when the worker rendered with another model than the API reports', async () => {

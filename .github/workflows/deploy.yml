@@ -15,7 +15,8 @@ jobs:
     name: Build, start, scan and push images
     if: github.ref == 'refs/heads/trunk'
     runs-on: self-hosted
-    timeout-minutes: 30
+    # Room to download and upload the worker's 7 GB PyTorch layer when it changes.
+    timeout-minutes: 60
     permissions:
       contents: read # check out the code
       packages: write # push images

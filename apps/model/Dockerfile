@@ -10,14 +10,6 @@ FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b10886893
 FROM mirror.gcr.io/library/python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1
 WORKDIR /repo/apps/model
-# Security fixes Debian has published but the base image does not carry yet. Unpinned: Debian's
-# security archive keeps only each package's latest fix, so a pinned version would stop installing
-# once a newer one is published, and --only-upgrade leaves a package the base image already has.
-# hadolint ignore=DL3008
-RUN apt-get update \
-    && apt-get install --yes --no-install-recommends --only-upgrade libzstd1 libssl3t64 openssl \
-        openssl-provider-legacy login.defs passwd \
-    && rm -rf /var/lib/apt/lists/*
 # The worker never installs packages, so drop pip and the old libraries it carries.
 RUN rm -rf /usr/local/lib/python3.15/site-packages/pip* /usr/local/bin/pip*
 
@@ -34,6 +26,20 @@ COPY apps/model/models ./models
 ARG FIXTURE=0
 # One thread: MKL can die with an illegal instruction on build hosts without AVX2.
 RUN if [ "$FIXTURE" = 1 ]; then OMP_NUM_THREADS=1 .venv/bin/python -m trombone_model.serving.fixture models; fi
+
+# Security fixes Debian has published but the base image does not carry yet. The build passes the
+# date, so a reused layer cannot keep older fixes than the build's day (scripts/src/image-build.ts);
+# they come after PyTorch, so a new day does not download and upload it again. Unpinned: Debian's
+# security archive keeps only each package's latest fix, so a pinned version would stop installing
+# once a newer one is published, and --only-upgrade leaves a package the base image already has.
+# Retried, as a failed build makes the deploy build again without the cache (scripts/src/release.ts).
+ARG OS_UPDATES
+# hadolint ignore=DL3008
+RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "15";\n' > /etc/apt/apt.conf.d/80-retries \
+    && apt-get update \
+    && apt-get install --yes --no-install-recommends --only-upgrade libzstd1 libssl3t64 openssl \
+        openssl-provider-legacy login.defs passwd \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY packages/contracts/generated/inference-request.schema.json /repo/packages/contracts/generated/
 ENV TROMBONE_MODELS=/repo/apps/model/models

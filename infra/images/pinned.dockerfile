@@ -19,4 +19,4 @@ FROM runpod/pytorch:2.2.0-cu1320-torch2150-ubuntu2404@sha256:be2b1487f7e8bf5f9d5
 
 # The app's database (infra/iac/database.tf): the Postgres the local stack and the tests run
 # (infra/compose.yaml), as CloudNativePG builds it.
-FROM ghcr.io/cloudnative-pg/postgresql:19.0-standard-trixie@sha256:1bc76135bc5d85412cac6b921aa18999a65fc95ffb5e7232b4c60046c94f52ff AS database
+FROM ghcr.io/cloudnative-pg/postgresql:19.0-standard-trixie@sha256:3cf030e4f55fe5cc8f1ca8b8cd8ae0de8f6a3e532500a6d6e4c13131e99f559c AS database

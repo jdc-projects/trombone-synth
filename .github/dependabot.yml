@@ -38,7 +38,7 @@ updates:
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
 
-  # Monthly: a new lockfile means a new worker image, a Runpod rollout and a new listening pool.
+  # Monthly: a new lockfile means a new worker image, a new Runpod endpoint and a new listening pool.
   - package-ecosystem: uv
     directory: /apps/model
     schedule:

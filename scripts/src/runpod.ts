@@ -29,14 +29,11 @@ export interface CreatePod {
   cmd: string[];
 }
 
-/** A serverless worker; `isStale` marks one still on an older version of its endpoint. */
-export interface Worker {
+/** A serverless endpoint. */
+export interface ServerlessEndpoint {
   id: string;
-  image: string;
-  isStale: boolean;
-  status: string;
-  /** Seconds it has been running; null or absent for a worker that is scaled down. */
-  uptimeSeconds?: number | null;
+  name: string;
+  workers: { min: number; max: number };
 }
 
 interface Secret {
@@ -66,8 +63,10 @@ export interface Runpod {
   terminate(id: string): Promise<void>;
   /** Stores `value` under `name`, creating or rotating the secret. */
   putSecret(name: string, value: string): Promise<void>;
-  /** The live workers of a serverless endpoint. */
-  workers(endpoint: string): Promise<Worker[]>;
+  /** The account's serverless endpoints. */
+  endpoints(): Promise<ServerlessEndpoint[]>;
+  /** Leaves an endpoint without workers, by setting its maximum to 0. */
+  stopEndpoint(id: string): Promise<void>;
 }
 
 /** A client for `key`; `fetcher` is injectable so tests can fake the API. */
@@ -91,26 +90,28 @@ export function runpod(key: string, fetcher: typeof fetch = fetch): Runpod {
     return response;
   }
 
+  /** Every page of a listing, whose items are under `key`. */
+  async function list<Item>(path: string, key: string): Promise<Item[]> {
+    const found: Item[] = [];
+    let cursor: string | undefined;
+    do {
+      const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+      const response = await call('GET', `${path}${query}`);
+      const page = (await response.json()) as Record<string, Item[]> & {
+        pagination?: { nextCursor?: string | null };
+      };
+      found.push(...(page[key] ?? []));
+      cursor = page.pagination?.nextCursor ?? undefined;
+    } while (cursor);
+    return found;
+  }
+
   return {
     async balance() {
       const response = await call('GET', '/v2/billing/balance');
       return ((await response.json()) as { balanceAmount: number }).balanceAmount;
     },
-    async pods() {
-      const found: Pod[] = [];
-      let cursor: string | undefined;
-      do {
-        const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
-        const response = await call('GET', `/v2/pods${query}`);
-        const page = (await response.json()) as {
-          pods: Pod[];
-          pagination?: { nextCursor?: string | null };
-        };
-        found.push(...page.pods);
-        cursor = page.pagination?.nextCursor ?? undefined;
-      } while (cursor);
-      return found;
-    },
+    pods: () => list<Pod>('/v2/pods', 'pods'),
     async pod(id) {
       const response = await call('GET', `/v2/pods/${encodeURIComponent(id)}`);
       return response.status === 404 ? undefined : ((await response.json()) as Pod);
@@ -133,10 +134,9 @@ export function runpod(key: string, fetcher: typeof fetch = fetch): Runpod {
         ? call('PATCH', `/v2/account/secrets/${encodeURIComponent(existing.id)}`, { value })
         : call('POST', '/v2/account/secrets', { name, value }));
     },
-    async workers(endpoint) {
-      const response = await call('GET', `/v2/serverless/${encodeURIComponent(endpoint)}/workers`);
-      if (response.status === 404) throw new RunpodError(404, `no endpoint ${endpoint}`);
-      return ((await response.json()) as { workers: Worker[] }).workers;
+    endpoints: () => list<ServerlessEndpoint>('/v2/serverless', 'endpoints'),
+    async stopEndpoint(id) {
+      await call('PATCH', `/v2/serverless/${encodeURIComponent(id)}`, { workers: { max: 0 } });
     },
   };
 }

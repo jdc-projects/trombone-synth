@@ -1,6 +1,6 @@
 # 0024: The deploy terminates old workers Runpod leaves in place
 
-**State:** decided.
+**State:** superseded by [0025](0025-endpoint-per-image.md).
 
 ## Context
 

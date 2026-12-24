@@ -10,16 +10,16 @@
 
 ## Secrets
 
-| Secret                | Used by                                                                                                                                                                                                | Scope                                            |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| Runpod deploy key     | Deploy workflow                                                                                                                                                                                        | Manage endpoint and registry credential          |
-| Runpod runtime key    | api                                                                                                                                                                                                    | Invoke the endpoint                              |
-| Runpod training key   | Training launcher, reaper, release workflow, the deploy's [worker rollout](../../decisions/0024-terminate-old-workers.md), and the pod to terminate itself unless Runpod injects a narrower credential | Manage pods and secrets; read billing            |
-| GitHub release token  | Training pod                                                                                                                                                                                           | This repository only: contents                   |
-| GitHub lockfile token | Lockfile workflow                                                                                                                                                                                      | This repository only: contents and pull requests |
-| Image pull token      | Cluster and Runpod                                                                                                                                                                                     | Read packages                                    |
-| Cluster credentials   | Deploy workflow                                                                                                                                                                                        | As used by the homelab                           |
-| Basic auth credential | Ingress                                                                                                                                                                                                | Reviewers                                        |
+| Secret                | Used by                                                                                                                  | Scope                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| Runpod deploy key     | Deploy workflow                                                                                                          | Manage endpoint and registry credential            |
+| Runpod runtime key    | api, and the deploy's check of a new endpoint                                                                            | Invoke any endpoint: each worker image has its own |
+| Runpod training key   | Training launcher, reaper, release workflow, and the pod to terminate itself unless Runpod injects a narrower credential | Manage pods and secrets; read billing              |
+| GitHub release token  | Training pod                                                                                                             | This repository only: contents                     |
+| GitHub lockfile token | Lockfile workflow                                                                                                        | This repository only: contents and pull requests   |
+| Image pull token      | Cluster and Runpod                                                                                                       | Read packages                                      |
+| Cluster credentials   | Deploy workflow                                                                                                          | As used by the homelab                             |
+| Basic auth credential | Ingress                                                                                                                  | Reviewers                                          |
 
 Secrets live in GitHub Actions secrets and Kubernetes Secrets, never in the repository. Give each
 the narrowest scope the provider allows.
@@ -56,7 +56,7 @@ pinned by digest or checksum. Gates: Opengrep, Checkov, Trivy (images and lockfi
 Every image is built, started and scanned before it is pushed, in the deploy. An image whose
 inputs (`scripts/src/image-inputs.ts`) match one already pushed is not rebuilt: the deploy reuses
 that image, scanned when it was first pushed, by digest. The worker's inputs are only what goes
-into it, not the deploy's own scripts, as a new worker image costs a Runpod rollout and a new
+into it, not the deploy's own scripts, as a new worker image costs a new Runpod endpoint and a new
 listening pool rendered on paid GPUs. CI's security job scans only the images a pull request's
 changes reach. Locally Trivy scans the lockfiles alone, as building the worker image downloads
 gigabytes; `SCAN_IMAGES=all npm run security:trivy` scans every image too

@@ -46,6 +46,8 @@ async function api(answers: EndpointJob[], backends: Backends = {}) {
   const runs: unknown[] = [];
   const cancelled: string[] = [];
   const endpoint: Endpoint = {
+    url: 'https://runpod.test/e',
+    at: () => endpoint,
     run: (input) => {
       runs.push(input);
       return Promise.resolve(`job-${String(runs.length)}`);

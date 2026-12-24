@@ -108,7 +108,13 @@ interface Job {
   hash: string;
   createdAt: number;
   status: RenderStatus;
+  /** The job's id on the endpoint that took it. */
   endpointId?: string;
+  /**
+   * That endpoint: a deploy can move the API to another while the job runs. Jobs saved before it
+   * was recorded are on this API's own.
+   */
+  endpointUrl?: string;
   error?: string;
   polledAt: number;
   cold?: boolean;
@@ -177,7 +183,8 @@ export interface RenderJobsOptions {
 }
 
 /**
- * Render jobs on the Runpod endpoint, shared by every API replica through Valkey. A render kept
+ * Render jobs on the Runpod endpoint, shared by every API replica through Valkey. Each is followed
+ * on the endpoint that took it, so a render outlives a deploy to another endpoint. A render kept
  * in storage is served without a job on the endpoint; otherwise one job per distinct render: a
  * repeat shares the job, running or finished, so it is never paid for twice.
  */
@@ -264,6 +271,7 @@ export class RenderJobs {
       );
     try {
       job.endpointId = await this.endpoint.run(input);
+      job.endpointUrl = this.endpoint.url;
     } catch (error) {
       await undo();
       throw error;
@@ -491,7 +499,7 @@ export class RenderJobs {
   private async follow(job: Job, endpointId: string, now: number): Promise<Finish | undefined> {
     let answer: EndpointJob | undefined;
     try {
-      answer = await this.endpoint.status(endpointId);
+      answer = await this.endpointOf(job).status(endpointId);
     } catch (error) {
       // A passing failure is asked again; one that outlasts any render ends the job.
       if (now - job.createdAt > LIMITS.lostMs) {
@@ -515,11 +523,13 @@ export class RenderJobs {
 
   private async queued(job: Job, endpointId: string): Promise<Finish | undefined> {
     if (this.now() - job.createdAt > LIMITS.queuedMs) {
-      await this.endpoint.cancel(endpointId).catch(() => undefined);
+      await this.endpointOf(job)
+        .cancel(endpointId)
+        .catch(() => undefined);
       return this.fail(job, 'No worker became available in time.', undefined);
     }
     // Queued with no worker ready means one is starting cold, which the page explains.
-    const cold = await this.noWorkerReady();
+    const cold = await this.noWorkerReady(job);
     job.status = cold ? 'starting' : 'queued';
     if (cold && !job.cold) {
       job.cold = true;
@@ -528,8 +538,15 @@ export class RenderJobs {
     return undefined;
   }
 
-  private async noWorkerReady(): Promise<boolean> {
-    const health = await this.endpoint.health().catch(() => undefined);
+  /** The endpoint that took the job, which may not be the one new jobs go to. */
+  private endpointOf(job: Job): Endpoint {
+    return job.endpointUrl ? this.endpoint.at(job.endpointUrl) : this.endpoint;
+  }
+
+  private async noWorkerReady(job: Job): Promise<boolean> {
+    const health = await this.endpointOf(job)
+      .health()
+      .catch(() => undefined);
     if (!health) return false;
     const { idle = 0, ready = 0, running = 0 } = health.workers;
     return idle + ready + running === 0;

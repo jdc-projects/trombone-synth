@@ -107,6 +107,27 @@ describe('endpoint', () => {
     expect(calls[0]?.path).toBe('/cancel/j1');
   });
 
+  it('reaches another endpoint with the same key', async () => {
+    const { fetcher, calls } = fake({ 'GET /v2/old/status/j1': [200, { status: 'COMPLETED' }] });
+    const old = endpoint('https://api.runpod.ai/v2/new', 'key', fetcher).at(
+      'https://api.runpod.ai/v2/old',
+    );
+
+    expect(old.url).toBe('https://api.runpod.ai/v2/old');
+    expect((await old.status('j1'))?.status).toBe('COMPLETED');
+    expect(calls[0]).toMatchObject({ path: '/v2/old/status/j1', auth: 'Bearer key' });
+  });
+
+  it('never takes the key to another host', () => {
+    const { fetcher, calls } = fake({});
+    const own = endpoint('https://api.runpod.ai/v2/e', 'key', fetcher);
+
+    for (const url of ['https://example.com/v2/e', 'http://api.runpod.ai/v2/e']) {
+      expect(() => own.at(url)).toThrow(EndpointError);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
   it('fails clearly when Runpod refuses', async () => {
     const { fetcher } = fake({ 'POST /run': [401] });
 

@@ -57,11 +57,12 @@ Every image is built, started and scanned before it is pushed, in the deploy. An
 inputs (`scripts/src/image-inputs.ts`) match one already pushed is not rebuilt: the deploy reuses
 that image, scanned when it was first pushed, by digest. The worker's inputs are only what goes
 into it, not the deploy's own scripts, as a new worker image costs a Runpod rollout and a new
-listening pool rendered on paid GPUs. CI's security job scans on its own only
-the images a pull request's changes reach (`SCAN_IMAGES` in `scripts/src/tool.ts`); locally all are
-scanned. Builds in the deploy and in CI reuse the
-unchanged layers of the last image the deploy pushed (`scripts/src/image-build.ts`), so a
-dependency layer keeps its digest and is not uploaded again.
+listening pool rendered on paid GPUs. CI's security job scans only the images a pull request's
+changes reach. Locally Trivy scans the lockfiles alone, as building the worker image downloads
+gigabytes; `SCAN_IMAGES=all npm run security:trivy` scans every image too
+(`scripts/src/scan-images.ts`). Builds in the deploy and in CI reuse the unchanged layers of the
+last image the deploy pushed (`scripts/src/image-build.ts`), so a dependency layer keeps its digest
+and is not uploaded again.
 
 ## Runbooks
 

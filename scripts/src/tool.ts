@@ -169,7 +169,8 @@ async function scanImage(tag: string): Promise<void> {
 
 /** The Dockerfiles to build and scan, as `SCAN_IMAGES` chooses (see scan-images.ts). */
 function imagesToScan(all: string[]): string[] {
-  const chosen = selectImages(all, process.env['SCAN_IMAGES'], (base) =>
+  const choice = process.env['SCAN_IMAGES'] ?? (process.env['CI'] ? 'all' : 'none');
+  const chosen = selectImages(all, choice, (base) =>
     execFileSync('git', ['diff', '--name-only', base, 'HEAD'], { cwd: repoRoot, encoding: 'utf8' })
       .split('\n')
       .filter(Boolean),

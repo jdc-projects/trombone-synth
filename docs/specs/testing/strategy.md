@@ -42,7 +42,7 @@ Test features and outcomes, not implementation. Push coverage where it adds valu
 | Monorepo consistency                        | sherif                                                                   |
 | Workflows, Dockerfiles, Markdown links, IaC | actionlint, hadolint, lychee, `tofu validate`                            |
 | Security                                    | [Access and security](../operations/access-and-security.md#supply-chain) |
-| Images                                      | Start read-only and answer, then are scanned (`security:trivy`)          |
+| Images                                      | In CI and the deploy: start read-only and answer, then are scanned       |
 | Render performance                          | React DevTools Profiler on a profiling build                             |
 
 Git hooks format and scan for secrets on commit. On push they check formatting, lint, typecheck
@@ -52,7 +52,8 @@ minute; the other suites and security scans run in `npm run check` and in CI.
 ## Gates
 
 All of format, build, lint, typecheck, tests and security scans pass locally (`npm run check`)
-before a pull request, and again in CI. Warnings fail; exceptions are targeted and explained.
+before a pull request, and again in CI, which alone also builds and scans the images a change
+reaches. Warnings fail; exceptions are targeted and explained.
 `npm run check` runs in CI's order: it removes build output and runs the suites that need no
 build first, as on a fresh checkout, so a test that passes only against a stale build fails
 locally too. Tests never assert wall-clock time, which varies by machine; they count work

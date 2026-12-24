@@ -81,4 +81,6 @@ vulnerable code, the finding may be accepted in `.trivyignore.yaml`:
   it is safe and what it waits for; and sets `expired_at` at most 30 days ahead (`npm run accepted`
   checks). The weekly check fails once one expires, as Trivy then does: upgrade, or check again and
   renew.
+- CI tries a change to `.trivyignore.yaml` or the scan's scripts on the web and API images only. Try
+  it on the worker too, with `SCAN_IMAGES=all npm run security:trivy`.
 - Never accept a finding to get past a deadline, nor one in code we call.

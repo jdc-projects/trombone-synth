@@ -9,8 +9,11 @@ const since =
     files;
 
 describe('images to scan', () => {
-  it('scans every image unless told otherwise', () => {
-    expect(selectImages(ALL, undefined, since())).toEqual(ALL);
+  it('scans no image when told so, even one a change reaches', () => {
+    expect(selectImages(ALL, 'none', since('.dockerignore'))).toEqual([]);
+  });
+
+  it('scans every image for `all` or a choice it does not understand', () => {
     expect(selectImages(ALL, 'all', since())).toEqual(ALL);
     expect(selectImages(ALL, 'changed:not-a-commit', since())).toEqual(ALL);
   });

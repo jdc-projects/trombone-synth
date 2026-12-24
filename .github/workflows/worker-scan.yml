@@ -1,0 +1,46 @@
+name: Scan the deployed worker
+
+# The worker runs on Runpod, where the cluster's Trivy cannot see it, and pull requests and deploys
+# scan it only when its inputs change. This catches vulnerabilities disclosed since.
+on:
+  schedule:
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: worker-scan
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Scan the deployed worker image
+    if: github.ref == 'refs/heads/trunk'
+    runs-on: self-hosted
+    # Pulling the CUDA image takes most of it.
+    timeout-minutes: 45
+    permissions:
+      contents: read # check out the code
+      packages: read # pull the image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # tool.ts needs only Node's own modules.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Log in to the registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
+      # Every deploy tags the image it runs with its commit, rebuilt or not (scripts/src/release.ts).
+      - run: node scripts/src/tool.ts image "ghcr.io/$REPOSITORY/model:$RELEASE"
+        env:
+          REPOSITORY: ${{ github.repository }}
+          RELEASE: ${{ github.sha }}
+      - if: always()
+        run: docker logout ghcr.io

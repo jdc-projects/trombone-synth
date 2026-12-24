@@ -4,7 +4,8 @@
  *
  *   RUNPOD_DEPLOY_API_KEY=... RUNPOD_RUNTIME_API_KEY=... \
  *     npm run runpod:endpoint -- check <endpoint id>
- *     npm run runpod:endpoint -- drain <endpoint id> <prefix of the project's endpoint names>
+ *     KUBE_CONFIG_PATH=... npm run runpod:endpoint -- \
+ *       drain <endpoint id> <prefix of the project's endpoint names> <namespace> <API deployment>
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -12,12 +13,13 @@ import path from 'node:path';
 import { modelsLockSchema } from '@trombone-synth/contracts';
 
 import { loadEnv, required } from './env.ts';
+import { readDeployment } from './kubernetes.ts';
 import { repoRoot } from './repo.ts';
 import { runpodQueue } from './runpod-queue.ts';
 import { runpod } from './runpod.ts';
-import { checkEndpoint, drainOthers } from './worker-endpoint.ts';
+import { checkEndpoint, drainOthers, waitForRollout } from './worker-endpoint.ts';
 
-const [step, endpoint, prefix] = process.argv.slice(2);
+const [step, endpoint, prefix, namespace, deployment] = process.argv.slice(2);
 loadEnv();
 const client = runpod(required('RUNPOD_DEPLOY_API_KEY'));
 // The app's own key, so the check also proves that it may use the endpoint.
@@ -29,7 +31,12 @@ if (step === 'check' && endpoint) {
   );
   // Hosts that have never pulled the image take several minutes, and GPUs can be short.
   await checkEndpoint(queue, client, endpoint, lock, { limitMs: 30 * 60_000, intervalMs: 10_000 });
-} else if (step === 'drain' && endpoint && prefix) {
+} else if (step === 'drain' && endpoint && prefix && namespace && deployment) {
+  const kubeconfig = required('KUBE_CONFIG_PATH');
+  await waitForRollout(() => readDeployment(kubeconfig, namespace, deployment), {
+    limitMs: 10 * 60_000,
+    intervalMs: 10_000,
+  });
   // Runpod drops a render 15 minutes after it was asked for (apps/api's endpoint client).
   await drainOthers(queue, client, endpoint, prefix, {
     limitMs: 15 * 60_000,
@@ -37,5 +44,7 @@ if (step === 'check' && endpoint) {
     settleMs: 60_000,
   });
 } else {
-  throw new Error('Usage: endpoint.ts check <endpoint id> | drain <endpoint id> <name prefix>');
+  throw new Error(
+    'Usage: endpoint.ts check <endpoint id> | drain <endpoint id> <prefix> <namespace> <deployment>',
+  );
 }

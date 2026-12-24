@@ -92,44 +92,23 @@ resource "terraform_data" "worker_check" {
   }
 }
 
-# The API as the cluster runs it. A rollout that failed leaves old replicas on the old endpoint, and
-# the provider does not wait for it again when the same release is deployed again, so the old
-# endpoint is kept until this finds every replica updated.
-data "kubernetes_resource" "api" {
-  api_version = "apps/v1"
-  kind        = "Deployment"
-  depends_on  = [kubernetes_deployment_v1.app]
-
-  metadata {
-    name      = local.app_names["api"]
-    namespace = local.namespace
-  }
-
-  lifecycle {
-    postcondition {
-      condition = (
-        try(self.object.status.observedGeneration, 0) >= self.object.metadata.generation &&
-        try(self.object.status.updatedReplicas, 0) == self.object.spec.replicas &&
-        try(self.object.status.availableReplicas, 0) == self.object.spec.replicas &&
-        try(self.object.status.replicas, 0) == self.object.spec.replicas
-      )
-      error_message = "The API's rollout is not complete, so old replicas may still use the old worker endpoint."
-    }
-  }
-}
-
 # Deleting an endpoint cancels its jobs. OpenTofu deletes the old one only after everything that
-# depends on the new one, so this holds it back until the old one's renders are done.
+# depends on the new one, so this holds it back until the old one's renders are done. First it waits for the API's
+# rollout: one that failed leaves old replicas on the old endpoint, and the provider does not wait for
+# it again when the same release is deployed again.
 resource "terraform_data" "worker_drain" {
   triggers_replace = [runpod_serverless_endpoint.worker.id]
-  depends_on       = [data.kubernetes_resource.api, kubernetes_job_v1.listening_pool]
+  depends_on       = [kubernetes_deployment_v1.app, kubernetes_job_v1.listening_pool]
 
   provisioner "local-exec" {
     working_dir = "${path.module}/../.."
-    command     = "npm run --silent runpod:endpoint -- drain \"$ENDPOINT\" \"$PREFIX\""
+    command     = "npm run --silent runpod:endpoint -- drain \"$ENDPOINT\" \"$PREFIX\" \"$NAMESPACE\" \"$DEPLOYMENT\""
     environment = {
-      ENDPOINT = runpod_serverless_endpoint.worker.id
-      PREFIX   = "${local.name}-"
+      ENDPOINT         = runpod_serverless_endpoint.worker.id
+      PREFIX           = "${local.name}-"
+      NAMESPACE        = local.namespace
+      DEPLOYMENT       = local.app_names["api"]
+      KUBE_CONFIG_PATH = var.kubeconfig_path
     }
   }
 }

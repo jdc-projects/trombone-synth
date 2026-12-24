@@ -10,6 +10,7 @@ import {
   VOICES,
 } from '@trombone-synth/contracts';
 
+import { type Deployment, isRolledOut } from './kubernetes.ts';
 import type { QueueJob, RunpodQueue } from './runpod-queue.ts';
 import { type Runpod, RunpodError, type ServerlessEndpoint } from './runpod.ts';
 
@@ -128,6 +129,29 @@ export async function checkEndpoint(
       log(`Could not stop the new endpoint (${String(stopping)})`);
     });
     throw error;
+  }
+}
+
+/**
+ * Resolves once the API's deployment is rolled out, and throws if it is not in time: until then old
+ * replicas may be on the old endpoint, which must not be deleted.
+ */
+export async function waitForRollout(
+  read: () => Promise<Deployment>,
+  { limitMs, intervalMs, now = Date.now, sleep = pause, log = console.log }: Wait,
+): Promise<void> {
+  const started = now();
+  for (;;) {
+    const done = await read().then(isRolledOut, (error: unknown) => {
+      log(`Could not read the API's rollout (${String(error)}); asking again`);
+      return false;
+    });
+    if (done) return;
+    if (now() - started >= limitMs) {
+      throw new Error("The API's rollout is not complete, so the old worker endpoint is kept");
+    }
+    log("Waiting for the API's rollout");
+    await sleep(intervalMs);
   }
 }
 

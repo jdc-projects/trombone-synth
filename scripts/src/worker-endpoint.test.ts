@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { QueueJob, RunpodQueue } from './runpod-queue.ts';
 import { RunpodError, type ServerlessEndpoint } from './runpod.ts';
-import { checkEndpoint, drainOthers } from './worker-endpoint.ts';
+import { checkEndpoint, drainOthers, waitForRollout } from './worker-endpoint.ts';
 
 const locked = (tag: string) => ({ tag, assets: {} as never });
 const LOCK: ModelsLock = {
@@ -140,6 +140,31 @@ describe('checkEndpoint', () => {
 
     await expect(checkEndpoint(queue, client, 'e', LOCK, options)).rejects.toThrow('FAILED');
     expect(lines.at(-1)).toContain('Could not stop the new endpoint');
+  });
+});
+
+describe('waitForRollout', () => {
+  const api = (updatedReplicas: number) => ({
+    metadata: { generation: 1 },
+    spec: { replicas: 2 },
+    status: { observedGeneration: 1, replicas: 2, availableReplicas: 2, updatedReplicas },
+  });
+
+  it('waits until the API is rolled out, through a passing failure to ask', async () => {
+    const answers = [() => Promise.reject(new Error('refused')), () => Promise.resolve(api(1))];
+    const { options, elapsed } = wait();
+
+    await waitForRollout(() => (answers.shift() ?? (() => Promise.resolve(api(2))))(), options);
+    expect(elapsed()).toBe(20_000);
+  });
+
+  it('fails when old replicas are still there at the limit', async () => {
+    const { options, elapsed } = wait();
+
+    await expect(waitForRollout(() => Promise.resolve(api(1)), options)).rejects.toThrow(
+      'the old worker endpoint is kept',
+    );
+    expect(elapsed()).toBe(60_000);
   });
 });
 

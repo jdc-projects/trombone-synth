@@ -98,6 +98,9 @@
     "openapi-typescript": {
       "typescript": "$typescript"
     },
+    "prisma": {
+      "mysql2": "^3.26.1"
+    },
     "recharts": {
       "react-is": "^19"
     }

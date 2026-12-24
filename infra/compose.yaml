@@ -16,7 +16,7 @@ services:
   # Render jobs and the limits on them, shared by every API replica. OpenTofu deploys this same
   # image (infra/iac/valkey.tf).
   valkey:
-    image: mirror.gcr.io/valkey/valkey:9.2.2@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
+    image: mirror.gcr.io/valkey/valkey:9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
     ports:
       - '127.0.0.1:${VALKEY_PORT:-6379}:6379'
     healthcheck:
@@ -44,7 +44,7 @@ services:
   # The listening test's vote totals. The cluster runs CloudNativePG's build of the same Postgres
   # (infra/iac/database.tf), which needs its operator to start, so this is the official image.
   database:
-    image: mirror.gcr.io/library/postgres:19.0-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    image: mirror.gcr.io/library/postgres:19.0-trixie@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
     ports:
       - '127.0.0.1:${DATABASE_PORT:-5432}:5432'
     environment:

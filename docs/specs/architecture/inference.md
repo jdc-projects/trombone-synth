@@ -102,9 +102,14 @@ So the deploy updates the endpoint first, then waits until every worker runs the
 (`scripts/src/rollout.ts`, run by `tofu apply`), and only then updates the API and web app, which
 start offering the new models. An endpoint with no workers has nothing to replace, and the wait ends
 after its second listing. Waiting costs nothing: the old workers are idle. After 30 minutes the
-deploy fails, leaving the app on the old release, which the old workers can still serve. A failed
-listing is asked again; a wrong key or endpoint fails at once. The wait ends only when two listings
-in a row, 30 s apart, find every worker on the new image's digest.
+deploy fails, leaving the app on the old release, which the old workers can still serve.
+
+Runpod can stop part way, leaving old workers in place. After 5 minutes the wait terminates those
+left that are scaled down, so not rendering, one every 30 s while a worker on the new image can take
+requests. Runpod starts a replacement for each ([0024](../../decisions/0024-terminate-old-workers.md)).
+
+A failed listing is asked again; a wrong key or endpoint fails at once. The wait ends only when two
+listings in a row, 30 s apart, find every worker on the new image's digest.
 
 The order suits adding models. Removing one reverses the problem: the old app offers it until the
 new workers have all started, and they answer "No … model is loaded". No model has been removed so

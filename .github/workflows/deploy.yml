@@ -119,6 +119,7 @@ jobs:
           TF_VAR_runpod_deploy_api_key: ${{ secrets.RUNPOD_DEPLOY_API_KEY }}
           # For the wait on the worker rollout, which tofu runs as a script.
           RUNPOD_DEPLOY_API_KEY: ${{ secrets.RUNPOD_DEPLOY_API_KEY }}
+          RUNPOD_TRAINING_API_KEY: ${{ secrets.RUNPOD_TRAINING_API_KEY }}
         run: |
           tofu -chdir=infra/iac init -input=false
           tofu -chdir=infra/iac apply -input=false -auto-approve -lock-timeout=10m

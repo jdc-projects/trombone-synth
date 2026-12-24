@@ -10,16 +10,16 @@
 
 ## Secrets
 
-| Secret                | Used by                                                                                                                  | Scope                                            |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| Runpod deploy key     | Deploy workflow                                                                                                          | Manage endpoint and registry credential          |
-| Runpod runtime key    | api                                                                                                                      | Invoke the endpoint                              |
-| Runpod training key   | Training launcher, reaper, release workflow, and the pod to terminate itself unless Runpod injects a narrower credential | Manage pods and secrets; read billing            |
-| GitHub release token  | Training pod                                                                                                             | This repository only: contents                   |
-| GitHub lockfile token | Lockfile workflow                                                                                                        | This repository only: contents and pull requests |
-| Image pull token      | Cluster and Runpod                                                                                                       | Read packages                                    |
-| Cluster credentials   | Deploy workflow                                                                                                          | As used by the homelab                           |
-| Basic auth credential | Ingress                                                                                                                  | Reviewers                                        |
+| Secret                | Used by                                                                                                                                                                                                | Scope                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| Runpod deploy key     | Deploy workflow                                                                                                                                                                                        | Manage endpoint and registry credential          |
+| Runpod runtime key    | api                                                                                                                                                                                                    | Invoke the endpoint                              |
+| Runpod training key   | Training launcher, reaper, release workflow, the deploy's [worker rollout](../../decisions/0024-terminate-old-workers.md), and the pod to terminate itself unless Runpod injects a narrower credential | Manage pods and secrets; read billing            |
+| GitHub release token  | Training pod                                                                                                                                                                                           | This repository only: contents                   |
+| GitHub lockfile token | Lockfile workflow                                                                                                                                                                                      | This repository only: contents and pull requests |
+| Image pull token      | Cluster and Runpod                                                                                                                                                                                     | Read packages                                    |
+| Cluster credentials   | Deploy workflow                                                                                                                                                                                        | As used by the homelab                           |
+| Basic auth credential | Ingress                                                                                                                                                                                                | Reviewers                                        |
 
 Secrets live in GitHub Actions secrets and Kubernetes Secrets, never in the repository. Give each
 the narrowest scope the provider allows.

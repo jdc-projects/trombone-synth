@@ -2,7 +2,8 @@
  * Wait for a serverless endpoint to finish replacing its workers after its image changes.
  *
  * Runpod replaces workers gradually: until it is done, idle workers on the old image still take
- * requests. The deploy waits here before the app offers anything only the new image can render
+ * requests. It can also stop part way, so old workers that outstay a grace period are terminated.
+ * The deploy waits here before the app offers anything only the new image can render
  * (docs/specs/architecture/inference.md#deploying-a-new-image).
  */
 import { RunpodError, type Runpod, type Worker } from './runpod.ts';
@@ -10,6 +11,8 @@ import { RunpodError, type Runpod, type Worker } from './runpod.ts';
 interface Rollout {
   /** The image every worker must run, as the endpoint names it. */
   image: string;
+  /** How long Runpod has to replace the workers itself. */
+  graceMs: number;
   limitMs: number;
   intervalMs: number;
   now?: () => number;
@@ -32,17 +35,28 @@ const digest = (image: string) => image.slice(image.lastIndexOf('@') + 1);
 const describe = (workers: Worker[]) =>
   workers.map((worker) => `${worker.id} (${worker.status})`).join(', ');
 
-/** Workers still on an older image, or undefined if Runpod could not say this time. */
-async function oldWorkers(
+/** Statuses of a worker that has started, so can take requests. */
+const READY = new Set(['IDLE', 'RUNNING']);
+
+/** The workers on an older image, and whether one on the new image can take requests. */
+interface Listing {
+  old: Worker[];
+  ready: boolean;
+}
+
+/** The endpoint's workers now, or undefined if Runpod could not say this time. */
+async function list(
   client: Pick<Runpod, 'workers'>,
   endpoint: string,
-  image: string,
-  log: (line: string) => void,
-): Promise<Worker[] | undefined> {
+  { image, log = console.log }: Rollout,
+): Promise<Listing | undefined> {
   try {
-    return (await client.workers(endpoint)).filter(
-      (worker) => worker.isStale || digest(worker.image) !== digest(image),
-    );
+    const workers = await client.workers(endpoint);
+    const isOld = (worker: Worker) => worker.isStale || digest(worker.image) !== digest(image);
+    return {
+      old: workers.filter(isOld),
+      ready: workers.some((worker) => !isOld(worker) && READY.has(worker.status)),
+    };
   } catch (error) {
     if (error instanceof RunpodError && FINAL.has(error.status)) throw error;
     log(`Could not list the workers (${String(error)}); asking again`);
@@ -51,20 +65,53 @@ async function oldWorkers(
 }
 
 /**
+ * Terminate the old workers that are not rendering, while one on the new image can take requests.
+ * Each is checked again just before it goes. One that cannot be terminated is left to the wait.
+ */
+async function removeOld(
+  client: Pick<Runpod, 'workers' | 'terminate'>,
+  endpoint: string,
+  rollout: Rollout,
+  old: Worker[],
+): Promise<void> {
+  const { log = console.log } = rollout;
+  for (const { id } of old) {
+    const current = await list(client, endpoint, rollout);
+    if (!current?.ready) return;
+    const worker = current.old.find((each) => each.id === id);
+    if (!worker || worker.status === 'RUNNING') continue;
+    try {
+      await client.terminate(id);
+      log(`Terminated ${describe([worker])}, which Runpod had not replaced`);
+    } catch (error) {
+      log(`Could not terminate ${id} (${String(error)})`);
+    }
+  }
+}
+
+/**
  * Resolves once two listings in a row find every worker on `image`, so a listing taken before
- * Runpod has marked the old workers cannot end the wait.
+ * Runpod has marked the old workers cannot end the wait. Old workers still there after `graceMs`
+ * are terminated.
  */
 export async function waitForRollout(
-  client: Pick<Runpod, 'workers'>,
+  client: Pick<Runpod, 'workers' | 'terminate'>,
   endpoint: string,
   rollout: Rollout,
 ): Promise<void> {
-  const { image, limitMs, intervalMs, now = Date.now, sleep = pause, log = console.log } = rollout;
+  const {
+    graceMs,
+    limitMs,
+    intervalMs,
+    now = Date.now,
+    sleep = pause,
+    log = console.log,
+  } = rollout;
   const started = now();
   let clean = 0;
   let last: Worker[] = [];
   for (;;) {
-    const old = await oldWorkers(client, endpoint, image, log);
+    const old = (await list(client, endpoint, rollout))?.old;
     if (old) last = old;
     clean = old?.length === 0 ? clean + 1 : 0;
     if (clean === 2) {
@@ -77,8 +124,10 @@ export async function waitForRollout(
         `Workers still run an older image after ${Math.round(waited / MINUTE).toString()} minutes: ${describe(last) || 'none listed'}`,
       );
     }
-    if (old?.length)
+    if (old?.length) {
       log(`${old.length.toString()} workers still run an older image: ${describe(old)}`);
+      if (waited >= graceMs) await removeOld(client, endpoint, rollout, old);
+    }
     await sleep(intervalMs);
   }
 }

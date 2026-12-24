@@ -18,6 +18,7 @@ function endpoint(...listings: Listing[]) {
   let clock = 0;
   const lines: string[] = [];
   const asked: string[] = [];
+  const terminated: string[] = [];
   const last = listings.at(-1) ?? [];
   const client = {
     workers: (id: string) => {
@@ -25,9 +26,14 @@ function endpoint(...listings: Listing[]) {
       const next = listings.shift() ?? last;
       return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
     },
+    terminate: (id: string) => {
+      terminated.push(id);
+      return Promise.resolve();
+    },
   };
   const rollout = {
     image: NEW,
+    graceMs: Infinity,
     limitMs: 10_000,
     intervalMs: 3_000,
     now: () => clock,
@@ -37,7 +43,7 @@ function endpoint(...listings: Listing[]) {
     },
     log: (line: string) => lines.push(line),
   };
-  return { client, rollout, lines, asked, elapsed: () => clock };
+  return { client, rollout, lines, asked, terminated, elapsed: () => clock };
 }
 
 describe('waitForRollout', () => {
@@ -146,5 +152,70 @@ describe('waitForRollout', () => {
     await expect(waitForRollout(client, 'e', rollout)).rejects.toThrow(
       'after 0 minutes: none listed',
     );
+  });
+
+  it('terminates old workers that outstay the grace period, whatever holds them up', async () => {
+    const throttled = { ...worker('older'), status: 'THROTTLED' };
+    const both = [worker('old'), throttled, worker(NEW)];
+    // Listed at 0 and 3 s, then once before each worker goes.
+    const { client, rollout, lines, terminated, elapsed } = endpoint(
+      both,
+      both,
+      both,
+      [throttled, worker(NEW)],
+      [worker(NEW)],
+    );
+
+    await waitForRollout(client, 'e', { ...rollout, graceMs: 3_000 });
+
+    expect(terminated).toEqual(['old', 'older']);
+    expect(elapsed()).toBe(9_000);
+    expect(lines).toContain('Terminated older (THROTTLED), which Runpod had not replaced');
+  });
+
+  it('terminates none before the grace period ends', async () => {
+    const both = [worker('old'), worker(NEW)];
+    const { client, rollout, terminated } = endpoint(both, both, [worker(NEW)]);
+
+    await waitForRollout(client, 'e', { ...rollout, graceMs: 3_001 });
+
+    expect(terminated).toEqual([]);
+  });
+
+  it.each(['INITIALIZING', 'THROTTLED', 'UNHEALTHY'])(
+    'keeps the old workers while the only new one is %s',
+    async (status) => {
+      const { client, rollout, terminated } = endpoint([worker('old'), { ...worker(NEW), status }]);
+
+      await expect(waitForRollout(client, 'e', { ...rollout, graceMs: 0 })).rejects.toThrow('old');
+      expect(terminated).toEqual([]);
+    },
+  );
+
+  it('never terminates a worker that is rendering, even one that has just started', async () => {
+    const rendering = { ...worker('old'), status: 'RUNNING' };
+    const { client, rollout, terminated } = endpoint(
+      [worker('old'), worker(NEW)],
+      [rendering, worker(NEW)],
+    );
+
+    await expect(waitForRollout(client, 'e', { ...rollout, graceMs: 0 })).rejects.toThrow(
+      'old (RUNNING)',
+    );
+    expect(terminated).toEqual([]);
+  });
+
+  it('reports a worker it cannot terminate, and waits on to the limit', async () => {
+    const { client, rollout, lines, elapsed } = endpoint([worker('old'), worker(NEW)]);
+    const refused = {
+      ...client,
+      terminate: () => Promise.reject(new RunpodError(403, 'no pods:write')),
+    };
+
+    await expect(waitForRollout(refused, 'e', { ...rollout, graceMs: 0 })).rejects.toThrow(
+      'Workers still run an older image',
+    );
+    expect(elapsed()).toBe(12_000);
+    expect(lines).toContain('Could not terminate old (Error: Runpod answered 403: no pods:write)');
   });
 });

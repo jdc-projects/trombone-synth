@@ -20,7 +20,7 @@
     "@trombone-synth/tsconfig": "*",
     "@types/node": "^26.6.12",
     "eslint": "^9",
-    "eslint-plugin-playwright": "^2",
+    "eslint-plugin-playwright": "^2.12.3",
     "typescript": "^6"
   }
 }

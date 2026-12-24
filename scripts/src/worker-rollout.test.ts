@@ -192,15 +192,19 @@ describe('waitForRollout', () => {
     },
   );
 
-  it('never terminates a worker that is rendering, even one that has just started', async () => {
-    const rendering = { ...worker('old'), status: 'RUNNING' };
+  it.each([
+    ['RUNNING', undefined],
+    ['IDLE', 0],
+    ['IDLE', 40],
+  ])('never terminates a worker that is up (%s, up %s s)', async (status, uptimeSeconds) => {
+    const rendering = { ...worker('old'), status, uptimeSeconds };
     const { client, rollout, terminated } = endpoint(
       [worker('old'), worker(NEW)],
       [rendering, worker(NEW)],
     );
 
     await expect(waitForRollout(client, 'e', { ...rollout, graceMs: 0 })).rejects.toThrow(
-      'old (RUNNING)',
+      `old (${status})`,
     );
     expect(terminated).toEqual([]);
   });

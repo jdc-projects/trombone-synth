@@ -35,6 +35,8 @@ export interface Worker {
   image: string;
   isStale: boolean;
   status: string;
+  /** Seconds it has been running; null or absent for a worker that is scaled down. */
+  uptimeSeconds?: number | null;
 }
 
 interface Secret {

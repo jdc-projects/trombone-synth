@@ -38,6 +38,13 @@ const describe = (workers: Worker[]) =>
 /** Statuses of a worker that has started, so can take requests. */
 const READY = new Set(['IDLE', 'RUNNING']);
 
+/**
+ * Whether a worker may be rendering. The uptime comes too, as Runpod may not know which workers
+ * have a job when it gives their status.
+ */
+const isUp = ({ status, uptimeSeconds }: Worker) =>
+  status === 'RUNNING' || typeof uptimeSeconds === 'number';
+
 /** The workers on an older image, and whether one on the new image can take requests. */
 interface Listing {
   old: Worker[];
@@ -65,7 +72,7 @@ async function list(
 }
 
 /**
- * Terminate the old workers that are not rendering, while one on the new image can take requests.
+ * Terminate the old workers that are scaled down, while one on the new image can take requests.
  * Each is checked again just before it goes. One that cannot be terminated is left to the wait.
  */
 async function removeOld(
@@ -79,7 +86,7 @@ async function removeOld(
     const current = await list(client, endpoint, rollout);
     if (!current?.ready) return;
     const worker = current.old.find((each) => each.id === id);
-    if (!worker || worker.status === 'RUNNING') continue;
+    if (!worker || isUp(worker)) continue;
     try {
       await client.terminate(id);
       log(`Terminated ${describe([worker])}, which Runpod had not replaced`);

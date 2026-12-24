@@ -1,7 +1,7 @@
 /**
  * Scan findings accepted in .trivyignore.yaml, each only until it expires
- * (docs/specs/development/workflow.md#accepted-vulnerabilities). The images are scanned only when
- * their inputs change, so an expiry alone rescans nothing: the weekly check
+ * (docs/specs/development/workflow.md#accepted-vulnerabilities). Pull requests and deploys scan
+ * an image only when its inputs change, so an expiry alone fails neither: the weekly check
  * (.github/workflows/pins.yml) runs this and fails once one has expired.
  *
  * tool.ts reads only the file's name from here, and runs where no dependencies are installed, so

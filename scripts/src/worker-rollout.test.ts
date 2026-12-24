@@ -154,23 +154,31 @@ describe('waitForRollout', () => {
     );
   });
 
-  it('terminates old workers that outstay the grace period, whatever holds them up', async () => {
+  it('terminates old workers that outstay the grace period one listing apart, idle ones last', async () => {
     const throttled = { ...worker('older'), status: 'THROTTLED' };
     const both = [worker('old'), throttled, worker(NEW)];
-    // Listed at 0 and 3 s, then once before each worker goes.
-    const { client, rollout, lines, terminated, elapsed } = endpoint(
-      both,
-      both,
-      both,
-      [throttled, worker(NEW)],
-      [worker(NEW)],
-    );
+    const one = [worker('old'), worker(NEW)];
+    // Listed at 0, 3 and 6 s, and again just before each worker goes.
+    const { client, rollout, lines, terminated, elapsed } = endpoint(both, both, both, one, one, [
+      worker(NEW),
+    ]);
 
-    await waitForRollout(client, 'e', { ...rollout, graceMs: 3_000 });
+    await waitForRollout(client, 'e', { ...rollout, limitMs: 20_000, graceMs: 3_000 });
 
-    expect(terminated).toEqual(['old', 'older']);
-    expect(elapsed()).toBe(9_000);
+    expect(terminated).toEqual(['older', 'old']);
+    expect(elapsed()).toBe(12_000);
     expect(lines).toContain('Terminated older (THROTTLED), which Runpod had not replaced');
+  });
+
+  it('stops terminating when the new worker loses its GPU', async () => {
+    const both = [worker('old'), worker('older'), worker(NEW)];
+    const { client, rollout, terminated } = endpoint(both, both, [
+      worker('older'),
+      { ...worker(NEW), status: 'THROTTLED' },
+    ]);
+
+    await expect(waitForRollout(client, 'e', { ...rollout, graceMs: 0 })).rejects.toThrow('older');
+    expect(terminated).toEqual(['old']);
   });
 
   it('terminates none before the grace period ends', async () => {

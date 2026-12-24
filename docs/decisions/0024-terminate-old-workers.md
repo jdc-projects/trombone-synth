@@ -18,11 +18,13 @@ key has no such scope, and Runpod cannot limit it to one endpoint's pods.
 
 ## Decision
 
-After 5 minutes the deploy terminates old workers that are scaled down, while a worker on the new
-image can take requests. A worker with an uptime counts as up whatever its status, as Runpod's
-statuses do not show jobs while it cannot read the job queue. It uses the training key for that call alone, and takes the ids only from
-the endpoint's own list of workers, so it cannot reach a training pod. A job that an old worker
-takes between the last check and its end may be lost; the user can render again.
+After 5 minutes the deploy terminates old workers that are scaled down, one every 30 seconds, while
+a worker on the new image can take requests. It stops if that worker loses its GPU, so a time with
+no worker able to render is less likely, though still possible, as at any other time. A worker with
+an uptime counts as up whatever its status, as Runpod's statuses do not show jobs while it cannot
+read the job queue. It uses the training key for that call alone, and takes the ids only from the
+endpoint's own list of workers, so it cannot reach a training pod. A job that an old worker takes
+between the last check and its end may be lost; the user can render again.
 
 ## Options
 

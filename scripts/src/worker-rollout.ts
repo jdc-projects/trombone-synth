@@ -72,34 +72,34 @@ async function list(
 }
 
 /**
- * Terminate the old workers that are scaled down, while one on the new image can take requests.
- * Each is checked again just before it goes. One that cannot be terminated is left to the wait.
+ * Terminate one old worker that is scaled down, while one on the new image can take requests. One
+ * at a time, so Runpod can start each replacement and this stops if the new worker loses its GPU;
+ * those that cannot take requests go first. Workers are listed again just before it goes. If it
+ * cannot be terminated, it is left to the wait.
  */
-async function removeOld(
+async function removeOne(
   client: Pick<Runpod, 'workers' | 'terminate'>,
   endpoint: string,
   rollout: Rollout,
-  old: Worker[],
 ): Promise<void> {
   const { log = console.log } = rollout;
-  for (const { id } of old) {
-    const current = await list(client, endpoint, rollout);
-    if (!current?.ready) return;
-    const worker = current.old.find((each) => each.id === id);
-    if (!worker || isUp(worker)) continue;
-    try {
-      await client.terminate(id);
-      log(`Terminated ${describe([worker])}, which Runpod had not replaced`);
-    } catch (error) {
-      log(`Could not terminate ${id} (${String(error)})`);
-    }
+  const current = await list(client, endpoint, rollout);
+  if (!current?.ready) return;
+  const down = current.old.filter((worker) => !isUp(worker));
+  const worker = down.find(({ status }) => !READY.has(status)) ?? down[0];
+  if (!worker) return;
+  try {
+    await client.terminate(worker.id);
+    log(`Terminated ${describe([worker])}, which Runpod had not replaced`);
+  } catch (error) {
+    log(`Could not terminate ${worker.id} (${String(error)})`);
   }
 }
 
 /**
  * Resolves once two listings in a row find every worker on `image`, so a listing taken before
  * Runpod has marked the old workers cannot end the wait. Old workers still there after `graceMs`
- * are terminated.
+ * are terminated, one after each listing.
  */
 export async function waitForRollout(
   client: Pick<Runpod, 'workers' | 'terminate'>,
@@ -133,7 +133,7 @@ export async function waitForRollout(
     }
     if (old?.length) {
       log(`${old.length.toString()} workers still run an older image: ${describe(old)}`);
-      if (waited >= graceMs) await removeOld(client, endpoint, rollout, old);
+      if (waited >= graceMs) await removeOne(client, endpoint, rollout);
     }
     await sleep(intervalMs);
   }

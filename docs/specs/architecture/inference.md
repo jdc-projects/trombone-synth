@@ -109,7 +109,8 @@ image is deployed in this order, by `tofu apply`:
 5. **Delete** the old endpoint.
 
 A deploy that fails before the API has moved leaves the app on the old endpoint, and the next deploy
-deletes that one only after moving the app. The same image tried again reuses its endpoint. The
+deletes that one only after moving the app: it is kept until every API replica is seen to be
+updated, even when the release deployed again is the one whose rollout failed. The same image tried again reuses its endpoint. The
 order suits adding, changing and removing models alike: the app only ever uses an endpoint whose
 image holds the models it offers.
 

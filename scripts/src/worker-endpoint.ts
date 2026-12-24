@@ -11,7 +11,7 @@ import {
 } from '@trombone-synth/contracts';
 
 import type { QueueJob, RunpodQueue } from './runpod-queue.ts';
-import { type Runpod, RunpodError } from './runpod.ts';
+import { type Runpod, RunpodError, type ServerlessEndpoint } from './runpod.ts';
 
 interface Wait {
   limitMs: number;
@@ -131,6 +131,12 @@ export async function checkEndpoint(
   }
 }
 
+/** How many jobs the endpoints have between them. */
+async function jobsOn(queue: RunpodQueue, endpoints: ServerlessEndpoint[]): Promise<number> {
+  const jobs = await Promise.all(endpoints.map(({ id }) => queue.jobs(id)));
+  return jobs.reduce((sum, count) => sum + count, 0);
+}
+
 /**
  * Resolves once the project's other endpoints have had no jobs for `settleMs`, long enough for the
  * app to fetch the last renders; OpenTofu then deletes them, which cancels any job left. No render
@@ -151,26 +157,26 @@ export async function drainOthers(
     log = console.log,
   }: Wait & { settleMs: number },
 ): Promise<void> {
-  const others = (await client.endpoints()).filter(
-    ({ id, name, workers }) => id !== current && name.startsWith(prefix) && workers.max > 0,
-  );
+  const isOther = ({ id, name, workers }: ServerlessEndpoint) =>
+    id !== current && name.startsWith(prefix) && workers.max > 0;
   const started = now();
-  let idleSince = started;
-  while (others.length > 0 && now() - idleSince < settleMs) {
-    if (now() - started >= limitMs) {
-      log('The old endpoint still has renders, or cannot be read, past the longest a render lasts');
-      return;
+  let idleSince: number | undefined;
+  while (now() - started < limitMs) {
+    try {
+      const others = (await client.endpoints()).filter(isOther);
+      const jobs = await jobsOn(queue, others);
+      if (jobs) log(`${jobs.toString()} renders are left on another endpoint`);
+      idleSince = jobs ? undefined : (idleSince ?? now());
+      if (others.length === 0 || (idleSince !== undefined && now() - idleSince >= settleMs)) {
+        log('No renders are left on another endpoint');
+        return;
+      }
+    } catch (error) {
+      if (refused(error)) throw error;
+      idleSince = undefined;
+      log(`Could not read the other endpoints (${String(error)}); asking again`);
     }
     await sleep(intervalMs);
-    for (const { id, name } of others) {
-      const jobs = await queue.jobs(id).catch((error: unknown) => {
-        log(`Could not read ${name} (${String(error)}); asking again`);
-        return undefined;
-      });
-      if (jobs === 0) continue;
-      if (jobs) log(`${name} still has ${jobs.toString()} renders`);
-      idleSince = now();
-    }
   }
-  log('No renders are left on another endpoint');
+  log('Another endpoint still has renders, or cannot be read, past the longest a render lasts');
 }

@@ -1,8 +1,19 @@
 # The inference endpoint: docs/specs/architecture/inference.md#endpoint-settings.
 
+# Names the credential below. As the endpoint is created before the old one is deleted, so is what it
+# depends on, and a new token means a new credential, which must not share the old one's name.
+resource "random_id" "registry" {
+  byte_length = 3
+  keepers     = { token = sha256(var.ghcr_pull_token) }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
 # Runpod pulls the worker image from the private GitHub registry with this.
 resource "runpod_registry" "ghcr" {
-  name     = local.name
+  name     = "${local.name}-${random_id.registry.hex}"
   username = "token"
   password = var.ghcr_pull_token
 }
@@ -81,11 +92,37 @@ resource "terraform_data" "worker_check" {
   }
 }
 
+# The API as the cluster runs it. A rollout that failed leaves old replicas on the old endpoint, and
+# the provider does not wait for it again when the same release is deployed again, so the old
+# endpoint is kept until this finds every replica updated.
+data "kubernetes_resource" "api" {
+  api_version = "apps/v1"
+  kind        = "Deployment"
+  depends_on  = [kubernetes_deployment_v1.app]
+
+  metadata {
+    name      = local.app_names["api"]
+    namespace = local.namespace
+  }
+
+  lifecycle {
+    postcondition {
+      condition = (
+        try(self.object.status.observedGeneration, 0) >= self.object.metadata.generation &&
+        try(self.object.status.updatedReplicas, 0) == self.object.spec.replicas &&
+        try(self.object.status.availableReplicas, 0) == self.object.spec.replicas &&
+        try(self.object.status.replicas, 0) == self.object.spec.replicas
+      )
+      error_message = "The API's rollout is not complete, so old replicas may still use the old worker endpoint."
+    }
+  }
+}
+
 # Deleting an endpoint cancels its jobs. OpenTofu deletes the old one only after everything that
 # depends on the new one, so this holds it back until the old one's renders are done.
 resource "terraform_data" "worker_drain" {
   triggers_replace = [runpod_serverless_endpoint.worker.id]
-  depends_on       = [kubernetes_deployment_v1.app, kubernetes_job_v1.listening_pool]
+  depends_on       = [data.kubernetes_resource.api, kubernetes_job_v1.listening_pool]
 
   provisioner "local-exec" {
     working_dir = "${path.module}/../.."

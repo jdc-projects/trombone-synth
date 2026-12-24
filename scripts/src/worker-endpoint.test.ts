@@ -151,7 +151,11 @@ describe('drainOthers', () => {
   });
 
   /** Endpoints of which each reading of `old` gives the next of `jobs`, the last one for good. */
-  function draining(jobs: (number | Error)[], endpoints = [named('new'), named('old')]) {
+  function draining(
+    jobs: (number | Error)[],
+    endpoints = [named('new'), named('old')],
+    refuse: Error[] = [],
+  ) {
     const asked: string[] = [];
     const queue = {
       jobs: (id: string) => {
@@ -160,12 +164,16 @@ describe('drainOthers', () => {
         return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
       },
     } as RunpodQueue;
-    const drain = (limitMs?: number) => {
+    const client = {
+      endpoints: () => {
+        const refusal = refuse.shift();
+        return refusal ? Promise.reject(refusal) : Promise.resolve(endpoints);
+      },
+    };
+    const drain = async (limitMs?: number) => {
       const { options, elapsed, lines } = wait(limitMs);
-      const client = { endpoints: () => Promise.resolve(endpoints) };
-      return drainOthers(queue, client, 'new', 'app-', { ...options, settleMs: 20_000 }).then(
-        () => ({ elapsed: elapsed(), lines }),
-      );
+      await drainOthers(queue, client, 'new', 'app-', { ...options, settleMs: 20_000 });
+      return { elapsed: elapsed(), lines };
     };
     return { drain, asked };
   }
@@ -173,14 +181,25 @@ describe('drainOthers', () => {
   it('waits until the old endpoint has had no renders for a while', async () => {
     const { drain, asked } = draining([1, 0, 1, 0]);
 
+    // Idle from 30 s.
     expect((await drain()).elapsed).toBe(50_000);
     expect(new Set(asked)).toEqual(new Set(['old']));
   });
 
   it('does not take an endpoint it cannot read for an idle one', async () => {
-    const { drain } = draining([new Error('502'), 0]);
+    expect((await draining([0, new Error('502'), 0]).drain()).elapsed).toBe(40_000);
+  });
+
+  it('asks again when the endpoints cannot be listed', async () => {
+    const { drain } = draining([0], undefined, [new RunpodError(502, 'Bad Gateway')]);
 
     expect((await drain()).elapsed).toBe(30_000);
+  });
+
+  it('fails at once on a key it may not list them with', async () => {
+    const { drain } = draining([0], undefined, [new RunpodError(403, 'Forbidden')]);
+
+    await expect(drain()).rejects.toThrow('403');
   });
 
   it('stops waiting once no render could still be running', async () => {

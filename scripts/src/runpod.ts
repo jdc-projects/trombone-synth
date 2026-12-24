@@ -97,10 +97,13 @@ export function runpod(key: string, fetcher: typeof fetch = fetch): Runpod {
     do {
       const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
       const response = await call('GET', `${path}${query}`);
-      const page = (await response.json()) as Record<string, Item[]> & {
+      const page = (await response.json()) as Record<string, Item[] | undefined> & {
         pagination?: { nextCursor?: string | null };
       };
-      found.push(...(page[key] ?? []));
+      // Not taken for an empty list: the reaper would miss a pod left running.
+      const items = page[key];
+      if (!items) throw new RunpodError(response.status, `no ${key} in the listing`);
+      found.push(...items);
       cursor = page.pagination?.nextCursor ?? undefined;
     } while (cursor);
     return found;

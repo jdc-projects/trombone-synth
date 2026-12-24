@@ -107,6 +107,14 @@ describe('runpod', () => {
     expect(await runpod('key', fetcher).endpoints()).toEqual([a, b]);
   });
 
+  it('does not take a listing it cannot read for an empty one', async () => {
+    const { fetcher } = fake({ 'GET /v2/pods': [404, {}], 'GET /v2/serverless': [200, {}] });
+    const client = runpod('key', fetcher);
+
+    await expect(client.pods()).rejects.toThrow('Runpod answered 404: no pods in the listing');
+    await expect(client.endpoints()).rejects.toThrow('no endpoints in the listing');
+  });
+
   it('stops an endpoint by allowing it no workers', async () => {
     const { fetcher, calls } = fake({ 'PATCH /v2/serverless/e%201': [200, {}] });
     await runpod('key', fetcher).stopEndpoint('e 1');

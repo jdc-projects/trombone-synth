@@ -108,7 +108,7 @@ resource "terraform_data" "worker_drain" {
       PREFIX           = "${local.name}-"
       NAMESPACE        = local.namespace
       DEPLOYMENT       = local.app_names["api"]
-      KUBE_CONFIG_PATH = var.kubeconfig_path
+      KUBE_CONFIG_PATH = abspath(pathexpand(var.kubeconfig_path))
     }
   }
 }

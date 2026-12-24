@@ -1,5 +1,4 @@
 /** Whether a deployment is rolled out, read from the cluster with the deploy's own kubeconfig. */
-import { readFileSync } from 'node:fs';
 import { request } from 'node:https';
 
 import { parse } from 'yaml';
@@ -27,28 +26,52 @@ export function isRolledOut({ metadata, spec, status }: Deployment): boolean {
 }
 
 interface Kubeconfig {
-  clusters: { cluster: { server: string; 'certificate-authority-data': string } }[];
-  users: { user: { 'client-certificate-data': string; 'client-key-data': string } }[];
+  'current-context': string;
+  contexts: { name: string; context: { cluster: string; user: string } }[];
+  clusters: { name: string; cluster: { server: string; 'certificate-authority-data'?: string } }[];
+  users: {
+    name: string;
+    user: { 'client-certificate-data'?: string; 'client-key-data'?: string };
+  }[];
 }
 
-const decoded = (data: string) => Buffer.from(data, 'base64');
+interface Access {
+  server: string;
+  ca: Buffer;
+  cert: Buffer;
+  key: Buffer;
+}
 
-/** Reads a deployment from the cluster of `kubeconfig`, which holds one cluster and one user. */
+/** The cluster and client certificate of a kubeconfig's current context, as the providers use it. */
+export function access(kubeconfig: string): Access {
+  const config = parse(kubeconfig) as Kubeconfig;
+  const named = <T extends { name: string }>(items: T[], name?: string) =>
+    items.find((item) => item.name === name);
+  const context = named(config.contexts, config['current-context'])?.context;
+  const cluster = named(config.clusters, context?.cluster)?.cluster;
+  const user = named(config.users, context?.user)?.user;
+  const [ca, cert, key] = [
+    cluster?.['certificate-authority-data'],
+    user?.['client-certificate-data'],
+    user?.['client-key-data'],
+  ].map((data) => data && Buffer.from(data, 'base64'));
+  if (!cluster || !ca || !cert || !key) {
+    throw new Error("The kubeconfig's current context must hold a client certificate inline");
+  }
+  return { server: cluster.server, ca, cert, key };
+}
+
+/** Reads a deployment from the cluster. */
 export function readDeployment(
-  kubeconfig: string,
+  { server, ...credentials }: Access,
   namespace: string,
   name: string,
 ): Promise<Deployment> {
-  const { clusters, users } = parse(readFileSync(kubeconfig, 'utf8')) as Kubeconfig;
-  const [cluster, user] = [clusters[0]?.cluster, users[0]?.user];
-  if (!cluster || !user) throw new Error(`${kubeconfig} names no cluster or no user`);
-  const url = new URL(`/apis/apps/v1/namespaces/${namespace}/deployments/${name}`, cluster.server);
+  const url = new URL(`/apis/apps/v1/namespaces/${namespace}/deployments/${name}`, server);
   return new Promise((resolve, reject) => {
     // Not fetch, which takes no client certificate.
     request(url, {
-      ca: decoded(cluster['certificate-authority-data']),
-      cert: decoded(user['client-certificate-data']),
-      key: decoded(user['client-key-data']),
+      ...credentials,
       signal: AbortSignal.timeout(30_000),
     })
       .on('response', (response) => {

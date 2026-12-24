@@ -13,7 +13,7 @@ import path from 'node:path';
 import { modelsLockSchema } from '@trombone-synth/contracts';
 
 import { loadEnv, required } from './env.ts';
-import { readDeployment } from './kubernetes.ts';
+import { access, readDeployment } from './kubernetes.ts';
 import { repoRoot } from './repo.ts';
 import { runpodQueue } from './runpod-queue.ts';
 import { runpod } from './runpod.ts';
@@ -32,8 +32,9 @@ if (step === 'check' && endpoint) {
   // Hosts that have never pulled the image take several minutes, and GPUs can be short.
   await checkEndpoint(queue, client, endpoint, lock, { limitMs: 30 * 60_000, intervalMs: 10_000 });
 } else if (step === 'drain' && endpoint && prefix && namespace && deployment) {
-  const kubeconfig = required('KUBE_CONFIG_PATH');
-  await waitForRollout(() => readDeployment(kubeconfig, namespace, deployment), {
+  // Read first, so a kubeconfig it cannot use fails at once.
+  const cluster = access(readFileSync(required('KUBE_CONFIG_PATH'), 'utf8'));
+  await waitForRollout(() => readDeployment(cluster, namespace, deployment), {
     limitMs: 10 * 60_000,
     intervalMs: 10_000,
   });

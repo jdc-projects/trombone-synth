@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Deployment, isRolledOut } from './kubernetes.ts';
+import { access, type Deployment, isRolledOut } from './kubernetes.ts';
 
 const deployment = (status: Deployment['status']): Deployment => ({
   metadata: { generation: 7 },
@@ -12,6 +12,44 @@ const deployment = (status: Deployment['status']): Deployment => ({
     availableReplicas: 2,
     ...status,
   },
+});
+
+describe('access', () => {
+  const base64 = (text: string) => Buffer.from(text).toString('base64');
+  const kubeconfig = (user: object) =>
+    JSON.stringify({
+      'current-context': 'home',
+      contexts: [
+        { name: 'work', context: { cluster: 'w', user: 'w' } },
+        { name: 'home', context: { cluster: 'h', user: 'h' } },
+      ],
+      clusters: ['w', 'h'].map((name) => ({
+        name,
+        cluster: { server: `https://${name}`, 'certificate-authority-data': base64(`${name} ca`) },
+      })),
+      users: [
+        { name: 'w', user: {} },
+        { name: 'h', user },
+      ],
+    });
+
+  it('takes the cluster and user of the current context', () => {
+    const user = {
+      'client-certificate-data': base64('cert'),
+      'client-key-data': base64('key'),
+    };
+
+    expect(access(kubeconfig(user))).toEqual({
+      server: 'https://h',
+      ca: Buffer.from('h ca'),
+      cert: Buffer.from('cert'),
+      key: Buffer.from('key'),
+    });
+  });
+
+  it('refuses credentials it cannot use', () => {
+    expect(() => access(kubeconfig({ token: 't' }))).toThrow('must hold a client certificate');
+  });
 });
 
 describe('isRolledOut', () => {

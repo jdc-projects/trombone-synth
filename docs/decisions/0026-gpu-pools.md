@@ -15,8 +15,10 @@ Still one GPU a worker, on hosts with CUDA 13.2 or later for the locked PyTorch 
 pools: 16 GB (`AMPERE_16`), 24 GB (`AMPERE_24`) and the RTX 4090 (`ADA_24`). More kinds of card make it
 less likely that all are busy, though they still can be.
 
-Runpod places a worker on whichever listed pool has capacity, and its API has no priority to set, so a
-4090 may serve while a cheaper card is free. At $0.00031 a second a lone cold render there costs about
+The pools are listed cheapest first. Runpod's sources disagree on whether that counts: its
+[endpoint guide](https://docs.runpod.io/serverless/endpoints/endpoint-configurations) describes a list
+in priority order, its API reference whichever pool has capacity. So a 4090 may serve while a cheaper
+card is free, and the costs here allow for it. At $0.00031 a second a lone cold render there costs about
 $0.02, and two workers busy around the clock about $54 a day. That bound replaces the $28 in
 [0021](0021-no-daily-render-cap.md), whose decision stands.
 

@@ -52,14 +52,14 @@ Asynchronous `run` + `status` lets the app explain cold starts instead of holdin
 
 ## Endpoint settings
 
-| Setting                  | Value                                                                                                            | Why                                                                |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Active (minimum) workers | **0, always**                                                                                                    | Scale to zero                                                      |
-| Maximum workers          | 2 (4 over two endpoints during a deploy)                                                                         | Bounds spend                                                       |
-| Idle timeout             | 30 s                                                                                                             | Covers a user trying several voices without paying for long idling |
-| Execution timeout        | 120 s                                                                                                            | Stops a hung request                                               |
-| FlashBoot                | On                                                                                                               | Shorter cold starts                                                |
-| Hardware                 | One GPU: the 16 GB tier, else the 24 GB tier; CUDA 13.2 or later ([0017](../../decisions/0017-gpu-inference.md)) | GPU availability is why the app uses Runpod                        |
+| Setting                  | Value                                                                                                                              | Why                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Active (minimum) workers | **0, always**                                                                                                                      | Scale to zero                                                      |
+| Maximum workers          | 2 (4 over two endpoints during a deploy)                                                                                           | Bounds spend                                                       |
+| Idle timeout             | 30 s                                                                                                                               | Covers a user trying several voices without paying for long idling |
+| Execution timeout        | 120 s                                                                                                                              | Stops a hung request                                               |
+| FlashBoot                | On                                                                                                                                 | Shorter cold starts                                                |
+| Hardware                 | One GPU: the 16 GB, 24 GB or RTX 4090 pool, whichever has capacity; CUDA 13.2 or later ([0026](../../decisions/0026-gpu-pools.md)) | GPU availability is why the app uses Runpod                        |
 
 Model weights are baked into the worker image, so a cold start downloads nothing extra.
 

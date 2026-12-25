@@ -24,7 +24,7 @@ Format: **State** (`open`, `decided` or `superseded`), **Context**, **Decision**
 | [0014](0014-sampled-trombone.md)             | `spessasynth_core` with the FluidR3 trombone                 | decided                                          |
 | [0015](0015-curves-chart.md)                 | Recharts for the curves chart                                | decided                                          |
 | [0016](0016-midi-upload.md)                  | MIDI uploads as base64 in JSON                               | decided                                          |
-| [0017](0017-gpu-inference.md)                | Inference on the 16 GB GPU tier                              | decided                                          |
+| [0017](0017-gpu-inference.md)                | Inference on the 16 GB GPU tier                              | superseded by [0026](0026-gpu-pools.md)          |
 | [0018](0018-web-interface.md)                | Tailwind CSS and React Aria Components for the web interface | decided                                          |
 | [0019](0019-pitch-tracker.md)                | pYIN for pitch tracking                                      | decided                                          |
 | [0020](0020-vote-storage.md)                 | Vote totals in Postgres, through Prisma                      | decided                                          |
@@ -33,3 +33,4 @@ Format: **State** (`open`, `decided` or `superseded`), **Context**, **Decision**
 | [0023](0023-kept-render-record.md)           | A record of kept renders in Postgres                         | decided                                          |
 | [0024](0024-terminate-old-workers.md)        | The deploy terminates old workers Runpod leaves in place     | superseded by [0025](0025-endpoint-per-image.md) |
 | [0025](0025-endpoint-per-image.md)           | An endpoint for each worker image                            | decided                                          |
+| [0026](0026-gpu-pools.md)                    | Inference on three GPU pools                                 | decided                                          |

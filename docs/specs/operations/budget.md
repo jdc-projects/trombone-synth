@@ -38,8 +38,8 @@ again a step for the larger. Each variant's deadline bounds its pod
 - `npm run runpod:balance` reads the balance.
 
 Only training and its workflows read the balance. Nothing stops serving at a balance: its hard
-bound is the endpoint's two workers at most, about $28 a day if both were kept busy around the
-clock ([0021](../../decisions/0021-no-daily-render-cap.md)), and twice that while a deploy has two
+bound is the endpoint's two workers at most, about $54 a day if both were kept busy around the
+clock on the dearest GPU ([0026](../../decisions/0026-gpu-pools.md)), and twice that while a deploy has two
 endpoints ([0025](../../decisions/0025-endpoint-per-image.md)). New renders go to only one of them,
 and one left by a failed deploy either may have no workers or is idle. The API's
 [render limits](../architecture/api.md#limits-and-protection) keep it far below that in use: each

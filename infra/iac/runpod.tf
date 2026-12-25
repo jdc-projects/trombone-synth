@@ -52,9 +52,10 @@ resource "runpod_serverless_endpoint" "worker" {
     TROMBONE_DEVICE = "cuda"
   })
 
-  # docs/decisions/0017-gpu-inference.md: the 16 GB tier, with the 24 GB tier when it has no
-  # capacity, on hosts whose driver runs the locked CUDA 13.2 build (as for training).
-  gpu_pools        = ["AMPERE_16", "AMPERE_24"]
+  # docs/decisions/0026-gpu-pools.md: the 16 GB, 24 GB and RTX 4090 pools, cheapest first in
+  # case Runpod follows the order, on hosts whose driver runs the locked CUDA 13.2 build (as for
+  # training).
+  gpu_pools        = ["AMPERE_16", "AMPERE_24", "ADA_24"]
   gpu_count        = 1
   min_cuda_version = "13.2"
 

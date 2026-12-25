@@ -20,10 +20,10 @@
     "migrate": "prisma migrate deploy"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1189.0",
-    "@nestjs/common": "^12",
-    "@nestjs/core": "^12",
-    "@nestjs/platform-fastify": "^12",
+    "@aws-sdk/client-s3": "^3.1193.0",
+    "@nestjs/common": "^12.7.2",
+    "@nestjs/core": "^12.7.2",
+    "@nestjs/platform-fastify": "^12.7.2",
     "@nestjs/swagger": "^12",
     "@prisma/adapter-pg": "^7",
     "@prisma/client": "^7",
@@ -43,7 +43,7 @@
   },
   "devDependencies": {
     "@nestjs/cli": "^12",
-    "@nestjs/testing": "^12",
+    "@nestjs/testing": "^12.7.2",
     "@stryker-mutator/core": "^10",
     "@stryker-mutator/vitest-runner": "^10",
     "@trombone-synth/eslint-config": "*",
